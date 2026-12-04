@@ -809,6 +809,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         ctx.translate(-camX, -camY);
         ctx.imageSmoothingEnabled = false;
 
+        const biome = curRoom.mapId || 'meadow';
         const waterFrame = Math.floor(now / 550) % 2;
 
         // 1. Ground Tiles
@@ -825,25 +826,25 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           }
 
           if (tile.kind === 'farmable') {
-            const sp = getFarmSoilSprite(tile.tilled, tile.watered, curRoom.season);
+            const sp = getFarmSoilSprite(tile.tilled, tile.watered, curRoom.season, biome);
             ctx.drawImage(sp, px, py, TILE_SIZE, TILE_SIZE);
           } else if (tile.kind === 'path' || tile.kind === 'plaza' || tile.kind === 'bridge' || tile.kind === 'water') {
-            const sp = getPathTileSprite(tile.kind, waterFrame);
+            const sp = getPathTileSprite(tile.kind, waterFrame, biome);
             ctx.drawImage(sp, px, py, TILE_SIZE, TILE_SIZE);
           } else {
             const variant = (tile.x * 7 + tile.y * 13) % 3;
-            const sp = getGrassTileSprite(curRoom.season, variant);
+            const sp = getGrassTileSprite(curRoom.season, variant, biome);
             ctx.drawImage(sp, px, py, TILE_SIZE, TILE_SIZE);
           }
 
           if (tile.kind === 'tree') {
-            ctx.drawImage(getTreeSprite(curRoom.season), px, py, TILE_SIZE, TILE_SIZE);
+            ctx.drawImage(getTreeSprite(curRoom.season, biome), px, py, TILE_SIZE, TILE_SIZE);
           }
           if (tile.weed) {
-            ctx.drawImage(getDebrisSprite('weed'), px, py, TILE_SIZE, TILE_SIZE);
+            ctx.drawImage(getDebrisSprite('weed', biome), px, py, TILE_SIZE, TILE_SIZE);
           }
           if (tile.rock) {
-            ctx.drawImage(getDebrisSprite('rock'), px, py, TILE_SIZE, TILE_SIZE);
+            ctx.drawImage(getDebrisSprite('rock', biome), px, py, TILE_SIZE, TILE_SIZE);
           }
           if (tile.gadget) {
             ctx.drawImage(getGadgetSprite(tile.gadget), px, py, TILE_SIZE, TILE_SIZE);
