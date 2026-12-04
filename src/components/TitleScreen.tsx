@@ -39,7 +39,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }, [onStart]);
 
   return (
-    <main className="relative w-full h-full overflow-hidden bg-[#2b1d12] flex flex-col justify-between p-6 md:p-12">
+    <main className="relative w-full h-full overflow-x-hidden overflow-y-auto bg-[#2b1d12] flex flex-col justify-between gap-5 p-4 md:p-12">
       {/* Illustrated Key-Art Backdrop */}
       <img
         src={GENERATED_ART.titleBg}
