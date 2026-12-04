@@ -1,4 +1,4 @@
-import type { AnimalKind, Season } from './types';
+import type { AnimalKind, Season, WorldMapId } from './types';
 
 type Palette = Record<string, string>;
 
@@ -39,12 +39,12 @@ const SEASON_GRASS_PALETTES: Record<Season, Palette> = {
   winter: { a: '#dcebf7', b: '#edf5fc', c: '#b8d2e8', d: '#ffffff', f: '#94b8d7', g: '#cbe0f2' },
 };
 
-export function getGrassTileSprite(season: Season, variant: number): HTMLCanvasElement {
-  const pal = SEASON_GRASS_PALETTES[season];
+export function getGrassTileSprite(season: Season, variant: number, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
+  const pal = BIOME_GRASS_PALETTES[biome][season];
   const v = variant % 4;
   if (v === 0) {
     return makeSprite(
-      `grass_${season}_0`,
+      `grass_${biome}_${season}_0`,
       [
         'aaaaaaaaaaaaaaaa',
         'abaaaaaaabaaaaaa',
@@ -68,7 +68,7 @@ export function getGrassTileSprite(season: Season, variant: number): HTMLCanvasE
   }
   if (v === 1) {
     return makeSprite(
-      `grass_${season}_1`,
+      `grass_${biome}_${season}_1`,
       [
         'aaaaaaaaaaaaaaaa',
         'aaadaaaaaabaaaaa',
@@ -91,7 +91,7 @@ export function getGrassTileSprite(season: Season, variant: number): HTMLCanvasE
     );
   }
   return makeSprite(
-    `grass_${season}_2`,
+    `grass_${biome}_${season}_2`,
     [
       'aaaaaaaaaaaaaaaa',
       'abaaaaaacaaaaaaa',
@@ -114,13 +114,14 @@ export function getGrassTileSprite(season: Season, variant: number): HTMLCanvasE
   );
 }
 
-export function getFarmSoilSprite(tilled: boolean, watered: boolean, season: Season): HTMLCanvasElement {
+export function getFarmSoilSprite(tilled: boolean, watered: boolean, season: Season, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
   if (!tilled) {
-    const base = season === 'winter' ? '#b7c7d3' : '#b88a58';
-    const light = season === 'winter' ? '#cddbe6' : '#c89a66';
-    const dark = season === 'winter' ? '#9bb0bf' : '#9c7143';
+    const soilTone: Record<WorldMapId, [string, string, string]> = {
+      meadow: ['#b88a58', '#c89a66', '#9c7143'], whisperwood: ['#76583c', '#94734e', '#59432f'], moonlake: ['#927b61', '#b49b7b', '#6e5d4b'], goldenfield: ['#a9773f', '#c99551', '#81562f'], frostpeak: ['#a9bbc5', '#d4e0e6', '#8299a7'], suncoast: ['#d2b477', '#ead39a', '#aa8d55'],
+    };
+    const [base, light, dark] = season === 'winter' && biome !== 'suncoast' ? ['#b7c7d3', '#cddbe6', '#9bb0bf'] : soilTone[biome];
     return makeSprite(
-      `farm_untilled_${season}`,
+      `farm_untilled_${biome}_${season}`,
       [
         'aaaaaaaaaaaaaaaa',
         'abaaaaaaaaaacaaa',
@@ -146,7 +147,7 @@ export function getFarmSoilSprite(tilled: boolean, watered: boolean, season: Sea
     ? { a: '#59371e', b: '#432814', c: '#6e4729', d: '#7ca7c7' }
     : { a: '#8c5a32', b: '#6f4423', c: '#a46e42', d: '#b88454' };
   return makeSprite(
-    `soil_${tilled}_${watered}`,
+    `soil_${biome}_${tilled}_${watered}`,
     [
       'bbbbbbbbbbbbbbbb',
       'bccccccccccccccb',
@@ -169,10 +170,10 @@ export function getFarmSoilSprite(tilled: boolean, watered: boolean, season: Sea
   );
 }
 
-export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', frame = 0): HTMLCanvasElement {
+export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', frame = 0, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
   if (kind === 'path') {
     return makeSprite(
-      'tile_path',
+      `tile_path_${biome}`,
       [
         'aaaaaaaaaaaaaaaa',
         'abaaaaaaacaaaaaa',
@@ -191,12 +192,12 @@ export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', f
         'aaaaaaaaaaaaaaaa',
         'aaaacaaaaabaaaaa',
       ],
-      { a: '#cfa772', b: '#dfba85', c: '#b38b59', d: '#9c7749' }
+      BIOME_PATH_PALETTES[biome]
     );
   }
   if (kind === 'plaza') {
     return makeSprite(
-      'tile_plaza',
+      `tile_plaza_${biome}`,
       [
         'dddddddddddddddd',
         'dcccccdcccccdccd',
@@ -215,12 +216,12 @@ export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', f
         'dddddddddddddddd',
         'dcccccdcccccdccd',
       ],
-      { a: '#b7b2a8', b: '#948f86', c: '#cfcabf', d: '#706b63' }
+      { a: BIOME_PATH_PALETTES[biome].a, b: BIOME_PATH_PALETTES[biome].c, c: BIOME_PATH_PALETTES[biome].b, d: BIOME_PATH_PALETTES[biome].d }
     );
   }
   if (kind === 'bridge') {
     return makeSprite(
-      'tile_bridge',
+      `tile_bridge_${biome}`,
       [
         'dddddddddddddddd',
         'dccccccccccccccd',
@@ -239,13 +240,13 @@ export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', f
         'dbbbbbbbbbbbbbbd',
         'dddddddddddddddd',
       ],
-      { a: '#9c6334', b: '#784923', c: '#ba7a43', d: '#492910' }
+      { a: BIOME_PATH_PALETTES[biome].c, b: BIOME_PATH_PALETTES[biome].d, c: BIOME_PATH_PALETTES[biome].a, d: '#35291e' }
     );
   }
   // water
   const f = frame % 2;
   return makeSprite(
-    `tile_water_${f}`,
+    `tile_water_${biome}_${f}`,
     f === 0
       ? [
           'aaaaaaaaaaaaaaaa',
@@ -283,11 +284,17 @@ export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', f
           'aaaaaaaaaaaaaaaa',
           'aaaaaacccaaaaaaa',
         ],
-    { a: '#3d8bc9', b: '#7cc2f2', c: '#2d6fa6' }
+    BIOME_WATER_PALETTES[biome]
   );
 }
 
-export function getTreeSprite(season: Season): HTMLCanvasElement {
+export function getTreeSprite(season: Season, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
+  if (biome === 'suncoast') {
+    return makeSprite('tree_suncoast_palm', ['......kk........', '....kkkkkk......', '..kkk..kkk......', '.kbbk..kbbk.....', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '..kk....kk......', '..kk....kk......', '...k....k.......', '...k....k.......', '..kkkkkkkk......', '...kkkkkk.......'], { k: '#56351f', b: '#3d9a62' });
+  }
+  if (biome === 'frostpeak') {
+    return makeSprite('tree_frostpeak_pine', ['.......kk.......', '......kkkk......', '.....kkkkkk.....', '....kkkkkkkk....', '...kkkkkkkkkk...', '..kkkkkkkkkkkk..', '.....kkkkkk.....', '....kkkkkkkk....', '...kkkkkkkkkk...', '..kkkkkkkkkkkk..', '.......kk.......', '.......kk.......', '.......kk.......', '......kkkk......', '......kkkk......', '......kkkk......'], { k: '#284d4d' });
+  }
   const pal: Palette =
     season === 'spring'
       ? { k: '#2d1c10', t: '#7a4b2a', s: '#5c3419', a: '#ff9ec4', b: '#ffc4dc', c: '#e06b99', g: '#5a9b42' }
@@ -297,8 +304,16 @@ export function getTreeSprite(season: Season): HTMLCanvasElement {
           ? { k: '#2d1c10', t: '#7a4b2a', s: '#5c3419', a: '#d96b27', b: '#f2a134', c: '#a63e1b', g: '#f2a134' }
           : { k: '#243442', t: '#6b4730', s: '#4d311f', a: '#dcebf7', b: '#ffffff', c: '#9dbbd4', g: '#b8d2e8' };
 
+  const themedPal: Palette = biome === 'whisperwood'
+    ? { ...pal, a: '#326b3b', b: '#4b8a4c', c: '#244f32', g: '#75a95b' }
+    : biome === 'goldenfield'
+      ? { ...pal, a: '#c66b2c', b: '#e59a3d', c: '#9d4525', g: '#d9a34b' }
+      : biome === 'moonlake'
+        ? { ...pal, a: '#477f75', b: '#69a99a', c: '#315f61', g: '#8ebc9a' }
+        : pal;
+
   return makeSprite(
-    `tree_${season}`,
+    `tree_${biome}_${season}`,
     [
       '.....kkkkkk.....',
       '...kkbbbbbbkk...',
@@ -317,14 +332,14 @@ export function getTreeSprite(season: Season): HTMLCanvasElement {
       '.....ktttss.....',
       '.....kkkkkk.....',
     ],
-    pal
+    themedPal
   );
 }
 
-export function getDebrisSprite(type: 'weed' | 'rock'): HTMLCanvasElement {
+export function getDebrisSprite(type: 'weed' | 'rock', biome: WorldMapId = 'meadow'): HTMLCanvasElement {
   if (type === 'weed') {
     return makeSprite(
-      'debris_weed',
+      `debris_weed_${biome}`,
       [
         '................',
         '................',
@@ -343,11 +358,11 @@ export function getDebrisSprite(type: 'weed' | 'rock'): HTMLCanvasElement {
         '................',
         '................',
       ],
-      { k: '#1e3315', a: '#539e38', b: '#78c953', c: '#356e23' }
+      biome === 'whisperwood' ? { k: '#142b20', a: '#376b3c', b: '#70a65a', c: '#254e32' } : biome === 'suncoast' ? { k: '#5a4824', a: '#8fa84c', b: '#c2bf69', c: '#657a3c' } : { k: '#1e3315', a: '#539e38', b: '#78c953', c: '#356e23' }
     );
   }
   return makeSprite(
-    'debris_rock',
+    `debris_rock_${biome}`,
     [
       '................',
       '................',
