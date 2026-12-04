@@ -19,7 +19,6 @@ import { ItemIcon } from './components/ItemIcon';
 import { RomanceQuestModal } from './components/RomanceQuestModal';
 import { ShopModal } from './components/ShopModal';
 import { TitleScreen } from './components/TitleScreen';
-import { WORLD_MAPS } from './game/worldMaps';
 import {
   ANIMAL_PRICES,
   CROPS,
@@ -52,7 +51,6 @@ import type {
   PlayerProgress,
   RoomState,
   Season,
-  WorldMapId,
 } from './game/types';
 
 type ActiveModal =
@@ -124,7 +122,7 @@ export default function App() {
   );
   const [player, setPlayer] = useState<PlayerProgress>(loadPlayerProgress);
   const [roomId, setRoomId] = useState<string>('sunvale-1');
-  const [selectedMapId, setSelectedMapId] = useState<WorldMapId>('meadow');
+  const selectedMapId = 'meadow' as const;
   const [room, setRoom] = useState<RoomState | null>(null);
   const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayer[]>([]);
   const [globalState, setGlobalState] = useState<GlobalMultiplayerState>({
@@ -220,7 +218,7 @@ export default function App() {
         ws.send(
           JSON.stringify({
             type: 'join_room',
-            roomId: selectedMapId === 'meadow' ? roomId : `${selectedMapId}::${roomId}`,
+            roomId,
             playerId: playerRef.current.playerId,
             playerName: playerRef.current.playerName || 'ต้นกล้า',
             color: playerRef.current.avatarColor,
@@ -389,7 +387,7 @@ export default function App() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [screenState, roomId, selectedMapId, addInventoryItem, consumeInventoryItem, showToast]);
+  }, [screenState, roomId, addInventoryItem, consumeInventoryItem, showToast]);
 
   const sendWs = useCallback((payload: unknown) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -813,9 +811,7 @@ export default function App() {
       <TitleScreen
         playerName={player.playerName}
         roomId={roomId}
-        mapId={selectedMapId}
         onChangeName={(name) => setPlayer((p) => ({ ...p, playerName: name }))}
-        onChangeMap={(id) => setSelectedMapId(id)}
         onChangeRoom={(r) => setRoomId(r)}
         onStart={handleStartGame}
       />
@@ -830,7 +826,6 @@ export default function App() {
   const todayFestival = room ? getFestivalForDay(room.season, room.day) : null;
   const selectedSlot = player.inventory[player.hotbarSelection];
   const selectedItem = selectedSlot ? ITEMS[selectedSlot.itemId] : null;
-  const activeMap = WORLD_MAPS.find((map) => map.id === (room?.mapId || selectedMapId)) || WORLD_MAPS[0];
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#1e2b18]">
@@ -855,7 +850,6 @@ export default function App() {
           {/* Top-Left World-Matched Wooden Status Plaque */}
           <div className="pointer-events-auto wood-panel rounded-xl px-3.5 py-2 flex flex-col gap-1 max-w-sm">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-bold text-[#2f1f14]">
-              <span className="rounded-md bg-[#e8d2a8] border border-[#a17a4b] px-1.5 py-0.5 text-[11px]">{activeMap.icon} {activeMap.nameTh}</span>
               <span className="font-display">
                 ปี {room?.year || 1} · {seasonInfo.nameTh} วันที่ {room?.day || 1}/10
               </span>
