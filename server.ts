@@ -94,6 +94,7 @@ async function startServer() {
       const playerName = String(msg.playerName || 'ชาวไร่').trim().slice(0, 24) || 'ชาวไร่';
       const color = String(msg.color || '#d97706');
       const hatColor = String(msg.hatColor || '#f59e0b');
+      const hatStyle = msg.hatStyle === 'lucky' || msg.hatStyle === 'bandana' ? msg.hatStyle : 'straw';
 
       const player: OnlinePlayer = {
         id: playerId,
@@ -104,6 +105,7 @@ async function startServer() {
         dir: 'down',
         color,
         hatColor,
+        hatStyle,
       };
 
       const prev = clients.get(ws);
@@ -136,6 +138,10 @@ async function startServer() {
       session.player.x = Number(msg.x ?? session.player.x);
       session.player.y = Number(msg.y ?? session.player.y);
       session.player.dir = msg.dir || session.player.dir;
+      if (typeof msg.color === 'string') session.player.color = msg.color;
+      if (msg.hatStyle === 'straw' || msg.hatStyle === 'lucky' || msg.hatStyle === 'bandana') {
+        session.player.hatStyle = msg.hatStyle;
+      }
       if (msg.lastAction) {
         session.player.lastAction = String(msg.lastAction);
         session.player.lastActionAt = Date.now();

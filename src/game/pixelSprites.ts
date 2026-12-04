@@ -1,803 +1,144 @@
-import type { AnimalKind, Season, WorldMapId } from './types';
+import { ITEM_SPRITE_MAP, SPRITE_BASE } from './assets';
+import type { AnimalKind, GadgetType, HatStyle, Season, WorldMapId } from './types';
 
-type Palette = Record<string, string>;
+export type CharacterActionState = 'idle' | 'walk' | 'run' | 'hoe' | 'water' | 'harvest';
 
+const imageRegistry = new Map<string, HTMLImageElement>();
 const spriteCache = new Map<string, HTMLCanvasElement>();
+const swapVersionMap = new Map<string, number>();
 
-const farmAtlasCanvases = new Map<string, HTMLCanvasElement>();
-const farmAtlasRegions = new Map<string, { x: number; y: number; width: number; height: number }>();
-let farmAtlasImage: HTMLImageElement | null = null;
-let farmAtlasReady = false;
-
-function getFarmAtlasSprite(
-  key: string,
-  x: number,
-  y: number,
-  width: number,
-  height: number
-): HTMLCanvasElement | null {
-  let canvas = farmAtlasCanvases.get(key);
-  if (!canvas) {
-    canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext('2d')!.imageSmoothingEnabled = false;
-    farmAtlasCanvases.set(key, canvas);
-    farmAtlasRegions.set(key, { x, y, width, height });
+function loadPng(url: string): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  let img = imageRegistry.get(url);
+  if (!img) {
+    img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    imageRegistry.set(url, img);
   }
-  if (!farmAtlasImage) {
-    farmAtlasImage = new Image();
-    farmAtlasImage.onload = () => {
-      farmAtlasReady = true;
-      farmAtlasRegions.forEach((region, regionKey) => {
-        const target = farmAtlasCanvases.get(regionKey);
-        const context = target?.getContext('2d');
-        if (target && context) {
-          context.imageSmoothingEnabled = false;
-          context.clearRect(0, 0, target.width, target.height);
-          context.drawImage(
-            farmAtlasImage!,
-            region.x, region.y, region.width, region.height,
-            0, 0, target.width, target.height
-          );
-        }
-      });
-    };
-    farmAtlasImage.onerror = () => {
-      farmAtlasImage = null;
-    };
-    farmAtlasImage.src = '/assets/farm-sprite-atlas.svg';
-  } else if (farmAtlasReady) {
-    const region = farmAtlasRegions.get(key);
-    const context = canvas.getContext('2d');
-    if (region && context && canvas.dataset.atlasDrawn !== 'true') {
-      context.imageSmoothingEnabled = false;
-      context.drawImage(
-        farmAtlasImage,
-        region.x, region.y, region.width, region.height,
-        0, 0, canvas.width, canvas.height
-      );
-      canvas.dataset.atlasDrawn = 'true';
-    }
+  if (img.complete && img.naturalWidth > 0) {
+    return img;
   }
-  return farmAtlasReady ? canvas : null;
+  return null;
 }
 
-function makeSprite(key: string, rows: string[], palette: Palette): HTMLCanvasElement {
-  const existing = spriteCache.get(key);
-  if (existing) return existing;
+export function preloadAllGameSprites(): void {
+  if (typeof Image === 'undefined') return;
+  const urls = new Set<string>([
+    // Villagers
+    `${SPRITE_BASE}/villager_hana.png`,
+    `${SPRITE_BASE}/villager_lila.png`,
+    `${SPRITE_BASE}/villager_mina.png`,
+    `${SPRITE_BASE}/villager_somchai.png`,
+    // Ground tiles & props
+    `${SPRITE_BASE}/tile_grass.png`,
+    `${SPRITE_BASE}/tile_grass_flower.png`,
+    `${SPRITE_BASE}/tile_soil_tilled.png`,
+    `${SPRITE_BASE}/tile_soil_watered.png`,
+    `${SPRITE_BASE}/tile_path.png`,
+    `${SPRITE_BASE}/tile_plaza.png`,
+    `${SPRITE_BASE}/tile_water.png`,
+    `${SPRITE_BASE}/tile_pond.png`,
+    `${SPRITE_BASE}/tile_waterfall.png`,
+    `${SPRITE_BASE}/prop_rock.png`,
+    `${SPRITE_BASE}/prop_bridge.png`,
+    // Trees & props
+    `${SPRITE_BASE}/tree_sakura.png`,
+    `${SPRITE_BASE}/tree_apple.png`,
+    `${SPRITE_BASE}/tree_willow.png`,
+    `${SPRITE_BASE}/tree_oak.png`,
+    `${SPRITE_BASE}/tree_maple.png`,
+    `${SPRITE_BASE}/tree_pine.png`,
+    `${SPRITE_BASE}/tree_palm.png`,
+    `${SPRITE_BASE}/prop_bush.png`,
+    `${SPRITE_BASE}/prop_flowers.png`,
+    `${SPRITE_BASE}/prop_flowers_pink.png`,
+    `${SPRITE_BASE}/prop_flower_bed_fenced.png`,
+    `${SPRITE_BASE}/prop_fence.png`,
+    `${SPRITE_BASE}/prop_fence_gate.png`,
+    `${SPRITE_BASE}/prop_well.png`,
+    `${SPRITE_BASE}/prop_hay.png`,
+    `${SPRITE_BASE}/prop_hay_crate.png`,
+    `${SPRITE_BASE}/prop_hay_cart.png`,
+    `${SPRITE_BASE}/prop_barrel.png`,
+    `${SPRITE_BASE}/prop_chest.png`,
+    `${SPRITE_BASE}/prop_crate.png`,
+    `${SPRITE_BASE}/prop_lamp.png`,
+    `${SPRITE_BASE}/prop_clothesline.png`,
+    `${SPRITE_BASE}/prop_market_stall.png`,
+    `${SPRITE_BASE}/prop_notice_board.png`,
+    `${SPRITE_BASE}/prop_bench.png`,
+    `${SPRITE_BASE}/prop_mailbox.png`,
+    `${SPRITE_BASE}/prop_signpost.png`,
+    `${SPRITE_BASE}/gadget_sprinkler.png`,
+    `${SPRITE_BASE}/gadget_scarecrow.png`,
+    `${SPRITE_BASE}/gadget_greenhouse.png`,
+    // Buildings
+    `${SPRITE_BASE}/building_farmhouse.png`,
+    `${SPRITE_BASE}/building_barn.png`,
+    `${SPRITE_BASE}/building_shop.png`,
+    `${SPRITE_BASE}/building_windmill.png`,
+    `${SPRITE_BASE}/building_guild_market.png`,
+    `${SPRITE_BASE}/building_fountain.png`,
+    `${SPRITE_BASE}/building_shipping_bin.png`,
+    // Farmer frames
+    `${SPRITE_BASE}/farmer_down_idle.png`,
+    `${SPRITE_BASE}/farmer_down_walk1.png`,
+    `${SPRITE_BASE}/farmer_down_walk2.png`,
+    `${SPRITE_BASE}/farmer_up_idle.png`,
+    `${SPRITE_BASE}/farmer_up_walk1.png`,
+    `${SPRITE_BASE}/farmer_up_walk2.png`,
+    `${SPRITE_BASE}/farmer_left_idle.png`,
+    `${SPRITE_BASE}/farmer_left_walk1.png`,
+    `${SPRITE_BASE}/farmer_left_walk2.png`,
+    `${SPRITE_BASE}/farmer_left_run.png`,
+    `${SPRITE_BASE}/farmer_right_idle.png`,
+    `${SPRITE_BASE}/farmer_right_walk1.png`,
+    `${SPRITE_BASE}/farmer_right_walk2.png`,
+    `${SPRITE_BASE}/farmer_right_run.png`,
+    `${SPRITE_BASE}/farmer_action_hoe.png`,
+    `${SPRITE_BASE}/farmer_action_water.png`,
+    `${SPRITE_BASE}/farmer_action_harvest.png`,
+    // Animals
+    `${SPRITE_BASE}/animal_cow_idle.png`,
+    `${SPRITE_BASE}/animal_cow_walk.png`,
+    `${SPRITE_BASE}/animal_sheep_idle.png`,
+    `${SPRITE_BASE}/animal_sheep_walk.png`,
+    `${SPRITE_BASE}/animal_pig_idle.png`,
+    `${SPRITE_BASE}/animal_pig_walk.png`,
+    `${SPRITE_BASE}/animal_chicken_idle.png`,
+    `${SPRITE_BASE}/animal_chicken_walk.png`,
+    `${SPRITE_BASE}/animal_duck_idle.png`,
+    `${SPRITE_BASE}/animal_duck_walk.png`,
+    `${SPRITE_BASE}/animal_rabbit_idle.png`,
+    `${SPRITE_BASE}/animal_dog_idle.png`,
+    `${SPRITE_BASE}/animal_cat_idle.png`,
+    // Crops wilted + base stages
+    `${SPRITE_BASE}/crop_stage_wilted.png`,
+    ...Object.values(ITEM_SPRITE_MAP),
+  ]);
 
-  const h = rows.length;
-  const w = rows[0]?.length || 16;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-
-  for (let y = 0; y < h; y++) {
-    const row = rows[y];
-    for (let x = 0; x < w; x++) {
-      const ch = row[x];
-      if (ch === '.' || ch === ' ') continue;
-      const color = palette[ch];
-      if (!color) continue;
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, 1, 1);
+  const cropIds = [
+    'turnip',
+    'strawberry',
+    'corn',
+    'tomato',
+    'pumpkin',
+    'sweet_potato',
+    'winter_radish',
+    'moonflower',
+  ];
+  for (const cid of cropIds) {
+    for (let s = 0; s <= 3; s++) {
+      urls.add(`${SPRITE_BASE}/crop_${cid}_stage${s}.png`);
     }
   }
-
-  spriteCache.set(key, canvas);
-  return canvas;
+  for (const url of urls) {
+    loadPng(url);
+  }
 }
 
-const SEASON_GRASS_PALETTES: Record<Season, Palette> = {
-  spring: { a: '#6ab04c', b: '#78c257', c: '#56973c', d: '#95d66b', f: '#ff9ec4', g: '#fff1a8' },
-  summer: { a: '#4f9d3a', b: '#5fb446', c: '#3f832d', d: '#7ad05c', f: '#ffd166', g: '#ffffff' },
-  autumn: { a: '#b67d38', b: '#c88c42', c: '#96642a', d: '#dda452', f: '#d9534f', g: '#f4c55b' },
-  winter: { a: '#dcebf7', b: '#edf5fc', c: '#b8d2e8', d: '#ffffff', f: '#94b8d7', g: '#cbe0f2' },
-};
-
-const BIOME_GRASS_PALETTES: Record<WorldMapId, Record<Season, Palette>> = {
-  meadow: SEASON_GRASS_PALETTES,
-  whisperwood: {
-    spring: { a: '#477b43', b: '#5b9650', c: '#315e36', d: '#83b86a', f: '#d9a5d8', g: '#e7e7a2' },
-    summer: { a: '#386d3d', b: '#4c8747', c: '#285637', d: '#72a95d', f: '#e3c56c', g: '#f4e6a2' },
-    autumn: { a: '#78633c', b: '#947547', c: '#594a32', d: '#b18d55', f: '#d17b56', g: '#e4bd6c' },
-    winter: { a: '#a9c2b8', b: '#c2d8cd', c: '#7f9f98', d: '#e3eee5', f: '#9db8b2', g: '#d2e3d7' },
-  },
-  moonlake: {
-    spring: { a: '#609d83', b: '#7bb99a', c: '#477e78', d: '#a0d2ae', f: '#e9c5d9', g: '#fff0bb' },
-    summer: { a: '#4d927e', b: '#69ad99', c: '#39766f', d: '#91c9a7', f: '#f2d27b', g: '#fff1bd' },
-    autumn: { a: '#8d9870', b: '#aeb27d', c: '#687e68', d: '#c6c58e', f: '#dc9b7b', g: '#f1d19a' },
-    winter: { a: '#a9c9d4', b: '#c9e0e5', c: '#7da8ba', d: '#e9f4f2', f: '#a6c7d8', g: '#e3f0ee' },
-  },
-  goldenfield: {
-    spring: { a: '#9cb45a', b: '#b8c96c', c: '#758b43', d: '#d1d889', f: '#e8a0a0', g: '#fff0b0' },
-    summer: { a: '#9eaa49', b: '#c0bf5a', c: '#777f36', d: '#d8d078', f: '#f1c15d', g: '#fff0a0' },
-    autumn: { a: '#b17b35', b: '#d19a42', c: '#89552b', d: '#e7b75a', f: '#c95c38', g: '#f6d17b' },
-    winter: { a: '#c5c6b2', b: '#dedcc8', c: '#9b9e91', d: '#f2eee0', f: '#c4c7b7', g: '#e9e4d4' },
-  },
-  frostpeak: {
-    spring: { a: '#83a9a0', b: '#a5c8b8', c: '#638c8a', d: '#c3dfca', f: '#e7c8dc', g: '#fff5d6' },
-    summer: { a: '#719b91', b: '#8fb9a7', c: '#527d7a', d: '#b2d2b9', f: '#f2d88b', g: '#fff4ce' },
-    autumn: { a: '#9b9c82', b: '#b7b59a', c: '#777d70', d: '#d1c7a2', f: '#d69a7b', g: '#eee0b3' },
-    winter: { a: '#c4dce8', b: '#e0eff5', c: '#9abbd0', d: '#ffffff', f: '#a9d0e6', g: '#f3fbff' },
-  },
-  suncoast: {
-    spring: { a: '#9ebd68', b: '#bfd47b', c: '#71934d', d: '#d5df8d', f: '#f7b2a0', g: '#fff0b7' },
-    summer: { a: '#b3b85c', b: '#d1ce70', c: '#818d43', d: '#e5df8a', f: '#ffcf78', g: '#fff4b8' },
-    autumn: { a: '#b9a05a', b: '#d4b56c', c: '#927d45', d: '#e7ca82', f: '#e58a63', g: '#f7df9c' },
-    winter: { a: '#b8d1cb', b: '#d7e7df', c: '#8eafa8', d: '#f1f7e8', f: '#a8d5d4', g: '#e8f5e8' },
-  },
-};
-
-const BIOME_PATH_PALETTES: Record<WorldMapId, Palette> = {
-  meadow: { a: '#cfa772', b: '#dfba85', c: '#b38b59', d: '#9c7749' },
-  whisperwood: { a: '#8d7952', b: '#aa9566', c: '#6e6247', d: '#554a38' },
-  moonlake: { a: '#9cb6b0', b: '#c4d4c8', c: '#718e8c', d: '#587477' },
-  goldenfield: { a: '#b98243', b: '#e0ad5d', c: '#95602e', d: '#754a27' },
-  frostpeak: { a: '#b6cbd6', b: '#e5f0f2', c: '#8da8b7', d: '#6d8799' },
-  suncoast: { a: '#d6b875', b: '#f0d89a', c: '#b69558', d: '#947344' },
-};
-
-const BIOME_WATER_PALETTES: Record<WorldMapId, Palette> = {
-  meadow: { a: '#3d8bc9', b: '#7cc2f2', c: '#2d6fa6' },
-  whisperwood: { a: '#315f65', b: '#75a89a', c: '#21474e' },
-  moonlake: { a: '#327ca9', b: '#9de0ef', c: '#245b86' },
-  goldenfield: { a: '#477f8c', b: '#a7c9b3', c: '#315d70' },
-  frostpeak: { a: '#8abbd4', b: '#e8fbff', c: '#5e93b5' },
-  suncoast: { a: '#239c9a', b: '#8ce0d1', c: '#16757e' },
-};
-
-export function getGrassTileSprite(season: Season, variant: number, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  const key = `grass_hd32_${biome}_${season}_${variant % 6}`;
-  return getPixelBuildingCanvas(key, 32, 32, (p) => {
-    const palettes: Record<Season, [string, string, string, string]> = {
-      spring: ['#69a94b', '#79bd58', '#4e913d', '#a0d875'],
-      summer: ['#579c3e', '#69ad49', '#407f31', '#8acb5d'],
-      autumn: ['#b88443', '#ca9850', '#93652f', '#e0b66b'],
-      winter: ['#cbdde2', '#e2edf0', '#a8c5d0', '#f4f8f5'],
-    };
-    const [base, light, shade, highlight] = palettes[season];
-    const tint: Record<WorldMapId, number> = { meadow: 0, whisperwood: 1, moonlake: 2, goldenfield: 3, frostpeak: 4, suncoast: 5 };
-    const shift = tint[biome];
-    const colors = shift === 1 ? ['#4c8148','#609b54','#365f38','#91bd75']
-      : shift === 2 ? ['#629b86','#78b29a','#477a70','#a6d0b0']
-      : shift === 3 ? ['#a4b45a','#bdc96d','#788943','#d9dc91']
-      : shift === 4 ? ['#8caaa2','#a7c5bb','#668c87','#d0e2d2']
-      : shift === 5 ? ['#a9b96a','#c3ce7d','#7f914b','#e0df9b']
-      : [base,light,shade,highlight];
-    p.fillStyle = colors[0]; p.fillRect(0,0,32,32);
-    // Broad, soft pixel patches make the ground read as grass rather than a flat tile.
-    for (let i=0;i<8;i++) {
-      const x=(i*13+variant*7+shift*3)%29, y=(i*19+variant*11+shift*5)%29;
-      p.fillStyle=i%2===0?colors[1]:colors[2];
-      p.fillRect(x,y,3+(i%3),2+(i%2));
-    }
-    // Fine grass blades, tiny clover and restrained seasonal flecks.
-    for (let i=0;i<24;i++) {
-      const x=(i*17+variant*9+shift*11)%31, y=(i*23+variant*5+shift*7)%31;
-      p.fillStyle=i%4===0?colors[3]:colors[2];
-      p.fillRect(x,y,1,1);
-      if(i%5===0){p.fillStyle=colors[1];p.fillRect(x+1,y-1,1,2);}
-    }
-    if (season==='spring' || season==='summer') {
-      for(let i=0;i<2;i++){
-        const x=(variant*9+i*19+shift*3)%28+2, y=(variant*13+i*11+shift*5)%27+2;
-        p.fillStyle=season==='spring'?(i?'#f6b6cf':'#fff0bd'):'#ffe18a';
-        p.fillRect(x,y,2,2); p.fillStyle='#fff7d8'; p.fillRect(x,y,1,1);
-      }
-    } else if(season==='autumn') {
-      p.fillStyle='#e9bd72'; p.fillRect((variant*7+8)%30, (variant*11+6)%30,2,1);
-    } else {
-      p.fillStyle='#ffffff'; p.fillRect((variant*7+8)%30, (variant*11+6)%30,2,1);
-    }
-    // Darkened lower edge gives adjacent tiles a subtle sense of depth without seams.
-    p.fillStyle='rgba(36,55,30,0.10)'; p.fillRect(0,31,32,1);
-  });
-}
-
-export function getFarmSoilSprite(tilled: boolean, watered: boolean, season: Season, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  const key = `soil_hd32_${biome}_${season}_${tilled}_${watered}`;
-  return getPixelBuildingCanvas(key, 32, 32, (p) => {
-    const winter = season==='winter' && biome!=='suncoast';
-    const base = winter ? '#aebfca' : biome==='frostpeak' ? '#8b9e9a' : biome==='moonlake' ? '#927e68' : '#b78a59';
-    const dark = winter ? '#91a7b5' : '#805b3b';
-    const light = winter ? '#d5e2e8' : '#d2a474';
-    p.fillStyle = watered ? (winter?'#788e9c':'#79573f') : base;
-    p.fillRect(0,0,32,32);
-    for(let i=0;i<18;i++){
-      const x=(i*13+3)%31, y=(i*19+7)%31;
-      p.fillStyle=i%3===0?light:dark;
-      p.fillRect(x,y,1+(i%3===0?1:0),1);
-    }
-    if(tilled){
-      p.fillStyle=watered?'#493b35':'#8d5b35';
-      for(let y=3;y<32;y+=6){p.fillRect(0,y,32,2);p.fillStyle=watered?'#a27a5b':'#d2a071';p.fillRect(0,y+2,32,1);p.fillStyle=watered?'#493b35':'#8d5b35';}
-      for(let x=4;x<32;x+=8){p.fillStyle='rgba(45,28,17,0.22)';p.fillRect(x,0,1,32);}
-    } else {
-      p.fillStyle=watered?'rgba(190,220,235,0.18)':'rgba(255,235,190,0.18)';
-      p.fillRect(3,5,5,2);p.fillRect(19,21,7,2);
-    }
-    if(watered){p.fillStyle='#b9e2f4';p.fillRect(5,7,4,1);p.fillRect(22,24,3,1);}
-    p.fillStyle='rgba(40,25,15,0.12)';p.fillRect(0,31,32,1);
-  });
-}
-
-export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', frame = 0, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  const key = `path_hd32_${kind}_${biome}_${frame%2}`;
-  return getPixelBuildingCanvas(key,32,32,(p)=>{
-    const pathPal:Record<WorldMapId,[string,string,string,string]> = {
-      meadow:['#c69b68','#d9b27e','#a77c50','#e8c997'],
-      whisperwood:['#806f50','#a08a61','#5d513d','#c2a779'],
-      moonlake:['#9aafa5','#c1d0bd','#6f8983','#e0e8d5'],
-      goldenfield:['#b47d43','#d4a15c','#8d5b2e','#e6bd78'],
-      frostpeak:['#aebfca','#dce7e8','#8199a7','#f1f6f2'],
-      suncoast:['#d0b477','#ead49b','#a58a55','#f5e3b4'],
-    };
-    const [base,light,dark,hi]=pathPal[biome];
-    if(kind==='water'){
-      const water:Record<WorldMapId,[string,string,string]>={meadow:['#287eb4','#62b6df','#a5e1ed'],whisperwood:['#285d63','#528d85','#a0c9ae'],moonlake:['#287ba4','#66b9d0','#b0e8e7'],goldenfield:['#477f8c','#82b9b1','#c6e2c5'],frostpeak:['#78aec9','#b6dce7','#f0fbff'],suncoast:['#168f91','#51c3b6','#b1ece0']};
-      const [deep,mid,shine]=water[biome];p.fillStyle=deep;p.fillRect(0,0,32,32);
-      for(let y=2;y<32;y+=7){const x=((y*7)+(frame%2?9:0))%22;p.fillStyle=mid;p.fillRect(x,y,7,2);p.fillStyle=shine;p.fillRect(x+1,y,3,1);p.fillRect((x+13)%30,y+3,4,1);}
-      p.fillStyle='rgba(10,45,75,0.2)';p.fillRect(0,30,32,2);return;
-    }
-    if(kind==='bridge'){
-      p.fillStyle='#513b2b';p.fillRect(0,0,32,32);p.fillStyle='#a87543';p.fillRect(1,1,30,30);
-      for(let y=3;y<32;y+=7){p.fillStyle='#d8a86e';p.fillRect(2,y,28,4);p.fillStyle='#754a2a';p.fillRect(2,y+4,28,1);}
-      p.fillStyle='#f0cb8b';p.fillRect(3,2,26,1);p.fillRect(3,29,26,1);return;
-    }
-    p.fillStyle=kind==='plaza'?'#b7a28a':base;p.fillRect(0,0,32,32);
-    if(kind==='plaza'){
-      p.fillStyle=light;for(let x=0;x<32;x+=8){p.fillRect(x,0,1,32);}for(let y=0;y<32;y+=8)p.fillRect(0,y,32,1);
-      p.fillStyle=dark;for(let x=4;x<32;x+=8)for(let y=4;y<32;y+=8)p.fillRect(x,y,1,1);
-    }else{
-      for(let i=0;i<20;i++){const x=(i*11+3)%31,y=(i*17+5)%31;p.fillStyle=i%4===0?hi:i%3===0?dark:light;p.fillRect(x,y,1+(i%5===0?1:0),1);}
-      p.fillStyle='rgba(65,42,23,0.15)';p.fillRect(0,31,32,1);
-    }
-  });
-}
-
-export function getTreeSprite(season: Season, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  // Use the illustrated blossom tree only in the meadow; preserve biome identity
-  // so spring palms and frostpeak pines are not replaced by the generic atlas tree.
-  if (season === 'spring' && biome === 'meadow') {
-    const illustratedTree = getFarmAtlasSprite('illustrated_tree', 0, 0, 64, 64);
-    if (illustratedTree) return illustratedTree;
-  }
-  if (biome === 'suncoast') {
-    return makeSprite('tree_suncoast_palm', ['......kk........', '....kkkkkk......', '..kkk..kkk......', '.kbbk..kbbk.....', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '..kk....kk......', '..kk....kk......', '...k....k.......', '...k....k.......', '..kkkkkkkk......', '...kkkkkk.......'], { k: '#56351f', b: '#3d9a62' });
-  }
-  if (biome === 'frostpeak') {
-    return makeSprite('tree_frostpeak_pine', ['.......kk.......', '......kkkk......', '.....kkkkkk.....', '....kkkkkkkk....', '...kkkkkkkkkk...', '..kkkkkkkkkkkk..', '.....kkkkkk.....', '....kkkkkkkk....', '...kkkkkkkkkk...', '..kkkkkkkkkkkk..', '.......kk.......', '.......kk.......', '.......kk.......', '......kkkk......', '......kkkk......', '......kkkk......'], { k: '#284d4d' });
-  }
-  const pal: Palette =
-    season === 'spring'
-      ? { k: '#2d1c10', t: '#7a4b2a', s: '#5c3419', a: '#ff9ec4', b: '#ffc4dc', c: '#e06b99', g: '#5a9b42' }
-      : season === 'summer'
-        ? { k: '#1c2b16', t: '#7a4b2a', s: '#5c3419', a: '#3b8c32', b: '#5bb34b', c: '#276622', g: '#5bb34b' }
-        : season === 'autumn'
-          ? { k: '#2d1c10', t: '#7a4b2a', s: '#5c3419', a: '#d96b27', b: '#f2a134', c: '#a63e1b', g: '#f2a134' }
-          : { k: '#243442', t: '#6b4730', s: '#4d311f', a: '#dcebf7', b: '#ffffff', c: '#9dbbd4', g: '#b8d2e8' };
-
-  const themedPal: Palette = biome === 'whisperwood'
-    ? { ...pal, a: '#326b3b', b: '#4b8a4c', c: '#244f32', g: '#75a95b' }
-    : biome === 'goldenfield'
-      ? { ...pal, a: '#c66b2c', b: '#e59a3d', c: '#9d4525', g: '#d9a34b' }
-      : biome === 'moonlake'
-        ? { ...pal, a: '#477f75', b: '#69a99a', c: '#315f61', g: '#8ebc9a' }
-        : pal;
-
-  return makeSprite(
-    `tree_${biome}_${season}`,
-    [
-      '.....kkkkkk.....',
-      '...kkbbbbbbkk...',
-      '..kbbbaaaabbbk..',
-      '.kbbaaaaaaaabbk.',
-      '.kbaaaagaaaaack.',
-      'kbaaaagggaaaaack',
-      'kbaaaaaaaaaaaack',
-      'kcaaaaccaaaaacck',
-      '.kccccccccccck..',
-      '..kcccccccccsk..',
-      '....kkkkkkkk....',
-      '......ktts......',
-      '......ktts......',
-      '......ktts......',
-      '.....ktttss.....',
-      '.....kkkkkk.....',
-    ],
-    themedPal
-  );
-}
-
-export function getFarmDecorationSprite(type: 'bush' | 'flowers'): HTMLCanvasElement {
-  const region = type === 'bush'
-    ? { x: 256, y: 0, width: 64, height: 64 }
-    : { x: 384, y: 0, width: 64, height: 64 };
-  return getFarmAtlasSprite(`farm_decoration_${type}`, region.x, region.y, region.width, region.height)
-    || makeSprite(`farm_decoration_fallback_${type}`,
-      type === 'bush'
-        ? ['................','....gggggg......','..gggggggggg....','..gggggggggg....','...gggggggg.....','.....kkkk.......']
-        : ['................','....ff..........','..ggg....ff.....','....gg...gg......','................','................'],
-      type === 'bush'
-        ? { g: '#4c9b4b', k: '#2e6638' }
-        : { f: '#fff1b5', g: '#3f8c46' }
-    );
-}
-
-export function getDebrisSprite(type: 'weed' | 'rock', biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  if (type === 'weed') {
-    return makeSprite(
-      `debris_weed_${biome}`,
-      [
-        '................',
-        '................',
-        '.......kk.......',
-        '....kk.kakk.....',
-        '...kakk.kabk....',
-        '..kabk..kabkk...',
-        '..kackkkkaabk...',
-        '...kacccaabk....',
-        '....kccccck.....',
-        '...kccccccck....',
-        '..kcccaaaccck...',
-        '..kkkkkkkkkkk...',
-        '................',
-        '................',
-        '................',
-        '................',
-      ],
-      biome === 'whisperwood' ? { k: '#142b20', a: '#376b3c', b: '#70a65a', c: '#254e32' } : biome === 'suncoast' ? { k: '#5a4824', a: '#8fa84c', b: '#c2bf69', c: '#657a3c' } : { k: '#1e3315', a: '#539e38', b: '#78c953', c: '#356e23' }
-    );
-  }
-  return makeSprite(
-    `debris_rock_${biome}`,
-    [
-      '................',
-      '................',
-      '................',
-      '.....kkkkkk.....',
-      '...kkbbbbbbkk...',
-      '..kbbbaaaaaabk..',
-      '.kbaaaaaaaaaack.',
-      '.kbaaaaaaaaacck.',
-      '.kcaaaaaaaaccck.',
-      '..kccccccccck...',
-      '...kkkkkkkkkk...',
-      '................',
-      '................',
-      '................',
-      '................',
-      '................',
-    ],
-    { k: '#2b2d33', a: '#8c929e', b: '#b8bec9', c: '#606673' }
-  );
-}
-
-export function getGadgetSprite(type: 'sprinkler' | 'scarecrow' | 'greenhouse_bed'): HTMLCanvasElement {
-  if (type === 'sprinkler') {
-    return makeSprite(
-      'gadget_sprinkler',
-      [
-        '................',
-        '.......kk.......',
-        '......kwwk......',
-        '....kkkwwkkk....',
-        '...kccbbbbcck...',
-        '....kkkbbkkk....',
-        '......kbbk......',
-        '......kaak......',
-        '.....kaaaak.....',
-        '.....kcccck.....',
-        '....kcccccck....',
-        '....kkkkkkkk....',
-        '................',
-        '................',
-        '................',
-        '................',
-      ],
-      { k: '#291a0d', a: '#d97736', b: '#f2b15c', c: '#7a8a99', w: '#64c8f5' }
-    );
-  }
-  if (type === 'scarecrow') {
-    return makeSprite(
-      'gadget_scarecrow',
-      [
-        '.....kkkkkk.....',
-        '...kkhhhhhhkk...',
-        '..khhhhhhhhhhk..',
-        '....kkkkkkkk....',
-        '.....kffffk.....',
-        '.....kfkkfk.....',
-        '..kkkkrrrrkkkk..',
-        '.krrrraaaarrrrk.',
-        '..kkkkraaakkkk..',
-        '.....krrrrk.....',
-        '.....kbbbbk.....',
-        '......kttk......',
-        '......kttk......',
-        '......kttk......',
-        '.....kkkkkk.....',
-        '................',
-      ],
-      { k: '#2b190b', h: '#e3b34b', f: '#f7dec0', r: '#c94338', a: '#f0b849', b: '#3d6399', t: '#754624' }
-    );
-  }
-  // greenhouse_bed frame
-  return makeSprite(
-    'gadget_greenhouse_bed',
-    [
-      'kkkkkkkkkkkkkkkk',
-      'kggggggggggggggk',
-      'kgwwwwwwwwwwwwgk',
-      'kgw..........wgk',
-      'kgw..........wgk',
-      'kgw..........wgk',
-      'kgw..........wgk',
-      'kgw..........wgk',
-      'kgw..........wgk',
-      'kgw..........wgk',
-      'kgw..........wgk',
-      'kgw..........wgk',
-      'kgw..........wgk',
-      'kgwwwwwwwwwwwwgk',
-      'kggggggggggggggk',
-      'kkkkkkkkkkkkkkkk',
-    ],
-    { k: '#3d2514', g: '#d99038', w: '#9de0ff' }
-  );
-}
-
-const CROP_COLORS: Record<string, { fruit: string; fruitHi: string; fruitSh: string }> = {
-  turnip: { fruit: '#f5f0e6', fruitHi: '#ffffff', fruitSh: '#cbc2d9' },
-  strawberry: { fruit: '#e63946', fruitHi: '#ff758f', fruitSh: '#9e1b2a' },
-  corn: { fruit: '#f4c430', fruitHi: '#fff08a', fruitSh: '#c98a18' },
-  tomato: { fruit: '#e03e2d', fruitHi: '#ff7a6b', fruitSh: '#991f15' },
-  pumpkin: { fruit: '#eb7a1e', fruitHi: '#ffb347', fruitSh: '#a8480a' },
-  sweet_potato: { fruit: '#9e3b6e', fruitHi: '#cf5b96', fruitSh: '#6b2047' },
-  winter_radish: { fruit: '#bce6ff', fruitHi: '#ffffff', fruitSh: '#72b4db' },
-  moonflower: { fruit: '#ffe066', fruitHi: '#fff9c4', fruitSh: '#d49a1a' },
-};
-
-const CROP_MATURE_ROWS: Record<string, string[]> = {
-  turnip: [
-    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '......kggk......', '......kffk......', '......kffk......', '.......ff.......', '.......ss.......', '.......kk.......', '......kkkk......', '.....kkkkkk.....', '................', '................', '................', '................',
-  ],
-  strawberry: [
-    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '..kggkffkffgk...', '..kggkfhkffgk...', '...kggffhfgk....', '....kgggggk.....', '.....kkkkk......', '....kffkffk.....', '....kffkffk.....', '.....ksssk......', '................', '................', '................', '................',
-  ],
-  corn: [
-    '.......kk.......', '......kllk......', '......kllgk.....', '.......kggk.....', '......kffgk.....', '.....kfhfgk.....', '......kffgk.....', '.......kggk.....', '......kllgk.....', '.....kllgk......', '......kkkk......', '......kkkk......', '.....kkkkkk.....', '................', '................', '................',
-  ],
-  tomato: [
-    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '..kggkffkffgk...', '..kggkfhkffgk...', '...kgggffggk....', '....kffhffk.....', '....kffhffk.....', '.....kgggk......', '......kkkk......', '.....kkkkkk.....', '................', '................', '................', '................',
-  ],
-  pumpkin: [
-    '......kkkk......', '....kkllkkllk...', '...kllgllllglk..', '..kllggggggllk..', '..kggffffffggk..', '.kggffffffffggk.', 'kggffhhhhhhffggk', 'kggffhhhhhhffggk', 'kggffssssssffggk', '.kggffffffffggk.', '..kggffffffggk..', '...kkggggggkk...', '.....kkkkkk.....', '................', '................', '................',
-  ],
-  sweet_potato: [
-    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '.....kgggk......', '....kffgffk.....', '...kffhffgk.....', '....kffffk......', '.....ksssk......', '......kkk.......', '.....kkkkk......', '................', '................', '................', '................', '................',
-  ],
-  winter_radish: [
-    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '......kggk......', '......kffk......', '......kffk......', '......kffk......', '.......ff.......', '.......ss.......', '.......kk.......', '......kkkk......', '.....kkkkkk.....', '................', '................', '................',
-  ],
-  moonflower: [
-    '......kk........', '.....kllk.......', '....kllllk......', '...kllggllk.....', '....kghhgk......', '.....khhk.......', '..kkkggggkkk....', '...kggffggk.....', '....kggggk......', '.....kllk.......', '......kk........', '......kk........', '.....kkkk.......', '................', '................', '................',
-  ],
-};
-
-export function getCropSprite(cropId: string, stage: number, wilted: boolean): HTMLCanvasElement {
-  if (wilted) {
-    return makeSprite(
-      'crop_wilted',
-      [
-        '................',
-        '................',
-        '................',
-        '................',
-        '.....kk..kk.....',
-        '....kcckkcck....',
-        '...kcck..kcck...',
-        '....kk.kk.kk....',
-        '......kcck......',
-        '.....kcccck.....',
-        '....kcccccck....',
-        '....kkkkkkkk....',
-        '................',
-        '................',
-        '................',
-        '................',
-      ],
-      { k: '#291f14', c: '#876d44' }
-    );
-  }
-
-  if (stage === 0) {
-    return makeSprite(
-      'crop_stage_0',
-      [
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '......kk..kk....',
-        '.....ksskkssk...',
-        '......kkkkkk....',
-        '....kk......kk..',
-        '...kssk....kssk.',
-        '....kk......kk..',
-        '................',
-        '................',
-      ],
-      { k: '#2b1c0e', s: '#d9b477' }
-    );
-  }
-
-  if (stage === 1) {
-    return makeSprite(
-      'crop_stage_1',
-      [
-        '................',
-        '................',
-        '................',
-        '................',
-        '................',
-        '.....kkk..kkk...',
-        '....kllk..kllk..',
-        '....klgk..kglk..',
-        '.....kk.kk.kk...',
-        '.......kggk.....',
-        '.......kggk.....',
-        '......kkkkkk....',
-        '................',
-        '................',
-        '................',
-        '................',
-      ],
-      { k: '#1c3314', l: '#7cd455', g: '#4ca634' }
-    );
-  }
-
-  if (stage === 2) {
-    return makeSprite(
-      'crop_stage_2',
-      [
-        '................',
-        '................',
-        '....kkk..kkk....',
-        '...kllk..kllk...',
-        '..kllgk..kgllk..',
-        '...kkk.kk.kkk...',
-        '....kggggggk....',
-        '...kllggggllk...',
-        '...kggggggggk...',
-        '....kkggggkk....',
-        '......kggk......',
-        '.....kkkkkk.....',
-        '................',
-        '................',
-        '................',
-        '................',
-      ],
-      { k: '#182e12', l: '#7cd455', g: '#42992c' }
-    );
-  }
-
-  // Detailed illustrated mature crops from the farm art atlas.
-  const cropAtlasX: Record<string, number> = {
-    turnip: 0, strawberry: 64, tomato: 128, corn: 192,
-    pumpkin: 256, sweet_potato: 320, winter_radish: 384, moonflower: 448,
-  };
-  const cropX = cropAtlasX[cropId];
-  if (cropX !== undefined) {
-    const illustratedCrop = getFarmAtlasSprite(`illustrated_crop_${cropId}`, cropX, 64, 64, 64);
-    if (illustratedCrop) return illustratedCrop;
-  }
-
-  // Stage 3 mature crop!
-  const fc = CROP_COLORS[cropId] || CROP_COLORS.turnip;
-  return makeSprite(
-    `crop_mature_${cropId}`,
-    CROP_MATURE_ROWS[cropId] || CROP_MATURE_ROWS.turnip,
-    {
-      k: '#1a2b14',
-      l: '#7cd455',
-      g: '#3f912b',
-      f: fc.fruit,
-      h: fc.fruitHi,
-      s: fc.fruitSh,
-    }
-  );
-}
-
-export function getCharacterSprite(
-  id: string,
-  shirtColor: string,
-  hatColor: string,
-  hairColor: string,
-  frame: number,
-  direction: 'down' | 'up' | 'left' | 'right' = 'down'
-): HTMLCanvasElement {
-  const f = frame % 2;
-  const key = `char_hd32_${id}_${shirtColor}_${hatColor}_${hairColor}_${direction}_${f}`;
-  const cached = spriteCache.get(key);
-  if (cached) return cached;
-
-  // 32x32 layered farmer sprite: clearer silhouette, outfit trim, hands and directional face.
-  const canvas = document.createElement('canvas');
-  canvas.width = 32;
-  canvas.height = 32;
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  const rect = (x: number, y: number, w: number, h: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
-  };
-  const outline = '#302018';
-  const skin = '#efbd91';
-  const skinHi = '#ffdfb8';
-  const skinShade = '#bd795b';
-  const trouser = '#405a78';
-  const boot = '#57351f';
-  const trim = '#f1c66d';
-  const step = f ? 2 : 0;
-
-  // Ground shadow and animated boots.
-  rect(6, 28, 20, 3, 'rgba(35, 27, 20, 0.30)');
-  rect(9 - (direction === 'left' ? step : 0), 25, 5, 4, outline);
-  rect(18 + (direction === 'right' ? step : 0), 25, 5, 4, outline);
-  rect(10 - (direction === 'left' ? step : 0), 26, 4, 2, boot);
-  rect(19 + (direction === 'right' ? step : 0), 26, 4, 2, boot);
-  rect(9, 21, 6, 5, trouser);
-  rect(17, 21, 6, 5, trouser);
-  rect(14, 22, 4, 2, '#293d57');
-
-  // Backpack visible from behind and side.
-  if (direction === 'up') {
-    rect(7, 13, 18, 9, outline);
-    rect(8, 14, 16, 7, '#9b6034');
-    rect(10, 15, 12, 4, '#c78b4c');
-  } else if (direction === 'left') {
-    rect(22, 14, 4, 7, '#8a552f');
-  } else if (direction === 'right') {
-    rect(6, 14, 4, 7, '#8a552f');
-  }
-
-  // Torso, sleeves, cuffs and waist sash.
-  rect(8, 12, 16, 11, outline);
-  rect(9, 13, 14, 9, shirtColor);
-  rect(6, 14, 4, 7, outline);
-  rect(22, 14, 4, 7, outline);
-  rect(7, 15, 3, 5, shirtColor);
-  rect(22, 15, 3, 5, shirtColor);
-  rect(8, 19, 2, 2, skin);
-  rect(23, 19, 2, 2, skin);
-  rect(10, 21, 12, 2, trim);
-  rect(14, 20, 4, 2, outline);
-  rect(15, 13, 2, 2, skinHi);
-
-  // Head, hair and ears.
-  rect(8, 4, 16, 10, outline);
-  rect(9, 3, 14, 10, hairColor);
-  rect(10, 6, 12, 7, skin);
-  rect(8, 8, 2, 3, skinShade);
-  rect(22, 8, 2, 3, skinShade);
-  rect(10, 5, 10, 2, skinHi);
-  rect(10, 11, 10, 2, skinShade);
-  if (direction === 'up') {
-    rect(8, 4, 16, 9, outline);
-    rect(9, 3, 14, 9, hairColor);
-    rect(10, 7, 12, 4, '#4b3023');
-  } else if (direction === 'down') {
-    rect(11, 8, 2, 2, outline);
-    rect(19, 8, 2, 2, outline);
-    rect(14, 11, 4, 1, '#a9564d');
-  } else {
-    const eyeX = direction === 'left' ? 11 : 19;
-    rect(eyeX, 8, 2, 2, outline);
-    rect(direction === 'left' ? 10 : 20, 11, 2, 1, skinShade);
-    rect(direction === 'left' ? 19 : 9, 5, 3, 5, hairColor);
-  }
-
-  // Farmer cap with brim and stitched highlight.
-  rect(6, 3, 20, 3, outline);
-  rect(9, 0, 14, 5, hatColor);
-  rect(10, 1, 10, 2, '#fff0c7');
-  rect(direction === 'left' ? 4 : direction === 'right' ? 22 : 7, 5, 18, 2, hatColor);
-  rect(14, 2, 4, 1, 'rgba(255,255,255,0.55)');
-  spriteCache.set(key, canvas);
-  return canvas;
-}
-
-export function getAnimalSprite(kind: AnimalKind, frame: number): HTMLCanvasElement {
-  const f = frame % 2;
-  const key = `animal_hd32_${kind}_${f}`;
-  const cached = spriteCache.get(key);
-  if (cached) return cached;
-
-  // 32px animal sprites with species-specific silhouettes, layered highlights and two-step gait.
-  const canvas = document.createElement('canvas');
-  canvas.width = 32;
-  canvas.height = 32;
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  const r = (x: number, y: number, w: number, h: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
-  };
-  const ink = '#30251d';
-  const legShift = f ? 2 : 0;
-  r(5, 28, 22, 3, 'rgba(35,27,20,0.24)');
-
-  if (kind === 'chicken') {
-    // Tiny hen with comb, wing, beak and animated feet.
-    r(8, 13, 17, 12, ink); r(9, 14, 15, 10, '#fff8e8');
-    r(12, 17, 10, 5, '#eadfc9'); r(10, 15, 5, 5, '#fffdf6');
-    r(12, 8, 11, 9, ink); r(13, 9, 9, 7, '#fff8e8');
-    r(15, 11, 2, 2, ink); r(21, 11, 2, 2, ink);
-    r(16, 6, 3, 4, '#d94c4c'); r(19, 7, 3, 3, '#ed6860');
-    r(23, 13, 5, 3, '#f2ad3e'); r(27, 14, 2, 1, '#9c5c28');
-    r(12 - legShift, 24, 3, 4, '#e6a23a'); r(21 + legShift, 24, 3, 4, '#e6a23a');
-    r(10, 27, 6, 2, ink); r(20, 27, 6, 2, ink);
-  } else if (kind === 'cow') {
-    // Round dairy cow with horns, ears, muzzle and distinct patches.
-    r(5, 14, 23, 13, ink); r(6, 15, 21, 11, '#f7f3e9');
-    r(8, 17, 6, 5, '#34302e'); r(20, 20, 6, 5, '#34302e');
-    r(13, 15, 5, 3, '#e5ded0'); r(8, 23, 15, 3, '#fffdf6');
-    r(9, 25, 4, 4, ink); r(20, 25, 4, 4, ink);
-    r(10 - legShift, 26, 3, 3, '#e8e1d4'); r(21 + legShift, 26, 3, 3, '#e8e1d4');
-    r(18, 7, 11, 13, ink); r(19, 8, 9, 11, '#f7f3e9');
-    r(20, 15, 8, 5, '#f0b7b8'); r(21, 16, 6, 3, '#d98f98');
-    r(21, 11, 2, 2, ink); r(26, 11, 2, 2, ink);
-    r(19, 6, 3, 3, '#e5c99d'); r(26, 6, 3, 3, '#e5c99d');
-    r(16, 10, 4, 3, '#d8cdbb');
-  } else if (kind === 'sheep') {
-    // Fluffy wool silhouette with small face and dark hooves.
-    r(5, 15, 23, 12, ink); r(7, 13, 8, 9, '#fffdf5');
-    r(14, 11, 9, 12, '#f7f3e9'); r(21, 14, 7, 9, '#fffdf5');
-    r(8, 19, 16, 6, '#e8e1d5'); r(18, 8, 10, 14, ink);
-    r(19, 9, 8, 12, '#d8c2a8'); r(21, 13, 2, 2, ink); r(25, 13, 2, 2, ink);
-    r(21, 17, 5, 2, '#8c6551');
-    r(9, 25, 4, 4, ink); r(21, 25, 4, 4, ink);
-    r(10 - legShift, 26, 2, 3, '#57483e'); r(22 + legShift, 26, 2, 3, '#57483e');
-    r(12, 14, 3, 3, '#ffffff'); r(18, 12, 3, 3, '#ffffff');
-  } else {
-    const isCat = kind === 'cat';
-    const fur = isCat ? '#e7e0d4' : '#d88c4a';
-    const light = isCat ? '#fff7e9' : '#f4c17e';
-    const dark = isCat ? '#77716a' : '#8d4c2b';
-    // Dog/cat companion with ears, muzzle, collar and tail.
-    r(7, 17, 18, 10, ink); r(8, 18, 16, 8, fur);
-    r(9, 24, 4, 4, ink); r(20, 24, 4, 4, ink);
-    r(10 - legShift, 25, 3, 3, dark); r(21 + legShift, 25, 3, 3, dark);
-    r(5, 18, 5, 3, dark); r(3, 15, 4, 5, ink); r(4, 15, 2, 4, fur);
-    r(17, 7, 12, 13, ink); r(18, 8, 10, 11, fur);
-    if (isCat) {
-      r(18, 5, 5, 7, ink); r(19, 6, 3, 5, fur);
-      r(25, 5, 5, 7, ink); r(26, 6, 3, 5, fur);
-      r(20, 8, 2, 2, '#eaa0b2'); r(26, 8, 2, 2, '#eaa0b2');
-    } else {
-      r(16, 7, 5, 8, ink); r(17, 8, 3, 6, dark);
-      r(26, 7, 5, 8, ink); r(27, 8, 3, 6, dark);
-    }
-    r(20, 12, 2, 2, ink); r(26, 12, 2, 2, ink);
-    r(22, 16, 5, 3, light); r(23, 16, 2, 1, '#fffdf6');
-    r(17, 20, 9, 2, isCat ? '#d76d91' : '#4f9c62');
-    r(20, 21, 2, 2, '#f5d36c');
-  }
-
-  spriteCache.set(key, canvas);
-  return canvas;
-}
-
-function getPixelBuildingCanvas(
+function getOffscreenCanvas(
   key: string,
   wPx: number,
   hPx: number,
@@ -815,6 +156,606 @@ function getPixelBuildingCanvas(
   return c;
 }
 
+function makeFallbackCanvas(wPx: number, hPx: number, painter: (pCtx: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = wPx;
+  c.height = hPx;
+  const pCtx = c.getContext('2d')!;
+  pCtx.imageSmoothingEnabled = false;
+  painter(pCtx);
+  return c;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return [r, g, b];
+  }
+  const r = parseInt(clean.slice(0, 2), 16) || 200;
+  const g = parseInt(clean.slice(2, 4), 16) || 100;
+  const b = parseInt(clean.slice(4, 6), 16) || 80;
+  return [r, g, b];
+}
+
+function blendColor(
+  srcR: number,
+  srcG: number,
+  srcB: number,
+  targetRgb: [number, number, number],
+  strength = 0.85
+): [number, number, number] {
+  const lum = (0.299 * srcR + 0.587 * srcG + 0.114 * srcB) / 180;
+  const factor = Math.max(0.45, Math.min(1.28, lum));
+  const tr = Math.min(255, Math.round(targetRgb[0] * factor));
+  const tg = Math.min(255, Math.round(targetRgb[1] * factor));
+  const tb = Math.min(255, Math.round(targetRgb[2] * factor));
+  return [
+    Math.round(srcR * (1 - strength) + tr * strength),
+    Math.round(srcG * (1 - strength) + tg * strength),
+    Math.round(srcB * (1 - strength) + tb * strength),
+  ];
+}
+
+export function getGrassTileSprite(
+  season: Season,
+  variant: number,
+  biome: WorldMapId = 'meadow'
+): HTMLCanvasElement {
+  const vIdx = variant % 6;
+  const useFlower = vIdx === 1 || vIdx === 4;
+  const file = useFlower ? 'tile_grass_flower.png' : 'tile_grass.png';
+  const realImg = loadPng(`${SPRITE_BASE}/${file}`);
+  const key = `grass_real64_${biome}_${season}_${vIdx}`;
+  if (realImg) {
+    return getOffscreenCanvas(key, 64, 64, (p) => {
+      // Subtle rotation/mirror per variant so neighboring grass tiles look natural & seamless
+      p.save();
+      if (vIdx === 2 || vIdx === 5) {
+        p.translate(64, 0);
+        p.scale(-1, 1);
+      } else if (vIdx === 3) {
+        p.translate(0, 64);
+        p.scale(1, -1);
+      }
+      p.drawImage(realImg, 0, 0, 64, 64);
+      p.restore();
+
+      const overlay =
+        season === 'winter' || biome === 'frostpeak'
+          ? 'rgba(219, 238, 252, 0.56)'
+          : season === 'autumn' || biome === 'goldenfield'
+            ? 'rgba(217, 130, 24, 0.30)'
+            : biome === 'whisperwood'
+              ? 'rgba(18, 72, 42, 0.28)'
+              : biome === 'moonlake'
+                ? 'rgba(20, 164, 154, 0.20)'
+                : biome === 'suncoast'
+                  ? 'rgba(234, 196, 56, 0.22)'
+                  : season === 'summer'
+                    ? 'rgba(250, 204, 21, 0.08)'
+                    : '';
+      if (overlay) {
+        p.fillStyle = overlay;
+        p.fillRect(0, 0, 64, 64);
+      }
+    });
+  }
+
+  return makeFallbackCanvas(32, 32, (p) => {
+    p.fillStyle = season === 'winter' ? '#cbdde2' : season === 'autumn' ? '#b88443' : '#69a94b';
+    p.fillRect(0, 0, 32, 32);
+  });
+}
+
+export function getFarmSoilSprite(
+  tilled: boolean,
+  watered: boolean,
+  season: Season,
+  biome: WorldMapId = 'meadow'
+): HTMLCanvasElement {
+  const file = watered ? 'tile_soil_watered.png' : 'tile_soil_tilled.png';
+  const realImg = loadPng(`${SPRITE_BASE}/${file}`);
+  const grassImg = loadPng(`${SPRITE_BASE}/tile_grass.png`);
+  const key = `soil_real64_v2_${biome}_${season}_${tilled}_${watered}`;
+  if (realImg) {
+    return getOffscreenCanvas(key, 64, 64, (p) => {
+      if (!tilled && !watered && grassImg) {
+        // Untilled farmable ground: sunlit meadow clearing with soft warm sandy loam
+        p.drawImage(grassImg, 0, 0, 64, 64);
+        p.fillStyle = 'rgba(218, 178, 120, 0.42)';
+        p.fillRect(3, 3, 58, 58);
+        p.fillStyle = 'rgba(176, 134, 82, 0.25)';
+        p.fillRect(7, 7, 50, 50);
+      } else {
+        p.drawImage(realImg, 0, 0, 64, 64);
+      }
+      if (season === 'winter' && biome !== 'suncoast' && !watered) {
+        p.fillStyle = 'rgba(219, 234, 254, 0.26)';
+        p.fillRect(0, 0, 64, 64);
+      }
+    });
+  }
+
+  return makeFallbackCanvas(32, 32, (p) => {
+    p.fillStyle = watered ? '#543a2c' : tilled ? '#8d5b34' : '#b78a59';
+    p.fillRect(0, 0, 32, 32);
+  });
+}
+
+export function getPathTileSprite(
+  kind: 'path' | 'plaza' | 'bridge' | 'water',
+  frame = 0,
+  biome: WorldMapId = 'meadow'
+): HTMLCanvasElement {
+  if (kind === 'bridge') {
+    const key = `bridge_plank_${biome}`;
+    return getOffscreenCanvas(key, 48, 48, (p) => {
+      p.fillStyle = '#513b2b';
+      p.fillRect(0, 0, 48, 48);
+      p.fillStyle = '#a87543';
+      p.fillRect(1, 2, 46, 44);
+      for (let x = 2; x < 46; x += 8) {
+        p.fillStyle = '#d8a86e';
+        p.fillRect(x, 4, 6, 40);
+        p.fillStyle = '#754a2a';
+        p.fillRect(x + 6, 4, 1, 40);
+      }
+      p.fillStyle = '#633c1e';
+      p.fillRect(0, 0, 48, 4);
+      p.fillRect(0, 44, 48, 4);
+    });
+  }
+
+  const file =
+    kind === 'water'
+      ? 'tile_water.png'
+      : kind === 'plaza'
+        ? 'tile_plaza.png'
+        : 'tile_path.png';
+  const realImg = loadPng(`${SPRITE_BASE}/${file}`);
+  const f = frame % 2;
+  const key = `path_real64_${kind}_${biome}_${f}`;
+  if (realImg) {
+    return getOffscreenCanvas(key, 64, 64, (p) => {
+      if (kind === 'water' && f === 1) {
+        p.save();
+        p.translate(0, 64);
+        p.scale(1, -1);
+        p.drawImage(realImg, 0, 0, 64, 64);
+        p.restore();
+        p.fillStyle = 'rgba(224, 247, 255, 0.16)';
+        p.fillRect(10, 18, 16, 3);
+        p.fillRect(36, 44, 14, 3);
+      } else {
+        p.drawImage(realImg, 0, 0, 64, 64);
+      }
+      if (kind === 'water') {
+        const wTint =
+          biome === 'whisperwood'
+            ? 'rgba(22, 101, 84, 0.25)'
+            : biome === 'frostpeak'
+              ? 'rgba(219, 244, 255, 0.28)'
+              : biome === 'suncoast'
+                ? 'rgba(20, 184, 166, 0.22)'
+                : '';
+        if (wTint) {
+          p.fillStyle = wTint;
+          p.fillRect(0, 0, 64, 64);
+        }
+      } else if (kind === 'path' && biome === 'frostpeak') {
+        p.fillStyle = 'rgba(224, 242, 254, 0.38)';
+        p.fillRect(0, 0, 64, 64);
+      } else if (kind === 'path' && biome === 'whisperwood') {
+        p.fillStyle = 'rgba(30, 58, 38, 0.22)';
+        p.fillRect(0, 0, 64, 64);
+      }
+    });
+  }
+
+  return makeFallbackCanvas(32, 32, (p) => {
+    p.fillStyle = kind === 'water' ? '#287eb4' : kind === 'plaza' ? '#c2b097' : '#c69b68';
+    p.fillRect(0, 0, 32, 32);
+  });
+}
+
+export function getBridgeOverlaySprite(): HTMLImageElement | null {
+  return loadPng(`${SPRITE_BASE}/prop_bridge.png`);
+}
+
+export type EnvironmentPropKey =
+  | 'barrel'
+  | 'mailbox'
+  | 'signpost'
+  | 'hay_cart'
+  | 'bench'
+  | 'lamp'
+  | 'flower_bed_fenced'
+  | 'market_stall'
+  | 'notice_board'
+  | 'clothesline'
+  | 'chest'
+  | 'crate'
+  | 'waterfall'
+  | 'pond';
+
+export function getEnvironmentPropSprite(prop: EnvironmentPropKey): HTMLImageElement | null {
+  const map: Record<EnvironmentPropKey, string> = {
+    barrel: 'prop_barrel.png',
+    mailbox: 'prop_mailbox.png',
+    signpost: 'prop_signpost.png',
+    hay_cart: 'prop_hay_cart.png',
+    bench: 'prop_bench.png',
+    lamp: 'prop_lamp.png',
+    flower_bed_fenced: 'prop_flower_bed_fenced.png',
+    market_stall: 'prop_market_stall.png',
+    notice_board: 'prop_notice_board.png',
+    clothesline: 'prop_clothesline.png',
+    chest: 'prop_chest.png',
+    crate: 'prop_crate.png',
+    waterfall: 'tile_waterfall.png',
+    pond: 'tile_pond.png',
+  };
+  return loadPng(`${SPRITE_BASE}/${map[prop]}`);
+}
+
+export function getTreeSprite(
+  season: Season,
+  biome: WorldMapId = 'meadow',
+  variant = 0
+): HTMLCanvasElement | HTMLImageElement {
+  let file = 'tree_oak.png';
+  const v = ((variant % 4) + 4) % 4;
+  if (biome === 'suncoast') {
+    file = v === 0 ? 'tree_apple.png' : 'tree_palm.png';
+  } else if (biome === 'frostpeak' || season === 'winter') {
+    file = 'tree_pine.png';
+  } else if (biome === 'goldenfield' || season === 'autumn') {
+    file = v === 1 ? 'tree_oak.png' : 'tree_maple.png';
+  } else if (season === 'spring') {
+    file =
+      v === 0
+        ? 'tree_sakura.png'
+        : v === 1
+          ? 'tree_apple.png'
+          : v === 2
+            ? 'tree_oak.png'
+            : 'tree_willow.png';
+  } else {
+    file = v === 0 ? 'tree_apple.png' : v === 1 ? 'tree_willow.png' : 'tree_oak.png';
+  }
+  const real = loadPng(`${SPRITE_BASE}/${file}`);
+  if (real) return real;
+  return makeFallbackCanvas(64, 64, (p) => {
+    p.fillStyle = '#5c3820';
+    p.fillRect(28, 40, 8, 20);
+    p.fillStyle = '#4a8e3b';
+    p.beginPath();
+    p.arc(32, 26, 18, 0, Math.PI * 2);
+    p.fill();
+  });
+}
+
+export function getFarmDecorationSprite(
+  type: 'bush' | 'flowers' | 'flowers_pink'
+): HTMLCanvasElement | HTMLImageElement {
+  const file =
+    type === 'bush'
+      ? 'prop_bush.png'
+      : type === 'flowers_pink'
+        ? 'prop_flowers_pink.png'
+        : 'prop_flowers.png';
+  const real = loadPng(`${SPRITE_BASE}/${file}`);
+  if (real) return real;
+  return makeFallbackCanvas(32, 32, (p) => {
+    p.fillStyle = type === 'bush' ? '#4a8e3b' : '#f472b6';
+    p.fillRect(6, 8, 20, 16);
+  });
+}
+
+export function getDebrisSprite(type: 'weed' | 'rock', biome: WorldMapId = 'meadow'): HTMLCanvasElement | HTMLImageElement {
+  if (type === 'rock') {
+    const real = loadPng(`${SPRITE_BASE}/prop_rock.png`);
+    if (real) return real;
+  }
+  const key = `debris_hd32_${type}_${biome}`;
+  return getOffscreenCanvas(key, 32, 32, (p) => {
+    if (type === 'weed') {
+      const dark = biome === 'whisperwood' ? '#1c4028' : '#2d5c20';
+      const mid = biome === 'whisperwood' ? '#366f3e' : '#529c36';
+      const tip = biome === 'suncoast' ? '#c8c864' : '#85d656';
+      p.fillStyle = 'rgba(20, 32, 12, 0.25)';
+      p.fillRect(6, 25, 20, 4);
+      const blades = [
+        [8, 26, 3, 12],
+        [12, 26, 3, 16],
+        [16, 26, 3, 18],
+        [20, 26, 3, 14],
+        [23, 26, 2, 10],
+      ];
+      for (const [bx, by, bw, bh] of blades) {
+        p.fillStyle = dark;
+        p.fillRect(bx - 1, by - bh - 1, bw + 2, bh + 1);
+        p.fillStyle = mid;
+        p.fillRect(bx, by - bh, bw, bh);
+        p.fillStyle = tip;
+        p.fillRect(bx, by - bh, bw, 4);
+      }
+      return;
+    }
+    p.fillStyle = 'rgba(24, 24, 30, 0.28)';
+    p.fillRect(5, 24, 22, 4);
+    p.fillStyle = '#6f7785';
+    p.fillRect(8, 12, 16, 12);
+  });
+}
+
+export function getGadgetSprite(type: GadgetType): HTMLCanvasElement | HTMLImageElement {
+  const fileMap: Record<GadgetType, string> = {
+    sprinkler: 'gadget_sprinkler.png',
+    scarecrow: 'gadget_scarecrow.png',
+    greenhouse_bed: 'gadget_greenhouse.png',
+    fence: 'prop_fence.png',
+    gate: 'prop_fence_gate.png',
+    hay_bale: 'prop_hay.png',
+    flower_bed: 'prop_flowers.png',
+    stone_well: 'prop_well.png',
+  };
+  const real = loadPng(`${SPRITE_BASE}/${fileMap[type]}`);
+  if (real) return real;
+  return makeFallbackCanvas(32, 32, (p) => {
+    p.fillStyle = '#a87543';
+    p.fillRect(6, 6, 20, 20);
+  });
+}
+
+export function getCropSprite(cropId: string, stage: number, wilted: boolean): HTMLCanvasElement | HTMLImageElement {
+  if (wilted) {
+    const w = loadPng(`${SPRITE_BASE}/crop_stage_wilted.png`);
+    if (w) return w;
+  } else {
+    const s = Math.max(0, Math.min(3, stage));
+    const perCrop = loadPng(`${SPRITE_BASE}/crop_${cropId}_stage${s}.png`);
+    if (perCrop) return perCrop;
+    const baseStage =
+      s === 0 ? 'crop_stage_seed.png' : s === 1 ? 'crop_stage_sprout.png' : s === 2 ? 'crop_stage_growing.png' : `crop_${cropId}.png`;
+    const fb = loadPng(`${SPRITE_BASE}/${baseStage}`);
+    if (fb) return fb;
+  }
+  return makeFallbackCanvas(32, 32, (p) => {
+    p.fillStyle = wilted ? '#785a3a' : '#4fa83c';
+    p.fillRect(10, 10, 12, 16);
+  });
+}
+
+export function getAnimalSprite(kind: AnimalKind, frame: number): HTMLCanvasElement | HTMLImageElement {
+  const f = frame % 2;
+  const idleUrl = `${SPRITE_BASE}/animal_${kind}_idle.png`;
+  const walkUrl =
+    kind === 'cow' || kind === 'sheep' || kind === 'pig' || kind === 'chicken' || kind === 'duck'
+      ? `${SPRITE_BASE}/animal_${kind}_walk.png`
+      : idleUrl;
+  const img = loadPng(f === 1 ? walkUrl : idleUrl) || loadPng(idleUrl);
+  if (img) return img;
+  return makeFallbackCanvas(32, 32, (p) => {
+    p.fillStyle = '#e8d5b5';
+    p.fillRect(6, 10, 20, 14);
+  });
+}
+
+function getHatTargetHex(shirtColor: string, hatStyle: HatStyle): string {
+  if (hatStyle === 'lucky') return '#22c55e';
+  if (hatStyle === 'bandana') return shirtColor;
+  return '#eab308';
+}
+
+function resolveFarmerFrameFile(
+  direction: 'down' | 'up' | 'left' | 'right',
+  frame: number,
+  state: CharacterActionState
+): string {
+  if (state === 'hoe') return 'farmer_action_hoe.png';
+  if (state === 'water') return 'farmer_action_water.png';
+  if (state === 'harvest') return 'farmer_action_harvest.png';
+
+  if (state === 'run') {
+    if (direction === 'left') return 'farmer_left_run.png';
+    if (direction === 'right') return 'farmer_right_run.png';
+    return frame % 2 === 0 ? `farmer_${direction}_walk1.png` : `farmer_${direction}_walk2.png`;
+  }
+  if (state === 'walk') {
+    return frame % 2 === 0 ? `farmer_${direction}_walk1.png` : `farmer_${direction}_walk2.png`;
+  }
+  return `farmer_${direction}_idle.png`;
+}
+
+const DEDICATED_VILLAGERS = new Set(['hana', 'lila', 'mina', 'somchai']);
+
+/**
+ * Strict pixel-safe tinting helper:
+ * - Never touches peach skin (`g >= 115 && b >= 92`) or dark outlines (`r < 72`).
+ * - Recolors red shirt/bandana ONLY inside torso vertical band (`0.43..0.80`) with strict red ratio (`r > g * 1.85 && r > b * 1.9`).
+ * - Recolors straw hat ONLY inside head top band (`< 0.42`) when hatStyle !== 'straw'.
+ */
+export function applyFarmerColorTint(
+  imgData: ImageData,
+  w: number,
+  h: number,
+  shirtColor: string,
+  hatStyle: HatStyle
+): void {
+  const shirtRgb = hexToRgb(shirtColor);
+  const hatRgb = hexToRgb(getHatTargetHex(shirtColor, hatStyle));
+  const d = imgData.data;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3];
+    if (a < 30) continue;
+    const r = d[i];
+    const g = d[i + 1];
+    const b = d[i + 2];
+
+    // Preserve dark outlines and skin tones strictly
+    if (r < 72 && g < 60 && b < 60) continue;
+    if (g >= 115 && b >= 92) continue;
+
+    const py = Math.floor((i / 4) / w);
+
+    // 1. Red shirt & bandana pixels (strict torso/neck band + strong red dominance)
+    if (
+      py >= h * 0.42 &&
+      py <= h * 0.80 &&
+      r > 118 &&
+      g < 95 &&
+      b < 95 &&
+      r > g * 1.85 &&
+      r > b * 1.9
+    ) {
+      const [nr, ng, nb] = blendColor(r, g, b, shirtRgb, 0.88);
+      d[i] = nr;
+      d[i + 1] = ng;
+      d[i + 2] = nb;
+      continue;
+    }
+
+    // 2. Golden straw hat pixels (strict upper 42% of sprite, only when non-default hat selected)
+    if (
+      hatStyle !== 'straw' &&
+      py < h * 0.42 &&
+      r > 160 &&
+      g > 110 &&
+      b < 92 &&
+      r > b * 1.85
+    ) {
+      const [nr, ng, nb] = blendColor(r, g, b, hatRgb, 0.78);
+      d[i] = nr;
+      d[i + 1] = ng;
+      d[i + 2] = nb;
+    }
+  }
+}
+
+export function getCharacterSprite(
+  id: string,
+  shirtColor: string,
+  hatColor: string,
+  _hairColor: string,
+  frame: number,
+  direction: 'down' | 'up' | 'left' | 'right' = 'down',
+  state: CharacterActionState = 'idle',
+  hatStyle: HatStyle = 'straw'
+): HTMLCanvasElement {
+  const f = frame % 2;
+
+  // Dedicated high-detail villager PNG sprites (no color distortion)
+  if (DEDICATED_VILLAGERS.has(id)) {
+    const vKey = `villager_png_${id}_${direction}`;
+    const vCached = spriteCache.get(vKey);
+    if (vCached && swapVersionMap.get(vKey) === 1) return vCached;
+
+    const vImg = loadPng(`${SPRITE_BASE}/villager_${id}.png`);
+    if (!vImg) {
+      return makeFallbackCanvas(64, 64, () => {});
+    }
+    const vw = vImg.naturalWidth || 100;
+    const vh = vImg.naturalHeight || 140;
+    const canvas = document.createElement('canvas');
+    canvas.width = vw;
+    canvas.height = vh;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    if (direction === 'left') {
+      ctx.save();
+      ctx.translate(vw, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(vImg, 0, 0, vw, vh);
+      ctx.restore();
+    } else {
+      ctx.drawImage(vImg, 0, 0, vw, vh);
+    }
+    spriteCache.set(vKey, canvas);
+    swapVersionMap.set(vKey, 1);
+    return canvas;
+  }
+
+  const key = `char_png_v2_${id}_${shirtColor}_${hatColor}_${direction}_${f}_${state}_${hatStyle}`;
+  const cached = spriteCache.get(key);
+  if (cached && swapVersionMap.get(key) === 1) return cached;
+
+  const file = resolveFarmerFrameFile(direction, f, state);
+  const srcImg = loadPng(`${SPRITE_BASE}/${file}`);
+
+  if (!srcImg) {
+    return makeFallbackCanvas(64, 64, () => {});
+  }
+
+  const w = srcImg.naturalWidth || 128;
+  const h = srcImg.naturalHeight || 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+
+  // Action sprites have distinct native facings:
+  // - hoe & harvest natively face RIGHT -> mirror horizontally when facing LEFT
+  // - water natively faces LEFT -> mirror horizontally when facing RIGHT
+  const shouldMirrorAction =
+    ((state === 'hoe' || state === 'harvest') && direction === 'left') ||
+    (state === 'water' && direction === 'right');
+
+  if (shouldMirrorAction) {
+    ctx.save();
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(srcImg, 0, 0, w, h);
+    ctx.restore();
+  } else {
+    ctx.drawImage(srcImg, 0, 0, w, h);
+  }
+
+  const isDefaultPlayer =
+    shirtColor.toLowerCase() === '#e05646' && hatStyle === 'straw';
+
+  if (!isDefaultPlayer) {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    applyFarmerColorTint(imgData, w, h, shirtColor, hatStyle);
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  spriteCache.set(key, canvas);
+  swapVersionMap.set(key, 1);
+  return canvas;
+}
+
+export function getFarmerPreviewDataUrl(shirtColor: string, hatStyle: HatStyle, portraitOnly = false): string | null {
+  if (typeof document === 'undefined') return null;
+  const srcImg = loadPng(`${SPRITE_BASE}/farmer_down_idle.png`);
+  if (!srcImg) return null;
+  const sprite = getCharacterSprite('preview', shirtColor, '#f59e0b', '#4d2c14', 0, 'down', 'idle', hatStyle);
+  if (!portraitOnly) {
+    return sprite.toDataURL();
+  }
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 96;
+  const pCtx = c.getContext('2d')!;
+  pCtx.imageSmoothingEnabled = false;
+  const cropH = Math.floor(sprite.height * 0.64);
+  pCtx.drawImage(sprite, 0, 0, sprite.width, cropH, 6, 4, 84, 88);
+  return c.toDataURL();
+}
+
+export function getItemSpriteCanvasImage(itemId: string, wateringCanLevel = 1): HTMLImageElement | null {
+  const resolvedId =
+    itemId === 'watering_can' && wateringCanLevel >= 2 ? 'watering_can_copper' : itemId;
+  const url = ITEM_SPRITE_MAP[resolvedId];
+  if (!url) return null;
+  return loadPng(url);
+}
+
 export function drawBuildingPixelArt(
   ctx: CanvasRenderingContext2D,
   buildingId: string,
@@ -826,285 +767,117 @@ export function drawBuildingPixelArt(
 ) {
   ctx.imageSmoothingEnabled = false;
 
-  const illustratedBuilding =
-    buildingId === 'farmhouse'
-      ? getFarmAtlasSprite('illustrated_farmhouse', 0, 128, 128, 96)
-      : buildingId === 'barn'
-        ? getFarmAtlasSprite('illustrated_barn', 128, 128, 128, 96)
-        : null;
-  if (illustratedBuilding) {
-    ctx.drawImage(illustratedBuilding, px, py, tileSize * 4, tileSize * 3);
-    return;
-  }
+  const drawRealBuilding = (
+    file: string,
+    targetX: number,
+    targetY: number,
+    targetW: number,
+    targetH: number
+  ): boolean => {
+    const img = loadPng(`${SPRITE_BASE}/${file}`);
+    if (!img) return false;
+    ctx.save();
+    ctx.fillStyle = 'rgba(26, 16, 8, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(
+      targetX + targetW / 2,
+      targetY + targetH - 6,
+      targetW * 0.44,
+      Math.max(8, targetH * 0.08),
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+    ctx.drawImage(img, targetX, targetY, targetW, targetH);
+    ctx.restore();
+    return true;
+  };
 
   if (buildingId === 'farmhouse') {
-    const stamp = getPixelBuildingCanvas('bldg_farmhouse_v2', 64, 48, (p) => {
-      // Ground shadow
-      p.fillStyle = 'rgba(28, 16, 8, 0.3)';
-      p.fillRect(2, 44, 60, 4);
-      // Wall outline & cream plaster + timber beams
-      p.fillStyle = '#2c1708';
-      p.fillRect(4, 18, 56, 28);
-      p.fillStyle = '#eed7b0';
-      p.fillRect(5, 19, 54, 26);
-      // Timber planks & base stone masonry
-      for (let x = 5; x < 59; x += 4) {
-        p.fillStyle = (x / 4) % 2 === 0 ? '#8c867e' : '#736d66';
-        p.fillRect(x, 40, 4, 5);
-        p.fillStyle = '#5c5650';
-        p.fillRect(x, 40, 4, 1);
-      }
-      p.fillStyle = '#7a4822';
-      p.fillRect(5, 19, 3, 22);
-      p.fillRect(56, 19, 3, 22);
-      p.fillRect(20, 19, 2, 22);
-      p.fillRect(42, 19, 2, 22);
-
-      // Stepped pixel pitched shingle roof
-      for (let y = 2; y < 20; y++) {
-        const inset = Math.max(0, 14 - Math.floor((y - 2) * 0.85));
-        p.fillStyle = '#2c1708';
-        p.fillRect(inset, y, 64 - inset * 2, 1);
-        for (let x = inset + 1; x < 63 - inset; x++) {
-          const tileChecker = ((Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0);
-          p.fillStyle = y === 19 ? '#4f1b12' : tileChecker ? '#c44b35' : '#a13825';
-          p.fillRect(x, y, 1, 1);
-        }
-      }
-      // Roof highlight ridge
-      p.fillStyle = '#e06d53';
-      p.fillRect(16, 3, 32, 1);
-
-      // Stone Chimney
-      p.fillStyle = '#2c1708';
-      p.fillRect(46, 1, 8, 12);
-      p.fillStyle = '#8f8880';
-      p.fillRect(47, 2, 6, 10);
-      p.fillStyle = '#635e58';
-      p.fillRect(47, 5, 6, 1);
-      p.fillRect(47, 9, 6, 1);
-      p.fillStyle = '#47423d';
-      p.fillRect(45, 1, 10, 2);
-
-      // Front Door with porch steps & awning
-      p.fillStyle = '#2c1708';
-      p.fillRect(27, 27, 10, 18);
-      p.fillStyle = '#6e3c19';
-      p.fillRect(28, 28, 8, 16);
-      p.fillStyle = '#8f5226';
-      p.fillRect(29, 29, 2, 14);
-      p.fillStyle = '#facc15';
-      p.fillRect(34, 36, 1, 1);
-      // Stone steps
-      p.fillStyle = '#a8a29a';
-      p.fillRect(26, 44, 12, 2);
-
-      // Pixel Windows + Flower Boxes
-      for (const wx of [9, 46]) {
-        p.fillStyle = '#2c1708';
-        p.fillRect(wx, 25, 9, 9);
-        p.fillStyle = '#ffd166';
-        p.fillRect(wx + 1, 26, 7, 7);
-        p.fillStyle = '#fff5cc';
-        p.fillRect(wx + 2, 27, 2, 2);
-        p.fillStyle = '#5c3416';
-        p.fillRect(wx + 4, 26, 1, 7);
-        p.fillRect(wx + 1, 29, 7, 1);
-        // Flower box
-        p.fillStyle = '#6e3c19';
-        p.fillRect(wx, 34, 9, 3);
-        p.fillStyle = '#4ade80';
-        p.fillRect(wx + 1, 33, 7, 1);
-        p.fillStyle = '#f43f5e';
-        p.fillRect(wx + 2, 32, 2, 1);
-        p.fillRect(wx + 6, 32, 2, 1);
-      }
-    });
-    ctx.drawImage(stamp, px, py, tileSize * 4, tileSize * 3);
-    return;
+    const w = tileSize * 4.2;
+    const h = tileSize * 3.55;
+    if (drawRealBuilding('building_farmhouse.png', px - tileSize * 0.1, py - tileSize * 0.55, w, h)) {
+      return;
+    }
   }
 
   if (buildingId === 'barn') {
-    const stamp = getPixelBuildingCanvas('bldg_barn_v2', 64, 48, (p) => {
-      p.fillStyle = 'rgba(28, 16, 8, 0.3)';
-      p.fillRect(2, 44, 60, 4);
-      // Gambrel barn roof
-      for (let y = 2; y < 18; y++) {
-        const inset = y < 8 ? 14 - y : 6 - Math.floor((y - 8) * 0.5);
-        p.fillStyle = '#2c1708';
-        p.fillRect(inset, y, 64 - inset * 2, 1);
-        p.fillStyle = y % 2 === 0 ? '#7c2119' : '#631912';
-        p.fillRect(inset + 1, y, 62 - inset * 2, 1);
-      }
-      // Red plank walls
-      p.fillStyle = '#2c1708';
-      p.fillRect(5, 18, 54, 27);
-      for (let x = 6; x < 58; x += 2) {
-        p.fillStyle = x % 4 === 0 ? '#b33429' : '#9c2b21';
-        p.fillRect(x, 19, 2, 25);
-      }
-      // Loft hay window
-      p.fillStyle = '#f2e4c9';
-      p.fillRect(28, 9, 8, 7);
-      p.fillStyle = '#e0b341';
-      p.fillRect(29, 11, 6, 4);
-      // Cross-brace Barn Door
-      p.fillStyle = '#f2e4c9';
-      p.fillRect(22, 26, 20, 19);
-      p.fillStyle = '#8c241b';
-      p.fillRect(24, 28, 16, 17);
-      p.fillStyle = '#f2e4c9';
-      p.fillRect(31, 28, 2, 17);
-      p.fillRect(24, 36, 16, 2);
-      // Hay bales outside
-      p.fillStyle = '#2c1708';
-      p.fillRect(7, 36, 11, 9);
-      p.fillStyle = '#eab308';
-      p.fillRect(8, 37, 9, 7);
-      p.fillStyle = '#ca8a04';
-      p.fillRect(8, 40, 9, 1);
-    });
-    ctx.drawImage(stamp, px, py, tileSize * 4, tileSize * 3);
-    return;
+    const w = tileSize * 4.2;
+    const h = tileSize * 3.55;
+    if (drawRealBuilding('building_barn.png', px - tileSize * 0.1, py - tileSize * 0.55, w, h)) {
+      return;
+    }
   }
 
   if (buildingId === 'shop') {
-    const stamp = getPixelBuildingCanvas(`bldg_shop_v2_${shopLevel}`, 80, 48, (p) => {
-      p.fillStyle = 'rgba(28, 16, 8, 0.3)';
-      p.fillRect(3, 44, 74, 4);
-      // Timber frame & cream shop walls
-      p.fillStyle = '#2c1708';
-      p.fillRect(4, 6, 72, 39);
-      p.fillStyle = shopLevel >= 3 ? '#fff3d1' : '#f2dfc2';
-      p.fillRect(6, 14, 68, 30);
-      // Roof
-      p.fillStyle = shopLevel >= 3 ? '#b45309' : '#5c3419';
-      p.fillRect(2, 3, 76, 9);
-      p.fillStyle = shopLevel >= 3 ? '#f59e0b' : '#7a4822';
-      p.fillRect(3, 4, 74, 6);
-      // Striped Awning
-      for (let x = 4; x < 76; x += 6) {
-        const even = (x / 6) % 2 === 0;
-        p.fillStyle = even
-          ? shopLevel >= 3
-            ? '#d97706'
-            : shopLevel === 2
-              ? '#2563eb'
-              : '#c94338'
-          : '#fff9eb';
-        p.fillRect(x, 12, 6, 9);
-        p.fillStyle = 'rgba(0,0,0,0.22)';
-        p.fillRect(x, 20, 6, 2);
-      }
-      // Shop sign plaque
-      p.fillStyle = '#2c1708';
-      p.fillRect(31, 4, 18, 6);
-      p.fillStyle = '#fde047';
-      p.fillRect(32, 5, 16, 4);
-      // Display Windows
-      for (const wx of [10, 54]) {
-        p.fillStyle = '#2c1708';
-        p.fillRect(wx, 24, 16, 12);
-        p.fillStyle = '#7dd3fc';
-        p.fillRect(wx + 1, 25, 14, 10);
-        p.fillStyle = '#e0f2fe';
-        p.fillRect(wx + 2, 26, 3, 4);
-        // Produce display shelf
-        p.fillStyle = '#7a4822';
-        p.fillRect(wx, 37, 16, 6);
-        p.fillStyle = '#ef4444';
-        p.fillRect(wx + 2, 36, 3, 2);
-        p.fillStyle = '#facc15';
-        p.fillRect(wx + 7, 36, 3, 2);
-        p.fillStyle = '#4ade80';
-        p.fillRect(wx + 12, 36, 3, 2);
-      }
-      // Shop Door
-      p.fillStyle = '#2c1708';
-      p.fillRect(34, 24, 12, 20);
-      p.fillStyle = '#6e3d19';
-      p.fillRect(35, 25, 10, 19);
-      p.fillStyle = '#7dd3fc';
-      p.fillRect(37, 27, 6, 6);
-    });
-    ctx.drawImage(stamp, px, py, tileSize * 5, tileSize * 3);
-    return;
+    const w = tileSize * 5.0;
+    const h = tileSize * 3.5;
+    if (drawRealBuilding('building_shop.png', px, py - tileSize * 0.5, w, h)) {
+      // Shop Level Pennant Badge on roof corner
+      const badgeColor =
+        shopLevel >= 3 ? '#f59e0b' : shopLevel === 2 ? '#0284c7' : '#dc2626';
+      ctx.fillStyle = '#2c1708';
+      ctx.fillRect(px + w - 42, py - 4, 34, 16);
+      ctx.fillStyle = badgeColor;
+      ctx.fillRect(px + w - 40, py - 2, 30, 12);
+      ctx.fillStyle = '#fffbeb';
+      ctx.font = 'bold 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Lv.${shopLevel}`, px + w - 25, py + 7);
+      return;
+    }
   }
 
   if (buildingId === 'shipping_bin') {
-    const stamp = getPixelBuildingCanvas('bldg_bin_v2', 16, 16, (p) => {
-      p.fillStyle = '#2c1708';
-      p.fillRect(2, 3, 12, 11);
-      p.fillStyle = '#a86932';
-      p.fillRect(3, 4, 10, 9);
-      p.fillStyle = '#c98749';
-      p.fillRect(3, 4, 10, 2);
-      p.fillStyle = '#d4a14a';
-      p.fillRect(3, 7, 10, 2);
-      p.fillStyle = '#facc15';
-      p.fillRect(7, 7, 2, 2);
-    });
-    ctx.drawImage(stamp, px, py, tileSize, tileSize);
-    return;
+    const size = tileSize * 1.18;
+    if (drawRealBuilding('building_shipping_bin.png', px - 4, py - 8, size, size)) {
+      return;
+    }
   }
 
   if (buildingId === 'fountain') {
-    const f = Math.floor(timeMs / 260) % 2;
-    const stamp = getPixelBuildingCanvas(`bldg_fountain_v2_${f}`, 32, 32, (p) => {
-      p.fillStyle = '#3f4247';
-      p.fillRect(2, 4, 28, 25);
-      p.fillStyle = '#9ea4ad';
-      p.fillRect(3, 5, 26, 23);
-      p.fillStyle = '#cbd5e1';
-      p.fillRect(4, 6, 24, 2);
-      p.fillStyle = '#3b82f6';
-      p.fillRect(6, 9, 20, 16);
-      p.fillStyle = '#60a5fa';
-      p.fillRect(8, 11, 16, 12);
-      // Center stone pillar + animated water spray
-      p.fillStyle = '#64748b';
-      p.fillRect(14, 11, 4, 10);
-      p.fillStyle = '#e0f2fe';
-      p.fillRect(15, 5 - f, 2, 7);
-      p.fillRect(11 - f, 9 + f, 10 + f * 2, 2);
-    });
-    ctx.drawImage(stamp, px, py, tileSize * 2, tileSize * 2);
-    return;
+    const w = tileSize * 2.25;
+    const h = tileSize * 2.25;
+    if (drawRealBuilding('building_fountain.png', px - tileSize * 0.12, py - tileSize * 0.25, w, h)) {
+      // Sparkling water glint overlay
+      const f = Math.floor(timeMs / 240) % 2;
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+      ctx.fillRect(px + tileSize - 2, py + 6 - f * 3, 4, 5);
+      ctx.fillRect(px + tileSize - 10 - f * 2, py + 14 + f * 2, 4, 3);
+      ctx.fillRect(px + tileSize + 8 + f * 2, py + 14 + f * 2, 4, 3);
+      return;
+    }
   }
 
   if (buildingId === 'guild_market') {
-    const illustratedMarket = getFarmAtlasSprite('illustrated_market_stall', 352, 128, 96, 96);
-    if (illustratedMarket) {
-      ctx.drawImage(illustratedMarket, px, py - tileSize, tileSize * 3, tileSize * 3);
+    const w = tileSize * 3.2;
+    const h = tileSize * 2.7;
+    if (drawRealBuilding('building_guild_market.png', px - tileSize * 0.1, py - tileSize * 0.7, w, h)) {
       return;
     }
-    const stamp = getPixelBuildingCanvas('bldg_guild_v2', 48, 32, (p) => {
-      p.fillStyle = '#2c1708';
-      p.fillRect(2, 3, 44, 26);
-      p.fillStyle = '#d99643';
-      p.fillRect(3, 4, 42, 24);
-      p.fillStyle = '#b57428';
-      p.fillRect(3, 18, 42, 2);
-      // Striped green-cream market canopy
-      for (let x = 2; x < 46; x += 4) {
-        p.fillStyle = (x / 4) % 2 === 0 ? '#15803d' : '#fef3c7';
-        p.fillRect(x, 2, 4, 6);
-      }
-      // Guild Crest Board
-      p.fillStyle = '#14532d';
-      p.fillRect(6, 10, 10, 14);
-      p.fillStyle = '#fde047';
-      p.fillRect(9, 13, 4, 4);
-      // Market Produce Baskets
-      p.fillStyle = '#7c2d12';
-      p.fillRect(20, 18, 9, 8);
-      p.fillRect(32, 18, 9, 8);
-      p.fillStyle = '#ef4444';
-      p.fillRect(21, 16, 7, 3);
-      p.fillStyle = '#facc15';
-      p.fillRect(33, 16, 7, 3);
-    });
-    ctx.drawImage(stamp, px, py, tileSize * 3, tileSize * 2);
   }
-}
 
+  if (buildingId === 'windmill') {
+    const w = tileSize * 2.4;
+    const h = tileSize * 3.6;
+    if (drawRealBuilding('building_windmill.png', px - tileSize * 0.2, py - tileSize * 0.65, w, h)) {
+      // Gentle rotating sail gleam highlight
+      const angle = timeMs / 950;
+      const cx = px + tileSize;
+      const cy = py + tileSize * 0.65;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.fillStyle = 'rgba(255, 246, 200, 0.28)';
+      ctx.fillRect(-2, -16, 4, 32);
+      ctx.fillRect(-16, -2, 32, 4);
+      ctx.restore();
+      return;
+    }
+  }
+
+  // Fallback shadow frame while PNG finishes decoding
+  ctx.fillStyle = 'rgba(92, 56, 32, 0.45)';
+  ctx.fillRect(px + 4, py + 4, tileSize * 2 - 8, tileSize * 2 - 8);
+}

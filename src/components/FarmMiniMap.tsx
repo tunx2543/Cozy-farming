@@ -1,0 +1,83 @@
+import React, { useEffect, useRef } from 'react';
+import { VILLAGERS } from '../game/catalog';
+import type { OnlinePlayer, RoomState } from '../game/types';
+
+interface FarmMiniMapProps {
+  room: RoomState | null;
+  playerX: number;
+  playerY: number;
+  onlinePlayers: OnlinePlayer[];
+  localPlayerId: string;
+}
+
+export const FarmMiniMap: React.FC<FarmMiniMapProps> = ({
+  room,
+  playerX,
+  playerY,
+  onlinePlayers,
+  localPlayerId,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !room) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const scale = 3;
+    canvas.width = room.width * scale;
+    canvas.height = room.height * scale;
+    ctx.imageSmoothingEnabled = false;
+
+    for (const t of room.tiles) {
+      let color = room.season === 'winter' ? '#d8eaf2' : room.season === 'autumn' ? '#c28d45' : '#6ab04c';
+      if (t.kind === 'water') color = '#38bdf8';
+      else if (t.kind === 'bridge') color = '#b8763e';
+      else if (t.kind === 'path') color = '#e6c68f';
+      else if (t.kind === 'plaza') color = '#cfc0a7';
+      else if (t.kind === 'farmable') {
+        color = t.crop ? '#22c55e' : t.watered ? '#5c3c28' : t.tilled ? '#8d5b34' : '#b88b58';
+      } else if (t.kind === 'tree') {
+        color = room.season === 'winter' ? '#5e887e' : room.season === 'autumn' ? '#d97706' : '#356e31';
+      } else if (t.kind === 'building') {
+        color = t.buildingId === 'fountain' ? '#7dd3fc' : '#d9534f';
+      }
+      ctx.fillStyle = color;
+      ctx.fillRect(t.x * scale, t.y * scale, scale, scale);
+    }
+
+    // Villager dots
+    for (const v of Object.values(VILLAGERS)) {
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(Math.floor(v.homeX) * scale, Math.floor(v.homeY) * scale, scale, scale);
+    }
+
+    // Remote peers
+    for (const peer of onlinePlayers) {
+      if (peer.id === localPlayerId) continue;
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(Math.floor(peer.x) * scale, Math.floor(peer.y) * scale, scale, scale);
+    }
+
+    // Local player marker
+    const px = Math.floor(playerX) * scale + 1;
+    const py = Math.floor(playerY) * scale + 1;
+    ctx.fillStyle = '#2c1708';
+    ctx.fillRect(px - 2, py - 2, 5, 5);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(px - 1, py - 1, 3, 3);
+  }, [room, playerX, playerY, onlinePlayers, localPlayerId]);
+
+  if (!room) return null;
+
+  return (
+    <div className="wood-panel rounded-lg p-1 shadow-md overflow-hidden">
+      <canvas
+        ref={canvasRef}
+        className="w-[84px] h-[54px] block pixelated rounded-sm border border-[#5a3820]"
+        aria-label="แผนที่ย่อฟาร์ม"
+      />
+    </div>
+  );
+};

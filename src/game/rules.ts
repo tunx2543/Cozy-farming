@@ -78,6 +78,12 @@ export function createInitialFarmGrid(
         kind = 'plaza';
       }
 
+      // Windmill (between farm & town river bank x: 17..18, y: 2..4)
+      if (x >= 17 && x <= 18 && y >= 2 && y <= 4) {
+        kind = 'building';
+        buildingId = 'windmill';
+      }
+
       // Somchai's Upgradeable General Shop (x: 20..24, y: 2..4)
       if (x >= 20 && x <= 24 && y >= 2 && y <= 4) {
         kind = 'building';
@@ -99,6 +105,25 @@ export function createInitialFarmGrid(
       const weed = kind === 'farmable' && x >= 10 && rng() < 0.25;
       const rock = kind === 'farmable' && !weed && x >= 12 && rng() < 0.12;
 
+      let gadget: FarmTile['gadget'] = null;
+      if (kind === 'grass') {
+        if (x === 9 && y === 4) {
+          gadget = 'stone_well';
+        } else if (y === 5 && ((x >= 4 && x <= 6) || (x >= 9 && x <= 12))) {
+          gadget = 'fence';
+        } else if (x === 8 && y === 5) {
+          gadget = 'gate';
+        } else if (y === 12 && (x === 6 || x === 7 || x === 9 || x === 10)) {
+          gadget = 'fence';
+        } else if (x === 8 && y === 12) {
+          gadget = 'gate';
+        } else if (x === 6 && y === 13) {
+          gadget = 'hay_bale';
+        } else if ((x === 2 && y === 5) || (x === 19 && y === 5)) {
+          gadget = 'flower_bed';
+        }
+      }
+
       tiles.push({
         x,
         y,
@@ -107,7 +132,7 @@ export function createInitialFarmGrid(
         watered: false,
         weed,
         rock,
-        gadget: null,
+        gadget,
         crop: null,
         buildingId,
       });
@@ -155,6 +180,30 @@ export function createInitialAnimals(): AnimalEntity[] {
       pettedToday: false,
       fedToday: false,
       productReady: true,
+      isPet: false,
+    },
+    {
+      id: 'livestock_duck_1',
+      kind: 'duck',
+      nameTh: 'เป็ดก๊าบ',
+      x: 10,
+      y: 13,
+      affection: 1,
+      pettedToday: false,
+      fedToday: false,
+      productReady: true,
+      isPet: false,
+    },
+    {
+      id: 'livestock_rabbit_1',
+      kind: 'rabbit',
+      nameTh: 'ปุกปุย',
+      x: 8,
+      y: 14,
+      affection: 1,
+      pettedToday: false,
+      fedToday: false,
+      productReady: false,
       isPet: false,
     },
   ];
@@ -471,12 +520,16 @@ export function isTileWalkable(
 ): boolean {
   if (tx < 1 || ty < 1 || tx >= width - 1 || ty >= height - 1) return false;
   const tile = tiles[ty * width + tx];
-  if (!tile || tile.x !== tx || tile.y !== ty) {
-    const found = tiles.find((t) => t.x === tx && t.y === ty);
-    if (!found) return false;
-    return found.kind !== 'water' && found.kind !== 'tree' && found.kind !== 'building';
+  const resolved =
+    tile && tile.x === tx && tile.y === ty ? tile : tiles.find((t) => t.x === tx && t.y === ty);
+  if (!resolved) return false;
+  if (resolved.kind === 'water' || resolved.kind === 'tree' || resolved.kind === 'building') {
+    return false;
   }
-  return tile.kind !== 'water' && tile.kind !== 'tree' && tile.kind !== 'building';
+  if (resolved.gadget === 'fence' || resolved.gadget === 'stone_well') {
+    return false;
+  }
+  return true;
 }
 
 export function findWalkPath(

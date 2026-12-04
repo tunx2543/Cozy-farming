@@ -14,7 +14,17 @@ export type TileKind =
   | 'tree'
   | 'building';
 
-export type GadgetType = 'sprinkler' | 'scarecrow' | 'greenhouse_bed';
+export type GadgetType =
+  | 'sprinkler'
+  | 'scarecrow'
+  | 'greenhouse_bed'
+  | 'fence'
+  | 'gate'
+  | 'hay_bale'
+  | 'flower_bed'
+  | 'stone_well';
+
+export type HatStyle = 'straw' | 'lucky' | 'bandana';
 
 export interface PlantedCrop {
   cropId: string;
@@ -69,7 +79,7 @@ export interface ItemDef {
   descriptionTh: string;
 }
 
-export type AnimalKind = 'dog' | 'cat' | 'chicken' | 'cow' | 'sheep';
+export type AnimalKind = 'dog' | 'cat' | 'chicken' | 'cow' | 'sheep' | 'pig' | 'duck' | 'rabbit';
 
 export interface AnimalEntity {
   id: string;
@@ -147,6 +157,7 @@ export interface OnlinePlayer {
   dir: 'down' | 'up' | 'left' | 'right';
   color: string;
   hatColor: string;
+  hatStyle?: HatStyle;
   lastAction?: string;
   lastActionAt?: number;
   chatBubble?: string;
@@ -235,5 +246,7 @@ export interface PlayerProgress {
   completedQuests: string[];
   festivalAttendedKeys: string[]; // e.g., "1-spring-4"
   inventory: InventorySlot[];
+  storage?: InventorySlot[];
+  hatStyle?: HatStyle;
   hotbarSelection: number;
 }

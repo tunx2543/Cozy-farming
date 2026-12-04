@@ -213,14 +213,21 @@ export const ITEMS: Record<string, ItemDef> = {
 
   // Animal products
   egg: { id: 'egg', nameTh: 'ไข่ไก่สด', category: 'animal_product', sellPrice: 65, staminaRestore: 18, descriptionTh: 'ไข่ไก่ฟาร์มสดใหม่ทุกเช้า' },
+  duck_egg: { id: 'duck_egg', nameTh: 'ไข่เป็ดสด', category: 'animal_product', sellPrice: 80, staminaRestore: 22, descriptionTh: 'ไข่เป็ดใบใหญ่จากสระน้ำในฟาร์ม' },
   milk: { id: 'milk', nameTh: 'นมโคสด', category: 'animal_product', sellPrice: 120, staminaRestore: 30, descriptionTh: 'นมสดเข้มข้น ฮานะและลุงสมชายชอบ' },
-  wool: { id: 'wool', nameTh: 'ขนแกะนุ่ม', category: 'animal_product', sellPrice: 160, descriptionTh: 'ขนแกะคุณภาพดี ขายได้ราคาสูง' },
+  wool: { id: 'wool', nameTh: 'ขนแกะนุ่ม', category: 'animal_product', sellPrice: 160, descriptionTh: 'ขนแกะและขนกระต่ายคุณภาพดี ขายได้ราคาสูง' },
+  truffle: { id: 'truffle', nameTh: 'เห็ดทรัฟเฟิล', category: 'animal_product', sellPrice: 195, staminaRestore: 35, descriptionTh: 'เห็ดหอมหายากที่น้องหมูช่วยขุดพบในฟาร์ม' },
 
-  // Gadgets & Upgrades
+  // Gadgets & Farm Decorations
   sprinkler: { id: 'sprinkler', nameTh: 'สปริงเกอร์อัตโนมัติ', category: 'gadget', buyPrice: 180, sellPrice: 90, shopLevelRequired: 2, gadgetType: 'sprinkler', descriptionTh: 'วางบนแปลงเพื่อรดน้ำรอบตัว 3x3 ทุกเช้า' },
   scarecrow: { id: 'scarecrow', nameTh: 'หุ่นไล่กากันพายุ', category: 'gadget', buyPrice: 140, sellPrice: 70, shopLevelRequired: 1, gadgetType: 'scarecrow', descriptionTh: 'ป้องกันพายุทำลายพืชในรัศมี 5x5 ช่อง' },
   greenhouse_bed: { id: 'greenhouse_bed', nameTh: 'แปลงเรือนกระจกอุ่น', category: 'gadget', buyPrice: 260, sellPrice: 130, shopLevelRequired: 3, gadgetType: 'greenhouse_bed', descriptionTh: 'ปลูกพืชฤดูใดก็ได้ แม้ในฤดูหนาว!' },
   fertilizer: { id: 'fertilizer', nameTh: 'ปุ๋ยเร่งโตพิเศษ', category: 'gadget', buyPrice: 35, sellPrice: 15, shopLevelRequired: 1, descriptionTh: 'เพิ่มคุณภาพผลผลิตและโอกาสขายราคาทอง' },
+  fence: { id: 'fence', nameTh: 'รั้วไม้ฟาร์ม', category: 'gadget', buyPrice: 25, sellPrice: 10, shopLevelRequired: 1, gadgetType: 'fence', descriptionTh: 'ตกแต่งแนวรั้วรอบแปลงผักและคอกสัตว์' },
+  gate: { id: 'gate', nameTh: 'ประตูรั้วไม้', category: 'gadget', buyPrice: 40, sellPrice: 18, shopLevelRequired: 1, gadgetType: 'gate', descriptionTh: 'ประตูไม้สำหรับเปิดทางเข้า-ออกรั้วฟาร์ม' },
+  hay_bale: { id: 'hay_bale', nameTh: 'กองฟางทอง', category: 'gadget', buyPrice: 45, sellPrice: 20, shopLevelRequired: 1, gadgetType: 'hay_bale', descriptionTh: 'กองฟางตกแต่งข้างโรงนาและคอกสัตว์' },
+  flower_bed: { id: 'flower_bed', nameTh: 'แปลงดอกไม้ประดับ', category: 'gadget', buyPrice: 55, sellPrice: 25, shopLevelRequired: 1, gadgetType: 'flower_bed', descriptionTh: 'ดอกไม้ป่าหลากสี เพิ่มความสดใสให้ฟาร์ม' },
+  stone_well: { id: 'stone_well', nameTh: 'บ่อน้ำหินโบราณ', category: 'gadget', buyPrice: 220, sellPrice: 110, shopLevelRequired: 2, gadgetType: 'stone_well', descriptionTh: 'บ่อน้ำหินหลังคาไม้ สำหรับตกแต่งฟาร์ม' },
 
   // Food & Gifts & Special
   energy_bento: { id: 'energy_bento', nameTh: 'ข้าวกล่องชาวไร่', category: 'food', buyPrice: 65, sellPrice: 30, shopLevelRequired: 1, staminaRestore: 55, descriptionTh: 'ฟื้นฟูพลังงาน +55 หน่วยทันที' },
@@ -468,10 +475,13 @@ export const SHOP_UPGRADE_REQUIREMENTS: Record<number, { nextLevel: number; gold
   },
 };
 
-export const ANIMAL_PRICES: Record<'dog' | 'cat' | 'chicken' | 'cow' | 'sheep', { nameTh: string; price: number; shopLevel: number; productId?: string }> = {
+export const ANIMAL_PRICES: Record<'dog' | 'cat' | 'chicken' | 'duck' | 'rabbit' | 'cow' | 'sheep' | 'pig', { nameTh: string; price: number; shopLevel: number; productId?: string }> = {
   dog: { nameTh: 'เจ้าโบ้ (สุนัขชิบะ)', price: 220, shopLevel: 1 },
   cat: { nameTh: 'เจ้าเหมียว (แมวสามสี)', price: 220, shopLevel: 1 },
   chicken: { nameTh: 'แม่ไก่อารมณ์ดี', price: 150, shopLevel: 1, productId: 'egg' },
+  duck: { nameTh: 'เป็ดน้อยก๊าบๆ', price: 180, shopLevel: 1, productId: 'duck_egg' },
+  rabbit: { nameTh: 'กระต่ายขนฟู', price: 260, shopLevel: 1, productId: 'wool' },
   cow: { nameTh: 'แม่โคนม', price: 380, shopLevel: 2, productId: 'milk' },
   sheep: { nameTh: 'แกะขนปุย', price: 420, shopLevel: 2, productId: 'wool' },
+  pig: { nameTh: 'หมูอู๊ดอ้วน', price: 340, shopLevel: 2, productId: 'truffle' },
 };

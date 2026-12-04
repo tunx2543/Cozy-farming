@@ -72,6 +72,15 @@ class SoundEngine {
       this.tone(660, 0.16, 'sine', 0.05);
     } else if (kind === 'cow') {
       this.tone(140, 0.25, 'sawtooth', 0.04);
+    } else if (kind === 'pig') {
+      this.tone(175, 0.09, 'sawtooth', 0.04);
+      this.tone(150, 0.12, 'sawtooth', 0.04, 0.09);
+    } else if (kind === 'duck') {
+      this.tone(420, 0.07, 'square', 0.03);
+      this.tone(390, 0.09, 'square', 0.03, 0.07);
+    } else if (kind === 'rabbit') {
+      this.tone(720, 0.06, 'sine', 0.04);
+      this.tone(860, 0.07, 'sine', 0.04, 0.05);
     } else {
       this.tone(520, 0.06, 'triangle', 0.05);
       this.tone(600, 0.07, 'triangle', 0.05, 0.06);

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowUpCircle, X } from 'lucide-react';
-import { GENERATED_ART } from '../game/assets';
+import { ANIMAL_SPRITE_MAP, GENERATED_ART } from '../game/assets';
 import { ANIMAL_PRICES, CROPS, ITEMS, SEASON_INFO, SHOP_UPGRADE_REQUIREMENTS } from '../game/catalog';
 import { calculateSellPrice, canUpgradeShop } from '../game/rules';
 import type { AnimalKind, PlayerProgress, Season, WeatherType } from '../game/types';
@@ -19,6 +19,8 @@ interface ShopModalProps {
   onBuyAnimal: (kind: AnimalKind) => void;
 }
 
+type BuyCategory = 'all' | 'seed' | 'decor' | 'consumable';
+
 export const ShopModal: React.FC<ShopModalProps> = ({
   player,
   season,
@@ -32,13 +34,20 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onBuyAnimal,
 }) => {
   const [tab, setTab] = useState<'buy' | 'animals' | 'sell'>('buy');
+  const [buyCategory, setBuyCategory] = useState<BuyCategory>('all');
 
   const nextUpgrade = SHOP_UPGRADE_REQUIREMENTS[player.shopLevel];
   const upgradeCheck = canUpgradeShop(player.shopLevel, player.gold, player.totalShippedValue);
 
-  const buyableItems = Object.values(ITEMS).filter(
-    (item) => typeof item.buyPrice === 'number' && item.buyPrice > 0
-  );
+  const buyableItems = Object.values(ITEMS).filter((item) => {
+    if (typeof item.buyPrice !== 'number' || item.buyPrice <= 0) return false;
+    if (buyCategory === 'seed') return item.category === 'seed';
+    if (buyCategory === 'decor') return item.category === 'gadget';
+    if (buyCategory === 'consumable') {
+      return item.category === 'food' || item.category === 'gift' || item.category === 'special';
+    }
+    return true;
+  });
 
   const sellableSlots = player.inventory.filter((s) => {
     const def = ITEMS[s.itemId];
@@ -72,7 +81,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1 p-0.5 bg-[#2d180a] rounded-lg">
               <button
                 type="button"
@@ -153,13 +162,18 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {/* Tool Upgrade Card */}
               {player.wateringCanLevel < 2 && (
                 <div className="p-3.5 rounded-lg bg-[#e0f2fe] border-2 border-[#0284c7] flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="font-display font-bold text-sm text-[#0c4a6e]">
-                      อัปเกรดบัวรดน้ำทองแดง (Lv.2) — รดน้ำทีเดียว 3 ช่อง!
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-lg bg-white/80 border border-[#0284c7] shrink-0">
+                      <ItemIcon itemId="watering_can" wateringCanLevel={2} size={36} />
                     </div>
-                    <p className="text-xs text-[#0369a1]">
-                      ต้องการร้านค้า Lv.2 ขึ้นไป · ราคา 260G
-                    </p>
+                    <div>
+                      <div className="font-display font-bold text-sm text-[#0c4a6e]">
+                        อัปเกรดบัวรดน้ำทองแดง (Lv.2) — รดน้ำทีเดียว 3 ช่อง!
+                      </div>
+                      <p className="text-xs text-[#0369a1]">
+                        ต้องการร้านค้า Lv.2 ขึ้นไป · ราคา 260G
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -171,6 +185,31 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* Category Filter */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: 'ทั้งหมด' },
+                    { id: 'seed', label: 'เมล็ดพันธุ์' },
+                    { id: 'decor', label: 'อุปกรณ์และตกแต่ง' },
+                    { id: 'consumable', label: 'อาหารและของขวัญ' },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setBuyCategory(cat.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border-2 cursor-pointer whitespace-nowrap ${
+                      buyCategory === cat.id
+                        ? 'bg-[#e89b3c] text-[#2c1708] border-[#5a3820]'
+                        : 'bg-[#eedec0] text-[#4d2c14] border-[#b58b57] hover:bg-[#e5cfa4]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {buyableItems.map((item) => {
@@ -187,7 +226,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         <div className="p-2 rounded-lg bg-[#eedec0] border border-[#b58b57] shrink-0">
-                          <ItemIcon itemId={item.id} size={26} />
+                          <ItemIcon itemId={item.id} size={28} />
                         </div>
                         <div className="min-w-0">
                           <div className="font-display font-bold text-sm text-[#2f1f14] truncate">
@@ -244,25 +283,48 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               {(Object.keys(ANIMAL_PRICES) as AnimalKind[]).map((kind) => {
                 const info = ANIMAL_PRICES[kind];
                 const locked = info.shopLevel > player.shopLevel;
-                const isPet = kind === 'dog' || kind === 'cat';
+                const isPet = kind === 'dog' || kind === 'cat' || kind === 'rabbit';
+                const spriteUrl = ANIMAL_SPRITE_MAP[kind]?.idle;
+
                 return (
                   <div
                     key={kind}
-                    className={`p-4 rounded-lg border-2 flex items-center justify-between gap-3 ${
+                    className={`p-3.5 rounded-lg border-2 flex items-center justify-between gap-3 ${
                       locked ? 'bg-[#e7decb] border-[#b5a387] opacity-75' : 'bg-[#fffaf0] border-[#8d5b34]'
                     }`}
                   >
-                    <div>
-                      <h4 className="font-display font-bold text-base text-[#2f1f14]">{info.nameTh}</h4>
-                      <p className="text-xs text-[#6e4c2f]">
-                        {isPet
-                          ? 'สัตว์เลี้ยงคู่ใจ วิ่งเล่นในฟาร์มและเพิ่มความสุขทุกวัน'
-                          : `ปศุสัตว์ให้ผลผลิต ${ITEMS[info.productId!]?.nameTh} ทุกเช้าเมื่อดูแล`}
-                      </p>
-                      <div className="text-xs font-mono-num mt-1 text-[#5a3820]">
-                        ราคา {info.price}G {locked ? `· ปลดล็อกร้าน Lv.${info.shopLevel}` : ''}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-16 h-16 rounded-lg bg-[#eedec0] border border-[#b58b57] flex items-center justify-center shrink-0">
+                        {spriteUrl && (
+                          <img
+                            src={spriteUrl}
+                            alt={info.nameTh}
+                            referrerPolicy="no-referrer"
+                            className="w-14 h-14 object-contain pixelated"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="font-display font-bold text-base text-[#2f1f14] truncate">
+                          {info.nameTh}
+                        </h4>
+                        <p className="text-xs text-[#6e4c2f] flex flex-wrap items-center gap-1">
+                          {isPet ? (
+                            <span>สัตว์เลี้ยงคู่ใจ วิ่งเล่นในฟาร์มและเพิ่มความสุขทุกวัน</span>
+                          ) : (
+                            <>
+                              <span>ปศุสัตว์ให้ผลผลิต</span>
+                              {info.productId && <ItemIcon itemId={info.productId} size={16} />}
+                              <span>{ITEMS[info.productId!]?.nameTh} ทุกเช้าเมื่อดูแล</span>
+                            </>
+                          )}
+                        </p>
+                        <div className="text-xs font-mono-num mt-1 text-[#5a3820]">
+                          ราคา {info.price}G {locked ? `· ปลดล็อกร้าน Lv.${info.shopLevel}` : ''}
+                        </div>
                       </div>
                     </div>
+
                     <button
                       type="button"
                       disabled={locked || player.gold < info.price}
