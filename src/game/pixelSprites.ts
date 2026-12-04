@@ -409,7 +409,9 @@ export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', f
 }
 
 export function getTreeSprite(season: Season, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  if (season === 'spring') {
+  // Use the illustrated blossom tree only in the meadow; preserve biome identity
+  // so spring palms and frostpeak pines are not replaced by the generic atlas tree.
+  if (season === 'spring' && biome === 'meadow') {
     const illustratedTree = getFarmAtlasSprite('illustrated_tree', 0, 0, 64, 64);
     if (illustratedTree) return illustratedTree;
   }
