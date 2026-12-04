@@ -863,125 +863,83 @@ export function getCharacterSprite(
 
 export function getAnimalSprite(kind: AnimalKind, frame: number): HTMLCanvasElement {
   const f = frame % 2;
-  if (kind === 'dog') {
-    return makeSprite(
-      `ani_dog_${f}`,
-      [
-        '................',
-        '..kk......kk....',
-        '.kssk....kssk...',
-        '.ksskkkkkkssk...',
-        '.kssssssssssk...',
-        '..kskssssksk....',
-        '..ksswwwwssk....',
-        '...ksskkssk.....',
-        '..kksssssskk....',
-        '.kssssssssssk...',
-        '.kswwwwwwwwsk...',
-        '..kssssssssk....',
-        f === 0 ? '..kssk..kssk....' : '...kssk.kssk....',
-        '................',
-        '................',
-        '................',
-      ],
-      { k: '#2b190b', s: '#d98338', w: '#fff2db' }
-    );
-  }
-  if (kind === 'cat') {
-    return makeSprite(
-      `ani_cat_${f}`,
-      [
-        '................',
-        '..kk......kk....',
-        '.kwwk....kssk...',
-        '.kwwkkkkkkssk...',
-        '.kwwwwwwssssk...',
-        '..kwkwwwwkwk....',
-        '..kwwpwwpwwk....',
-        '...kwwwwwwk.....',
-        '..kkwwwwwwkk....',
-        '.ksswwwwwwddk...',
-        '.kwwwwwwwwwwk...',
-        '..kwwwwwwwwk....',
-        f === 0 ? '..kwwk..kwwk....' : '...kwwk.kwwk....',
-        '................',
-        '................',
-        '................',
-      ],
-      { k: '#261e1a', w: '#f7f2eb', s: '#e08d43', d: '#4f4640', p: '#ff9ebb' }
-    );
-  }
+  const key = `animal_hd32_${kind}_${f}`;
+  const cached = spriteCache.get(key);
+  if (cached) return cached;
+
+  // 32px animal sprites with species-specific silhouettes, layered highlights and two-step gait.
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 32;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  const r = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const ink = '#30251d';
+  const legShift = f ? 2 : 0;
+  r(5, 28, 22, 3, 'rgba(35,27,20,0.24)');
+
   if (kind === 'chicken') {
-    return makeSprite(
-      `ani_chicken_${f}`,
-      [
-        '................',
-        '......kkk.......',
-        '.....krrrk......',
-        '....kkwwwkk.....',
-        '...kwwwwwwwk....',
-        '..kyykwwkwwk....',
-        '...kkwwwwwwk....',
-        '..kwwwwwwwwkk...',
-        '.kwwwwsssswwwk..',
-        '.kwwwwwwwwwwwk..',
-        '..kwwwwwwwwwk...',
-        '...kkkkkkkkk....',
-        f === 0 ? '....ky...ky.....' : '.....ky.ky......',
-        '................',
-        '................',
-        '................',
-      ],
-      { k: '#2b1e16', w: '#fffcf5', r: '#e63946', y: '#f5a623', s: '#e6dac3' }
-    );
+    // Tiny hen with comb, wing, beak and animated feet.
+    r(8, 13, 17, 12, ink); r(9, 14, 15, 10, '#fff8e8');
+    r(12, 17, 10, 5, '#eadfc9'); r(10, 15, 5, 5, '#fffdf6');
+    r(12, 8, 11, 9, ink); r(13, 9, 9, 7, '#fff8e8');
+    r(15, 11, 2, 2, ink); r(21, 11, 2, 2, ink);
+    r(16, 6, 3, 4, '#d94c4c'); r(19, 7, 3, 3, '#ed6860');
+    r(23, 13, 5, 3, '#f2ad3e'); r(27, 14, 2, 1, '#9c5c28');
+    r(12 - legShift, 24, 3, 4, '#e6a23a'); r(21 + legShift, 24, 3, 4, '#e6a23a');
+    r(10, 27, 6, 2, ink); r(20, 27, 6, 2, ink);
+  } else if (kind === 'cow') {
+    // Round dairy cow with horns, ears, muzzle and distinct patches.
+    r(5, 14, 23, 13, ink); r(6, 15, 21, 11, '#f7f3e9');
+    r(8, 17, 6, 5, '#34302e'); r(20, 20, 6, 5, '#34302e');
+    r(13, 15, 5, 3, '#e5ded0'); r(8, 23, 15, 3, '#fffdf6');
+    r(9, 25, 4, 4, ink); r(20, 25, 4, 4, ink);
+    r(10 - legShift, 26, 3, 3, '#e8e1d4'); r(21 + legShift, 26, 3, 3, '#e8e1d4');
+    r(18, 7, 11, 13, ink); r(19, 8, 9, 11, '#f7f3e9');
+    r(20, 15, 8, 5, '#f0b7b8'); r(21, 16, 6, 3, '#d98f98');
+    r(21, 11, 2, 2, ink); r(26, 11, 2, 2, ink);
+    r(19, 6, 3, 3, '#e5c99d'); r(26, 6, 3, 3, '#e5c99d');
+    r(16, 10, 4, 3, '#d8cdbb');
+  } else if (kind === 'sheep') {
+    // Fluffy wool silhouette with small face and dark hooves.
+    r(5, 15, 23, 12, ink); r(7, 13, 8, 9, '#fffdf5');
+    r(14, 11, 9, 12, '#f7f3e9'); r(21, 14, 7, 9, '#fffdf5');
+    r(8, 19, 16, 6, '#e8e1d5'); r(18, 8, 10, 14, ink);
+    r(19, 9, 8, 12, '#d8c2a8'); r(21, 13, 2, 2, ink); r(25, 13, 2, 2, ink);
+    r(21, 17, 5, 2, '#8c6551');
+    r(9, 25, 4, 4, ink); r(21, 25, 4, 4, ink);
+    r(10 - legShift, 26, 2, 3, '#57483e'); r(22 + legShift, 26, 2, 3, '#57483e');
+    r(12, 14, 3, 3, '#ffffff'); r(18, 12, 3, 3, '#ffffff');
+  } else {
+    const isCat = kind === 'cat';
+    const fur = isCat ? '#e7e0d4' : '#d88c4a';
+    const light = isCat ? '#fff7e9' : '#f4c17e';
+    const dark = isCat ? '#77716a' : '#8d4c2b';
+    // Dog/cat companion with ears, muzzle, collar and tail.
+    r(7, 17, 18, 10, ink); r(8, 18, 16, 8, fur);
+    r(9, 24, 4, 4, ink); r(20, 24, 4, 4, ink);
+    r(10 - legShift, 25, 3, 3, dark); r(21 + legShift, 25, 3, 3, dark);
+    r(5, 18, 5, 3, dark); r(3, 15, 4, 5, ink); r(4, 15, 2, 4, fur);
+    r(17, 7, 12, 13, ink); r(18, 8, 10, 11, fur);
+    if (isCat) {
+      r(18, 5, 5, 7, ink); r(19, 6, 3, 5, fur);
+      r(25, 5, 5, 7, ink); r(26, 6, 3, 5, fur);
+      r(20, 8, 2, 2, '#eaa0b2'); r(26, 8, 2, 2, '#eaa0b2');
+    } else {
+      r(16, 7, 5, 8, ink); r(17, 8, 3, 6, dark);
+      r(26, 7, 5, 8, ink); r(27, 8, 3, 6, dark);
+    }
+    r(20, 12, 2, 2, ink); r(26, 12, 2, 2, ink);
+    r(22, 16, 5, 3, light); r(23, 16, 2, 1, '#fffdf6');
+    r(17, 20, 9, 2, isCat ? '#d76d91' : '#4f9c62');
+    r(20, 21, 2, 2, '#f5d36c');
   }
-  if (kind === 'cow') {
-    return makeSprite(
-      `ani_cow_${f}`,
-      [
-        '..kk......kk....',
-        '.khhk....khhk...',
-        '.kwwkkkkkkwwk...',
-        '.kwwddwwddwwk...',
-        '.kwkwwwwwwkwk...',
-        '.kwwppppppwwk...',
-        '..kkppppppkk....',
-        '.kwwddddddwwwk..',
-        '.kwwwwwwwwwwwk..',
-        '.kwwddwwwwddwk..',
-        '.kwwwwwwwwwwwk..',
-        '..kkkkkkkkkkk...',
-        f === 0 ? '..kwwk...kwwk...' : '...kwwk.kwwk....',
-        '..kddk...kddk...',
-        '..kkkk...kkkk...',
-        '................',
-      ],
-      { k: '#1c1816', w: '#f7f5f0', d: '#363230', p: '#ffb3c1', h: '#d9c6a3' }
-    );
-  }
-  // sheep
-  return makeSprite(
-    `ani_sheep_${f}`,
-    [
-      '................',
-      '....kkkkkkk.....',
-      '..kkwwwwwwwkk...',
-      '.kwwwwwwwwwwwk..',
-      '.kwwkfffffkwwk..',
-      '.kwwkfkfkfkwwk..',
-      '.kwwwfffffwwwk..',
-      '..kwwwwwwwwwk...',
-      '.kwwwwssswwwwk..',
-      '.kwwwwwwwwwwwk..',
-      '..kwwwwwwwwwk...',
-      '...kkkkkkkkk....',
-      f === 0 ? '...kffk.kffk....' : '....kffkkffk....',
-      '...kkkk.kkkk....',
-      '................',
-      '................',
-    ],
-    { k: '#26201c', w: '#faf8f2', s: '#e0dcd1', f: '#4a3d36' }
-  );
+
+  spriteCache.set(key, canvas);
+  return canvas;
 }
 
 function getPixelBuildingCanvas(
