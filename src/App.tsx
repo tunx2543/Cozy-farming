@@ -51,7 +51,9 @@ import type {
   PlayerProgress,
   RoomState,
   Season,
+  WorldMapId,
 } from './game/types';
+import { isWorldMapId } from './game/worldMaps';
 
 type ActiveModal =
   | null
@@ -122,6 +124,7 @@ export default function App() {
   );
   const [player, setPlayer] = useState<PlayerProgress>(loadPlayerProgress);
   const [roomId, setRoomId] = useState<string>('sunvale-1');
+  const [selectedMapId, setSelectedMapId] = useState<WorldMapId>('meadow');
   const [room, setRoom] = useState<RoomState | null>(null);
   const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayer[]>([]);
   const [globalState, setGlobalState] = useState<GlobalMultiplayerState>({
@@ -217,7 +220,7 @@ export default function App() {
         ws.send(
           JSON.stringify({
             type: 'join_room',
-            roomId,
+            roomId: selectedMapId === 'meadow' ? roomId : `${selectedMapId}::${roomId}`,
             playerId: playerRef.current.playerId,
             playerName: playerRef.current.playerName || 'ต้นกล้า',
             color: playerRef.current.avatarColor,
@@ -386,7 +389,7 @@ export default function App() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [screenState, roomId, addInventoryItem, consumeInventoryItem, showToast]);
+  }, [screenState, roomId, selectedMapId, addInventoryItem, consumeInventoryItem, showToast]);
 
   const sendWs = useCallback((payload: unknown) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -810,7 +813,9 @@ export default function App() {
       <TitleScreen
         playerName={player.playerName}
         roomId={roomId}
+        mapId={selectedMapId}
         onChangeName={(name) => setPlayer((p) => ({ ...p, playerName: name }))}
+        onChangeMap={(id) => setSelectedMapId(id)}
         onChangeRoom={(r) => setRoomId(r)}
         onStart={handleStartGame}
       />
