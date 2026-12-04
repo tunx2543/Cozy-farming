@@ -77,8 +77,34 @@ function createSeedMarket(): MarketListing[] {
 
 function createFreshRoom(roomId: string): RoomState {
   const season = 'spring';
+  const requestedMapId = roomId.includes('::') ? roomId.split('::')[0] : 'meadow';
+  const mapId = (['meadow', 'whisperwood', 'moonlake', 'goldenfield', 'frostpeak', 'suncoast'] as const).includes(requestedMapId as any)
+    ? (requestedMapId as RoomState['mapId']) || 'meadow'
+    : 'meadow';
+  const tiles = createInitialFarmGrid();
+  const addTree = (x: number, y: number) => {
+    const tile = tiles.find((entry) => entry.x === x && entry.y === y);
+    if (tile && tile.kind === 'grass') tile.kind = 'tree';
+  };
+  const addWater = (x: number, y: number) => {
+    const tile = tiles.find((entry) => entry.x === x && entry.y === y);
+    if (tile && tile.kind === 'grass') tile.kind = 'water';
+  };
+  if (mapId === 'whisperwood') {
+    [[8, 1], [9, 1], [10, 1], [11, 1], [8, 2], [9, 3], [10, 4], [11, 5], [24, 5], [25, 5], [24, 6], [8, 15], [9, 15], [10, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
+  } else if (mapId === 'moonlake') {
+    [[24, 5], [25, 5], [26, 5], [24, 6], [25, 6], [26, 6], [24, 7], [25, 7], [26, 7], [8, 15], [9, 15], [10, 15]].forEach(([x, y]) => addWater(x, y));
+  } else if (mapId === 'goldenfield') {
+    [[8, 1], [9, 1], [10, 1], [24, 5], [25, 5], [8, 15], [9, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
+  } else if (mapId === 'frostpeak') {
+    [[8, 1], [9, 1], [10, 1], [11, 1], [24, 5], [25, 5], [8, 15], [9, 15], [10, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
+  } else if (mapId === 'suncoast') {
+    [[8, 1], [9, 1], [10, 1], [24, 5], [25, 5], [8, 15], [9, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
+    [[25, 8], [26, 8], [25, 9], [26, 9]].forEach(([x, y]) => addWater(x, y));
+  }
   return {
     roomId,
+    mapId,
     width: 28,
     height: 18,
     year: 1,
@@ -86,7 +112,7 @@ function createFreshRoom(roomId: string): RoomState {
     day: 1,
     weather: 'sunny',
     tomorrowWeather: pickWeatherForSeason(season),
-    tiles: createInitialFarmGrid(),
+    tiles,
     animals: createInitialAnimals(),
     festivalAttendees: [],
     lastUpdated: Date.now(),
