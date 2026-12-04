@@ -458,6 +458,21 @@ export function getTreeSprite(season: Season, biome: WorldMapId = 'meadow'): HTM
   );
 }
 
+export function getFarmDecorationSprite(type: 'bush' | 'flowers'): HTMLCanvasElement {
+  const region = type === 'bush'
+    ? { x: 256, y: 0, width: 64, height: 64 }
+    : { x: 384, y: 0, width: 64, height: 64 };
+  return getFarmAtlasSprite(`farm_decoration_${type}`, region.x, region.y, region.width, region.height)
+    || makeSprite(`farm_decoration_fallback_${type}`,
+      type === 'bush'
+        ? ['................','....gggggg......','..gggggggggg....','..gggggggggg....','...gggggggg.....','.....kkkk.......']
+        : ['................','....ff..........','..ggg....ff.....','....gg...gg......','................','................'],
+      type === 'bush'
+        ? { g: '#4c9b4b', k: '#2e6638' }
+        : { f: '#fff1b5', g: '#3f8c46' }
+    );
+}
+
 export function getDebrisSprite(type: 'weed' | 'rock', biome: WorldMapId = 'meadow'): HTMLCanvasElement {
   if (type === 'weed') {
     return makeSprite(
