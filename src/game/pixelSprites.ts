@@ -409,8 +409,10 @@ export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', f
 }
 
 export function getTreeSprite(season: Season, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  const illustratedTree = getFarmAtlasSprite('illustrated_tree', 0, 0, 64, 64);
-  if (illustratedTree) return illustratedTree;
+  if (season === 'spring') {
+    const illustratedTree = getFarmAtlasSprite('illustrated_tree', 0, 0, 64, 64);
+    if (illustratedTree) return illustratedTree;
+  }
   if (biome === 'suncoast') {
     return makeSprite('tree_suncoast_palm', ['......kk........', '....kkkkkk......', '..kkk..kkk......', '.kbbk..kbbk.....', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '..kk....kk......', '..kk....kk......', '...k....k.......', '...k....k.......', '..kkkkkkkk......', '...kkkkkk.......'], { k: '#56351f', b: '#3d9a62' });
   }
@@ -1218,6 +1220,11 @@ export function drawBuildingPixelArt(
   }
 
   if (buildingId === 'guild_market') {
+    const illustratedMarket = getFarmAtlasSprite('illustrated_market_stall', 352, 128, 96, 96);
+    if (illustratedMarket) {
+      ctx.drawImage(illustratedMarket, px, py - tileSize, tileSize * 3, tileSize * 3);
+      return;
+    }
     const stamp = getPixelBuildingCanvas('bldg_guild_v2', 48, 32, (p) => {
       p.fillStyle = '#2c1708';
       p.fillRect(2, 3, 44, 26);
