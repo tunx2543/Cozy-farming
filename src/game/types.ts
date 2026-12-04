@@ -188,8 +188,11 @@ export interface MarketListing {
   createdAt: number;
 }
 
+export type WorldMapId = 'meadow' | 'whisperwood' | 'moonlake' | 'goldenfield' | 'frostpeak' | 'suncoast';
+
 export interface RoomState {
   roomId: string;
+  mapId?: WorldMapId;
   width: number;
   height: number;
   year: number;
