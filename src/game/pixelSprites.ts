@@ -771,91 +771,92 @@ export function getCharacterSprite(
   direction: 'down' | 'up' | 'left' | 'right' = 'down'
 ): HTMLCanvasElement {
   const f = frame % 2;
-  const key = `char_hd_${id}_${shirtColor}_${hatColor}_${hairColor}_${direction}_${f}`;
+  const key = `char_hd32_${id}_${shirtColor}_${hatColor}_${hairColor}_${direction}_${f}`;
   const cached = spriteCache.get(key);
   if (cached) return cached;
 
-  // 24x24 crisp pixel-art character; keep nearest-neighbour rendering.
+  // 32x32 layered farmer sprite: clearer silhouette, outfit trim, hands and directional face.
   const canvas = document.createElement('canvas');
-  canvas.width = 24;
-  canvas.height = 24;
+  canvas.width = 32;
+  canvas.height = 32;
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
-  const px = (x: number, y: number, w: number, h: number, color: string) => {
+  const rect = (x: number, y: number, w: number, h: number, color: string) => {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   };
-  const outline = '#29180f';
-  const skin = '#f2c49b';
-  const skinLight = '#ffdfbd';
-  const skinShadow = '#c98768';
-  const pants = '#425b83';
-  const boot = '#49301f';
+  const outline = '#302018';
+  const skin = '#efbd91';
+  const skinHi = '#ffdfb8';
+  const skinShade = '#bd795b';
+  const trouser = '#405a78';
+  const boot = '#57351f';
+  const trim = '#f1c66d';
+  const step = f ? 2 : 0;
 
-  // Shadow and feet animate independently from the upper body.
-  px(5, 21, 14, 2, 'rgba(35, 27, 20, 0.28)');
-  if (direction === 'down' || direction === 'up') {
-    const step = f === 0 ? 0 : 1;
-    px(7, 18, 4, 4, pants);
-    px(13, 18, 4, 4, pants);
-    px(6 - step, 21, 6, 2, boot);
-    px(13 + step, 21, 6, 2, boot);
-  } else {
-    const step = f === 0 ? 0 : 1;
-    px(8, 18, 8, 4, pants);
-    px(direction === 'left' ? 6 - step : 12 + step, 21, 7, 2, boot);
-  }
+  // Ground shadow and animated boots.
+  rect(6, 28, 20, 3, 'rgba(35, 27, 20, 0.30)');
+  rect(9 - (direction === 'left' ? step : 0), 25, 5, 4, outline);
+  rect(18 + (direction === 'right' ? step : 0), 25, 5, 4, outline);
+  rect(10 - (direction === 'left' ? step : 0), 26, 4, 2, boot);
+  rect(19 + (direction === 'right' ? step : 0), 26, 4, 2, boot);
+  rect(9, 21, 6, 5, trouser);
+  rect(17, 21, 6, 5, trouser);
+  rect(14, 22, 4, 2, '#293d57');
 
-  // Torso, sleeves, collar and belt.
-  px(6, 10, 12, 9, outline);
-  px(7, 11, 10, 7, shirtColor);
-  px(5, 12, 3, 5, shirtColor);
-  px(16, 12, 3, 5, shirtColor);
-  px(8, 10, 8, 2, skinLight);
-  px(8, 17, 8, 1, '#d7a34f');
-  px(9, 18, 6, 1, outline);
-
-  // Head and hair silhouette.
-  px(6, 3, 12, 8, outline);
-  px(7, 2, 10, 8, hairColor);
-  px(8, 4, 8, 6, skin);
-  px(7, 5, 2, 4, hairColor);
-  px(15, 5, 2, 4, hairColor);
-  px(8, 4, 7, 1, skinLight);
-  px(8, 9, 7, 1, skinShadow);
-
-  if (direction === 'down') {
-    px(9, 6, 1, 1, outline);
-    px(14, 6, 1, 1, outline);
-    px(11, 8, 2, 1, '#a95750');
-  } else if (direction === 'up') {
-    px(7, 3, 10, 6, hairColor);
-    px(8, 5, 8, 3, outline);
-  } else {
-    const sideX = direction === 'left' ? 8 : 14;
-    px(sideX, 6, 1, 1, outline);
-    px(direction === 'left' ? 7 : 15, 8, 2, 1, skinShadow);
-    if (direction === 'left') px(15, 5, 2, 3, hairColor);
-    else px(7, 5, 2, 3, hairColor);
-  }
-
-  // Distinct cap with brim and highlight.
-  px(5, 2, 14, 3, outline);
-  px(7, 0, 10, 3, hatColor);
-  px(8, 1, 7, 1, '#ffffff');
-  px(direction === 'left' ? 4 : direction === 'right' ? 16 : 6, 4, 12, 1, hatColor);
-  px(10, 2, 3, 1, 'rgba(255,255,255,0.35)');
-
-  // Small backpack/side detail gives the silhouette more depth.
+  // Backpack visible from behind and side.
   if (direction === 'up') {
-    px(8, 11, 8, 5, '#8a5a36');
-    px(9, 12, 6, 3, '#c18a50');
+    rect(7, 13, 18, 9, outline);
+    rect(8, 14, 16, 7, '#9b6034');
+    rect(10, 15, 12, 4, '#c78b4c');
   } else if (direction === 'left') {
-    px(16, 12, 2, 4, '#8a5a36');
+    rect(22, 14, 4, 7, '#8a552f');
   } else if (direction === 'right') {
-    px(6, 12, 2, 4, '#8a5a36');
+    rect(6, 14, 4, 7, '#8a552f');
   }
 
+  // Torso, sleeves, cuffs and waist sash.
+  rect(8, 12, 16, 11, outline);
+  rect(9, 13, 14, 9, shirtColor);
+  rect(6, 14, 4, 7, outline);
+  rect(22, 14, 4, 7, outline);
+  rect(7, 15, 3, 5, shirtColor);
+  rect(22, 15, 3, 5, shirtColor);
+  rect(8, 19, 2, 2, skin);
+  rect(23, 19, 2, 2, skin);
+  rect(10, 21, 12, 2, trim);
+  rect(14, 20, 4, 2, outline);
+  rect(15, 13, 2, 2, skinHi);
+
+  // Head, hair and ears.
+  rect(8, 4, 16, 10, outline);
+  rect(9, 3, 14, 10, hairColor);
+  rect(10, 6, 12, 7, skin);
+  rect(8, 8, 2, 3, skinShade);
+  rect(22, 8, 2, 3, skinShade);
+  rect(10, 5, 10, 2, skinHi);
+  rect(10, 11, 10, 2, skinShade);
+  if (direction === 'up') {
+    rect(8, 4, 16, 9, outline);
+    rect(9, 3, 14, 9, hairColor);
+    rect(10, 7, 12, 4, '#4b3023');
+  } else if (direction === 'down') {
+    rect(11, 8, 2, 2, outline);
+    rect(19, 8, 2, 2, outline);
+    rect(14, 11, 4, 1, '#a9564d');
+  } else {
+    const eyeX = direction === 'left' ? 11 : 19;
+    rect(eyeX, 8, 2, 2, outline);
+    rect(direction === 'left' ? 10 : 20, 11, 2, 1, skinShade);
+    rect(direction === 'left' ? 19 : 9, 5, 3, 5, hairColor);
+  }
+
+  // Farmer cap with brim and stitched highlight.
+  rect(6, 3, 20, 3, outline);
+  rect(9, 0, 14, 5, hatColor);
+  rect(10, 1, 10, 2, '#fff0c7');
+  rect(direction === 'left' ? 4 : direction === 'right' ? 22 : 7, 5, 18, 2, hatColor);
+  rect(14, 2, 4, 1, 'rgba(255,255,255,0.55)');
   spriteCache.set(key, canvas);
   return canvas;
 }
