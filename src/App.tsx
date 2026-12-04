@@ -122,7 +122,6 @@ export default function App() {
   );
   const [player, setPlayer] = useState<PlayerProgress>(loadPlayerProgress);
   const [roomId, setRoomId] = useState<string>('sunvale-1');
-  const selectedMapId = 'meadow' as const;
   const [room, setRoom] = useState<RoomState | null>(null);
   const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayer[]>([]);
   const [globalState, setGlobalState] = useState<GlobalMultiplayerState>({
