@@ -1129,6 +1129,20 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         ctx.drawImage(pSprite, lpx, lpy - 6, TILE_SIZE, TILE_SIZE);
         drawSign(curPlayer.playerName, pPos.x * TILE_SIZE, lpy - 8);
 
+        // 7.5. Foreground canopy pass: tree crowns overlap characters naturally,
+        // while trunks remain behind them so the player can walk around tree bases.
+        for (const tile of curRoom.tiles) {
+          if (tile.kind !== 'tree') continue;
+          const px = tile.x * TILE_SIZE;
+          const py = tile.y * TILE_SIZE;
+          const nearViewport =
+            px + 64 >= camX && py + 48 >= camY &&
+            px <= camX + canvas.width && py <= camY + canvas.height;
+          if (!nearViewport) continue;
+          const crown = getTreeSprite(curRoom.season, biome);
+          ctx.drawImage(crown, 0, 0, 64, 38, px - 8, py - 16, 64, 38);
+        }
+
         // 8. Pooled Particles
         const pool = particlesRef.current;
         for (let i = 0; i < pool.length; i++) {
