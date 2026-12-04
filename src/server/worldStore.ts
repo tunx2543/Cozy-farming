@@ -1,0 +1,522 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { ANIMAL_PRICES, CROPS, ITEMS } from '../game/catalog';
+import {
+  advanceAllTilesDay,
+  advanceCalendarDay,
+  calculateGuildLevel,
+  createInitialAnimals,
+  createInitialFarmGrid,
+  createSeedGuilds,
+  getGuildBuffs,
+  pickWeatherForSeason,
+} from '../game/rules';
+import type {
+  AnimalEntity,
+  AnimalKind,
+  FarmTile,
+  GadgetType,
+  GlobalMultiplayerState,
+  GuildData,
+  MarketListing,
+  RoomState,
+} from '../game/types';
+
+interface PersistedWorld {
+  rooms: Record<string, RoomState>;
+  guilds: GuildData[];
+  market: MarketListing[];
+}
+
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_FILE = path.join(DATA_DIR, 'sunvale-world.json');
+
+function createSeedMarket(): MarketListing[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'mkt_seed_1',
+      sellerId: 'npc_mina',
+      sellerName: 'มีนา (ร้านดอกไม้)',
+      itemId: 'strawberry',
+      quantity: 2,
+      priceGold: 220,
+      createdAt: now - 360000,
+    },
+    {
+      id: 'mkt_seed_2',
+      sellerId: 'npc_hana',
+      sellerName: 'ฮานะ (โรงนา)',
+      itemId: 'milk',
+      quantity: 2,
+      priceGold: 190,
+      createdAt: now - 240000,
+    },
+    {
+      id: 'mkt_seed_3',
+      sellerId: 'npc_lila',
+      sellerName: 'ลิลา (เรือนกระจก)',
+      itemId: 'tomato',
+      quantity: 3,
+      priceGold: 0,
+      barterItemId: 'turnip',
+      barterQty: 2,
+      createdAt: now - 120000,
+    },
+    {
+      id: 'mkt_seed_4',
+      sellerId: 'npc_somchai',
+      sellerName: 'ลุงสมชาย',
+      itemId: 'fertilizer',
+      quantity: 3,
+      priceGold: 85,
+      createdAt: now - 60000,
+    },
+  ];
+}
+
+function createFreshRoom(roomId: string): RoomState {
+  const season = 'spring';
+  return {
+    roomId,
+    width: 28,
+    height: 18,
+    year: 1,
+    season,
+    day: 1,
+    weather: 'sunny',
+    tomorrowWeather: pickWeatherForSeason(season),
+    tiles: createInitialFarmGrid(),
+    animals: createInitialAnimals(),
+    festivalAttendees: [],
+    lastUpdated: Date.now(),
+  };
+}
+
+export class WorldStore {
+  private data: PersistedWorld;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    this.data = this.loadFromDisk();
+  }
+
+  private loadFromDisk(): PersistedWorld {
+    try {
+      if (fs.existsSync(DATA_FILE)) {
+        const raw = fs.readFileSync(DATA_FILE, 'utf-8');
+        const parsed = JSON.parse(raw) as PersistedWorld;
+        if (parsed && parsed.rooms && Array.isArray(parsed.guilds) && Array.isArray(parsed.market)) {
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.warn('Could not load saved world state, creating fresh seed:', err);
+    }
+
+    return {
+      rooms: {
+        'sunvale-1': createFreshRoom('sunvale-1'),
+      },
+      guilds: createSeedGuilds(),
+      market: createSeedMarket(),
+    };
+  }
+
+  private scheduleSave() {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      try {
+        if (!fs.existsSync(DATA_DIR)) {
+          fs.mkdirSync(DATA_DIR, { recursive: true });
+        }
+        fs.writeFileSync(DATA_FILE, JSON.stringify(this.data), 'utf-8');
+      } catch (err) {
+        console.error('Failed saving world state:', err);
+      }
+    }, 300);
+  }
+
+  getOrCreateRoom(roomId: string): RoomState {
+    const cleanId = roomId.trim().slice(0, 32) || 'sunvale-1';
+    if (!this.data.rooms[cleanId]) {
+      this.data.rooms[cleanId] = createFreshRoom(cleanId);
+      this.scheduleSave();
+    }
+    return this.data.rooms[cleanId];
+  }
+
+  getGlobalState(): GlobalMultiplayerState {
+    return {
+      guilds: this.data.guilds,
+      market: this.data.market,
+    };
+  }
+
+  applyTileAction(
+    roomId: string,
+    payload: {
+      action:
+        | 'till'
+        | 'water'
+        | 'water_wide'
+        | 'plant'
+        | 'harvest'
+        | 'fertilize'
+        | 'place_gadget'
+        | 'clear';
+      tx: number;
+      ty: number;
+      itemId?: string;
+    }
+  ): {
+    ok: boolean;
+    changedTiles: FarmTile[];
+    harvested?: { itemId: string; quantity: number; qualityBonus: number };
+    consumedItemId?: string;
+    messageTh?: string;
+  } {
+    const room = this.getOrCreateRoom(roomId);
+    const getTile = (x: number, y: number) =>
+      room.tiles.find((t) => t.x === x && t.y === y);
+
+    const tile = getTile(payload.tx, payload.ty);
+    if (!tile) return { ok: false, changedTiles: [], messageTh: 'ตำแหน่งนอกแผนที่' };
+
+    const changed: FarmTile[] = [];
+
+    if (payload.action === 'till') {
+      if (tile.kind !== 'farmable') {
+        return { ok: false, changedTiles: [], messageTh: 'บริเวณนี้ไม่สามารถพรวนดินได้' };
+      }
+      if (tile.weed || tile.rock) {
+        tile.weed = false;
+        tile.rock = false;
+        changed.push(tile);
+        this.scheduleSave();
+        return { ok: true, changedTiles: changed, messageTh: 'กำจัดวัชพืช/หินเรียบร้อย' };
+      }
+      if (tile.crop && tile.crop.wilted) {
+        tile.crop = null;
+        changed.push(tile);
+        this.scheduleSave();
+        return { ok: true, changedTiles: changed, messageTh: 'ถอนพืชที่เหี่ยวเฉาออกแล้ว' };
+      }
+      if (!tile.tilled && !tile.gadget) {
+        tile.tilled = true;
+        changed.push(tile);
+        this.scheduleSave();
+        return { ok: true, changedTiles: changed };
+      }
+      return { ok: false, changedTiles: [] };
+    }
+
+    if (payload.action === 'clear') {
+      if (tile.weed || tile.rock || tile.crop?.wilted) {
+        tile.weed = false;
+        tile.rock = false;
+        if (tile.crop?.wilted) tile.crop = null;
+        changed.push(tile);
+        this.scheduleSave();
+        return { ok: true, changedTiles: changed };
+      }
+      return { ok: false, changedTiles: [] };
+    }
+
+    if (payload.action === 'water' || payload.action === 'water_wide') {
+      const coords =
+        payload.action === 'water_wide'
+          ? [
+              [payload.tx, payload.ty],
+              [payload.tx + 1, payload.ty],
+              [payload.tx - 1, payload.ty],
+            ]
+          : [[payload.tx, payload.ty]];
+
+      for (const [cx, cy] of coords) {
+        const target = getTile(cx, cy);
+        if (target && target.tilled && !target.watered) {
+          target.watered = true;
+          if (target.crop) target.crop.watered = true;
+          changed.push(target);
+        }
+      }
+      if (changed.length > 0) {
+        this.scheduleSave();
+        return { ok: true, changedTiles: changed };
+      }
+      return { ok: false, changedTiles: [], messageTh: 'ไม่มีดินที่พรวนแล้วให้รดน้ำ' };
+    }
+
+    if (payload.action === 'plant') {
+      const item = payload.itemId ? ITEMS[payload.itemId] : undefined;
+      if (!item || item.category !== 'seed' || !item.cropId) {
+        return { ok: false, changedTiles: [], messageTh: 'กรุณาเลือกเมล็ดพันธุ์' };
+      }
+      const cropDef = CROPS[item.cropId];
+      if (!cropDef) return { ok: false, changedTiles: [] };
+
+      if (tile.kind !== 'farmable' || !tile.tilled || tile.crop || tile.weed || tile.rock) {
+        return { ok: false, changedTiles: [], messageTh: 'ต้องพรวนดินให้ว่างก่อนปลูก!' };
+      }
+      if (tile.gadget && tile.gadget !== 'greenhouse_bed') {
+        return { ok: false, changedTiles: [], messageTh: 'ช่องนี้มีอุปกรณ์ตั้งอยู่' };
+      }
+
+      const isGreenhouse = tile.gadget === 'greenhouse_bed';
+      if (!cropDef.seasons.includes(room.season) && !isGreenhouse) {
+        return {
+          ok: false,
+          changedTiles: [],
+          messageTh: `${cropDef.nameTh} ปลูกไม่ได้ในฤดูนี้ (ต้องใช้แปลงเรือนกระจกอุ่น)`,
+        };
+      }
+
+      tile.crop = {
+        cropId: cropDef.id,
+        stage: 0,
+        daysGrown: 0,
+        watered: tile.watered,
+        fertilized: false,
+        wilted: false,
+        qualityBonus: 0,
+      };
+      changed.push(tile);
+      this.scheduleSave();
+      return { ok: true, changedTiles: changed, consumedItemId: item.id };
+    }
+
+    if (payload.action === 'fertilize') {
+      if (!tile.crop || tile.crop.wilted || tile.crop.fertilized) {
+        return { ok: false, changedTiles: [], messageTh: 'ใส่ปุ๋ยได้เฉพาะแปลงที่มีพืชและยังไม่ใส่ปุ๋ย' };
+      }
+      tile.crop.fertilized = true;
+      tile.crop.qualityBonus = Math.min(2, tile.crop.qualityBonus + 1);
+      changed.push(tile);
+      this.scheduleSave();
+      return { ok: true, changedTiles: changed, consumedItemId: 'fertilizer' };
+    }
+
+    if (payload.action === 'place_gadget') {
+      const item = payload.itemId ? ITEMS[payload.itemId] : undefined;
+      if (!item || !item.gadgetType) return { ok: false, changedTiles: [] };
+      if (tile.kind !== 'farmable' || tile.weed || tile.rock || tile.gadget) {
+        return { ok: false, changedTiles: [], messageTh: 'วางอุปกรณ์ได้เฉพาะพื้นที่ฟาร์มที่ว่าง' };
+      }
+      const gType: GadgetType = item.gadgetType;
+      if (gType === 'greenhouse_bed') {
+        tile.tilled = true;
+      } else if (tile.crop) {
+        return { ok: false, changedTiles: [], messageTh: 'มีพืชปลูกอยู่บนช่องนี้' };
+      }
+      tile.gadget = gType;
+      changed.push(tile);
+      this.scheduleSave();
+      return { ok: true, changedTiles: changed, consumedItemId: item.id };
+    }
+
+    if (payload.action === 'harvest') {
+      if (!tile.crop) return { ok: false, changedTiles: [] };
+      if (tile.crop.wilted) {
+        tile.crop = null;
+        changed.push(tile);
+        this.scheduleSave();
+        return { ok: true, changedTiles: changed, messageTh: 'เก็บซากพืชเหี่ยวเฉาออกแล้ว' };
+      }
+      const cropDef = CROPS[tile.crop.cropId];
+      if (!cropDef || tile.crop.stage < cropDef.maxStage) {
+        return { ok: false, changedTiles: [], messageTh: 'ผลผลิตยังไม่โตเต็มที่' };
+      }
+      const harvested = {
+        itemId: cropDef.id,
+        quantity: 1,
+        qualityBonus: tile.crop.qualityBonus,
+      };
+      if (cropDef.regrows) {
+        tile.crop.stage = 1;
+        tile.crop.daysGrown = Math.max(1, cropDef.daysToGrow - 2);
+      } else {
+        tile.crop = null;
+      }
+      changed.push(tile);
+      this.scheduleSave();
+      return { ok: true, changedTiles: changed, harvested };
+    }
+
+    return { ok: false, changedTiles: [] };
+  }
+
+  applyAnimalAction(
+    roomId: string,
+    animalId: string,
+    action: 'pet' | 'feed' | 'collect'
+  ): { ok: boolean; animal?: AnimalEntity; collectedItemId?: string; messageTh?: string } {
+    const room = this.getOrCreateRoom(roomId);
+    const animal = room.animals.find((a) => a.id === animalId);
+    if (!animal) return { ok: false };
+
+    if (action === 'pet') {
+      if (!animal.pettedToday) {
+        animal.pettedToday = true;
+        animal.affection = Math.min(10, animal.affection + 1);
+      }
+      this.scheduleSave();
+      return { ok: true, animal, messageTh: `ลูบหัว ${animal.nameTh} อย่างเอ็นดู ♥` };
+    }
+
+    if (action === 'feed') {
+      if (!animal.fedToday) {
+        animal.fedToday = true;
+        animal.affection = Math.min(10, animal.affection + 0.5);
+      }
+      this.scheduleSave();
+      return { ok: true, animal, messageTh: `ให้อาหาร ${animal.nameTh} เรียบร้อย` };
+    }
+
+    if (action === 'collect') {
+      if (animal.isPet || !animal.productReady) {
+        return { ok: false, messageTh: `${animal.nameTh} ยังไม่มีผลผลิตให้เก็บตอนนี้` };
+      }
+      const def = ANIMAL_PRICES[animal.kind];
+      if (!def.productId) return { ok: false };
+      animal.productReady = false;
+      this.scheduleSave();
+      return { ok: true, animal, collectedItemId: def.productId };
+    }
+
+    return { ok: false };
+  }
+
+  addAnimal(roomId: string, kind: AnimalKind): AnimalEntity {
+    const room = this.getOrCreateRoom(roomId);
+    const isPet = kind === 'dog' || kind === 'cat';
+    const def = ANIMAL_PRICES[kind];
+    const count = room.animals.filter((a) => a.kind === kind).length + 1;
+    const animal: AnimalEntity = {
+      id: `ani_${kind}_${Date.now().toString(36)}`,
+      kind,
+      nameTh: count > 1 ? `${def.nameTh} #${count}` : def.nameTh,
+      x: isPet ? 7 + (count % 3) : 6 + (count % 4),
+      y: isPet ? 5 : 13,
+      affection: 1,
+      pettedToday: false,
+      fedToday: false,
+      productReady: !isPet,
+      isPet,
+    };
+    room.animals.push(animal);
+    this.scheduleSave();
+    return animal;
+  }
+
+  advanceDay(roomId: string): {
+    room: RoomState;
+    summary: { stormDamagedCount: number; wiltedCount: number; grownCount: number };
+  } {
+    const room = this.getOrCreateRoom(roomId);
+    const nextCal = advanceCalendarDay(room.year, room.season, room.day);
+    room.year = nextCal.year;
+    room.season = nextCal.season;
+    room.day = nextCal.day;
+    room.weather = room.tomorrowWeather;
+    room.tomorrowWeather = pickWeatherForSeason(room.season);
+    room.festivalAttendees = [];
+
+    const result = advanceAllTilesDay(room.tiles, room.season, room.weather);
+    room.tiles = result.tiles;
+
+    // Reset animal daily flags and generate products
+    room.animals = room.animals.map((a) => ({
+      ...a,
+      productReady: !a.isPet ? a.fedToday || a.pettedToday || a.productReady || Math.random() < 0.7 : false,
+      pettedToday: false,
+      fedToday: false,
+    }));
+
+    room.lastUpdated = Date.now();
+    this.scheduleSave();
+
+    return {
+      room,
+      summary: {
+        stormDamagedCount: result.stormDamagedCount,
+        wiltedCount: result.wiltedCount,
+        grownCount: result.grownCount,
+      },
+    };
+  }
+
+  joinFestival(roomId: string, playerName: string): RoomState {
+    const room = this.getOrCreateRoom(roomId);
+    if (!room.festivalAttendees.includes(playerName)) {
+      room.festivalAttendees.push(playerName);
+      this.scheduleSave();
+    }
+    return room;
+  }
+
+  createGuild(name: string, emblem: GuildData['emblem'], leaderName: string): GuildData {
+    const cleanName = name.trim().slice(0, 32) || 'กิลด์ชาวไร่ใหม่';
+    const guild: GuildData = {
+      id: `guild_${Date.now().toString(36)}`,
+      name: cleanName,
+      emblem,
+      leaderName,
+      members: [leaderName],
+      xp: 0,
+      level: 1,
+      treasuryGold: 0,
+      cropsContributed: 0,
+      buffsTh: getGuildBuffs(1).buffsTh,
+    };
+    this.data.guilds.unshift(guild);
+    this.scheduleSave();
+    return guild;
+  }
+
+  joinGuild(guildId: string, playerName: string): GuildData | null {
+    // Leave other guilds first for clean membership
+    for (const g of this.data.guilds) {
+      g.members = g.members.filter((m) => m !== playerName);
+    }
+    const target = this.data.guilds.find((g) => g.id === guildId);
+    if (!target) return null;
+    if (!target.members.includes(playerName)) {
+      target.members.push(playerName);
+    }
+    this.scheduleSave();
+    return target;
+  }
+
+  contributeGuild(guildId: string, goldAmount: number, cropCount: number): GuildData | null {
+    const target = this.data.guilds.find((g) => g.id === guildId);
+    if (!target) return null;
+    target.treasuryGold += Math.max(0, goldAmount);
+    target.cropsContributed += Math.max(0, cropCount);
+    target.xp += Math.round(goldAmount * 0.5) + cropCount * 25;
+    target.level = calculateGuildLevel(target.xp);
+    target.buffsTh = getGuildBuffs(target.level).buffsTh;
+    this.scheduleSave();
+    return target;
+  }
+
+  createMarketListing(input: Omit<MarketListing, 'id' | 'createdAt'>): MarketListing {
+    const listing: MarketListing = {
+      ...input,
+      id: `mkt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: Date.now(),
+    };
+    this.data.market.unshift(listing);
+    this.scheduleSave();
+    return listing;
+  }
+
+  removeMarketListing(listingId: string): MarketListing | null {
+    const idx = this.data.market.findIndex((m) => m.id === listingId);
+    if (idx === -1) return null;
+    const [removed] = this.data.market.splice(idx, 1);
+    this.scheduleSave();
+    return removed;
+  }
+}

@@ -1,0 +1,337 @@
+import http from 'node:http';
+import path from 'node:path';
+import express from 'express';
+import { WebSocket, WebSocketServer } from 'ws';
+import type { ChatMessage, OnlinePlayer } from './src/game/types';
+import { WorldStore } from './src/server/worldStore';
+
+const PORT = Number(process.env.PORT || 3000);
+const store = new WorldStore();
+
+interface ClientSession {
+  ws: WebSocket;
+  playerId: string;
+  playerName: string;
+  roomId: string;
+  player: OnlinePlayer;
+}
+
+const clients = new Map<WebSocket, ClientSession>();
+const roomChats = new Map<string, ChatMessage[]>();
+const guildChats = new Map<string, ChatMessage[]>();
+
+function getRoomPlayers(roomId: string): OnlinePlayer[] {
+  const list: OnlinePlayer[] = [];
+  for (const session of clients.values()) {
+    if (session.roomId === roomId) {
+      list.push(session.player);
+    }
+  }
+  return list;
+}
+
+function broadcastToRoom(roomId: string, msg: unknown, excludeWs?: WebSocket) {
+  const payload = JSON.stringify(msg);
+  for (const session of clients.values()) {
+    if (session.roomId === roomId && session.ws !== excludeWs && session.ws.readyState === WebSocket.OPEN) {
+      session.ws.send(payload);
+    }
+  }
+}
+
+function broadcastAll(msg: unknown) {
+  const payload = JSON.stringify(msg);
+  for (const session of clients.values()) {
+    if (session.ws.readyState === WebSocket.OPEN) {
+      session.ws.send(payload);
+    }
+  }
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json());
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, connectedPlayers: clients.size });
+  });
+
+  app.get('/api/global', (_req, res) => {
+    res.json(store.getGlobalState());
+  });
+
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws' });
+
+  wss.on('connection', (ws) => {
+    ws.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString());
+        handleWsMessage(ws, msg);
+      } catch (err) {
+        console.warn('Invalid WS message:', err);
+      }
+    });
+
+    ws.on('close', () => {
+      const session = clients.get(ws);
+      if (session) {
+        clients.delete(ws);
+        broadcastToRoom(session.roomId, {
+          type: 'player_left',
+          playerId: session.playerId,
+        });
+      }
+    });
+  });
+
+  function handleWsMessage(ws: WebSocket, msg: any) {
+    if (!msg || typeof msg.type !== 'string') return;
+
+    if (msg.type === 'join_room') {
+      const roomId = String(msg.roomId || 'sunvale-1').trim().slice(0, 32) || 'sunvale-1';
+      const playerId = String(msg.playerId || `p_${Date.now()}`);
+      const playerName = String(msg.playerName || 'ชาวไร่').trim().slice(0, 24) || 'ชาวไร่';
+      const color = String(msg.color || '#d97706');
+      const hatColor = String(msg.hatColor || '#f59e0b');
+
+      const player: OnlinePlayer = {
+        id: playerId,
+        name: playerName,
+        roomId,
+        x: typeof msg.x === 'number' ? msg.x : 8,
+        y: typeof msg.y === 'number' ? msg.y : 8,
+        dir: 'down',
+        color,
+        hatColor,
+      };
+
+      const prev = clients.get(ws);
+      if (prev && prev.roomId !== roomId) {
+        broadcastToRoom(prev.roomId, { type: 'player_left', playerId: prev.playerId }, ws);
+      }
+
+      clients.set(ws, { ws, playerId, playerName, roomId, player });
+      const room = store.getOrCreateRoom(roomId);
+      const chatHistory = roomChats.get(roomId) || [];
+
+      ws.send(
+        JSON.stringify({
+          type: 'init_state',
+          room,
+          players: getRoomPlayers(roomId),
+          global: store.getGlobalState(),
+          chatHistory,
+        })
+      );
+
+      broadcastToRoom(roomId, { type: 'player_joined', player }, ws);
+      return;
+    }
+
+    const session = clients.get(ws);
+    if (!session) return;
+
+    if (msg.type === 'player_move') {
+      session.player.x = Number(msg.x ?? session.player.x);
+      session.player.y = Number(msg.y ?? session.player.y);
+      session.player.dir = msg.dir || session.player.dir;
+      if (msg.lastAction) {
+        session.player.lastAction = String(msg.lastAction);
+        session.player.lastActionAt = Date.now();
+      }
+      broadcastToRoom(
+        session.roomId,
+        { type: 'player_moved', player: session.player },
+        ws
+      );
+      return;
+    }
+
+    if (msg.type === 'farm_action') {
+      const res = store.applyTileAction(session.roomId, {
+        action: msg.action,
+        tx: Number(msg.tx),
+        ty: Number(msg.ty),
+        itemId: msg.itemId,
+      });
+
+      ws.send(
+        JSON.stringify({
+          type: 'action_result',
+          requestId: msg.requestId,
+          ...res,
+        })
+      );
+
+      if (res.ok && res.changedTiles.length > 0) {
+        broadcastToRoom(session.roomId, {
+          type: 'tiles_updated',
+          tiles: res.changedTiles,
+          actorName: session.playerName,
+        });
+      }
+      return;
+    }
+
+    if (msg.type === 'animal_action') {
+      const res = store.applyAnimalAction(session.roomId, String(msg.animalId), msg.action);
+      ws.send(
+        JSON.stringify({
+          type: 'animal_action_result',
+          requestId: msg.requestId,
+          ...res,
+        })
+      );
+      if (res.ok && res.animal) {
+        broadcastToRoom(session.roomId, {
+          type: 'animal_updated',
+          animal: res.animal,
+        });
+      }
+      return;
+    }
+
+    if (msg.type === 'buy_animal') {
+      const animal = store.addAnimal(session.roomId, msg.kind);
+      broadcastToRoom(session.roomId, {
+        type: 'animal_added',
+        animal,
+        ownerName: session.playerName,
+      });
+      return;
+    }
+
+    if (msg.type === 'advance_day') {
+      const res = store.advanceDay(session.roomId);
+      broadcastToRoom(session.roomId, {
+        type: 'day_advanced',
+        room: res.room,
+        summary: res.summary,
+        triggeredBy: session.playerName,
+      });
+      return;
+    }
+
+    if (msg.type === 'festival_join') {
+      const room = store.joinFestival(session.roomId, session.playerName);
+      broadcastToRoom(session.roomId, {
+        type: 'festival_updated',
+        festivalAttendees: room.festivalAttendees,
+        joinedPlayer: session.playerName,
+      });
+      return;
+    }
+
+    if (msg.type === 'chat_message') {
+      const text = String(msg.text || '').trim().slice(0, 140);
+      if (!text) return;
+      const channel = msg.channel === 'guild' ? 'guild' : 'room';
+      const chatMsg: ChatMessage = {
+        id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        senderId: session.playerId,
+        senderName: session.playerName,
+        channel,
+        guildId: msg.guildId,
+        text,
+        timestamp: Date.now(),
+      };
+
+      if (channel === 'room') {
+        session.player.chatBubble = text;
+        session.player.chatExpiresAt = Date.now() + 4500;
+        const list = roomChats.get(session.roomId) || [];
+        list.push(chatMsg);
+        if (list.length > 50) list.shift();
+        roomChats.set(session.roomId, list);
+        broadcastToRoom(session.roomId, { type: 'chat_message', message: chatMsg });
+      } else if (msg.guildId) {
+        const list = guildChats.get(msg.guildId) || [];
+        list.push(chatMsg);
+        if (list.length > 50) list.shift();
+        guildChats.set(msg.guildId, list);
+        broadcastAll({ type: 'chat_message', message: chatMsg });
+      }
+      return;
+    }
+
+    if (msg.type === 'guild_create') {
+      const guild = store.createGuild(msg.name, msg.emblem || 'sun', session.playerName);
+      ws.send(JSON.stringify({ type: 'guild_joined', guildId: guild.id }));
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      return;
+    }
+
+    if (msg.type === 'guild_join') {
+      const guild = store.joinGuild(String(msg.guildId), session.playerName);
+      if (guild) {
+        ws.send(JSON.stringify({ type: 'guild_joined', guildId: guild.id }));
+        broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      }
+      return;
+    }
+
+    if (msg.type === 'guild_contribute') {
+      const guild = store.contributeGuild(
+        String(msg.guildId),
+        Number(msg.goldAmount || 0),
+        Number(msg.cropCount || 0)
+      );
+      if (guild) {
+        broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      }
+      return;
+    }
+
+    if (msg.type === 'market_list') {
+      store.createMarketListing({
+        sellerId: session.playerId,
+        sellerName: session.playerName,
+        itemId: String(msg.itemId),
+        quantity: Math.max(1, Number(msg.quantity || 1)),
+        priceGold: Math.max(0, Number(msg.priceGold || 0)),
+        barterItemId: msg.barterItemId || undefined,
+        barterQty: msg.barterQty ? Math.max(1, Number(msg.barterQty)) : undefined,
+      });
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      return;
+    }
+
+    if (msg.type === 'market_buy') {
+      const removed = store.removeMarketListing(String(msg.listingId));
+      ws.send(
+        JSON.stringify({
+          type: 'market_buy_result',
+          requestId: msg.requestId,
+          ok: Boolean(removed),
+          listing: removed,
+        })
+      );
+      if (removed) {
+        broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      }
+      return;
+    }
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Sunvale Harvest server listening on http://localhost:${PORT}`);
+  });
+}
+
+startServer();

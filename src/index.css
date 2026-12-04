@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Kanit', 'Noto Sans Thai', system-ui, sans-serif;
+    --font-body: 'Noto Sans Thai', 'Kanit', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  html, body, #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-body);
+    background-color: #1c1510;
+    color: #2f1f14;
+    user-select: none;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Warm Harvest-style wooden plaque framing without backdrop-blur */
+.wood-panel {
+  background-color: #f6ebd5;
+  border: 3px solid #5a3820;
+  box-shadow: inset 0 0 0 2px #d8be90, 0 6px 0 rgba(42, 24, 12, 0.55);
+}
+
+.wood-panel-dark {
+  background-color: #3a2314;
+  border: 2px solid #8d5b34;
+  color: #fdf3dc;
+  box-shadow: inset 0 0 0 1px #24150b, 0 4px 0 rgba(20, 10, 4, 0.65);
+}
+
+.wood-btn {
+  background-color: #e89b3c;
+  border: 2px solid #4d2c12;
+  color: #2c1708;
+  box-shadow: inset 0 2px 0 #f7c873, 0 3px 0 #4d2c12;
+  transition: transform 0.1s ease, background-color 0.12s ease;
+}
+
+.wood-btn:hover:not(:disabled) {
+  background-color: #f0ab4c;
+}
+
+.wood-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 #f7c873, 0 1px 0 #4d2c12;
+}
+
+.wood-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Custom subtle scrollbar for modals */
+.pixel-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.pixel-scroll::-webkit-scrollbar-track {
+  background: #e5d2ad;
+}
+.pixel-scroll::-webkit-scrollbar-thumb {
+  background: #8d5b34;
+  border: 1px solid #4d2c12;
+}
+

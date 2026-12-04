@@ -1,0 +1,87 @@
+class SoundEngine {
+  private ctx: AudioContext | null = null;
+  public muted = false;
+
+  private ensureCtx(): AudioContext | null {
+    if (this.muted || typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  private tone(freq: number, duration: number, type: OscillatorType = 'triangle', gainVal = 0.08, delay = 0) {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq * (0.95 + Math.random() * 0.1), now);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  playTill() {
+    this.tone(130, 0.09, 'square', 0.05);
+    this.tone(95, 0.11, 'triangle', 0.06, 0.03);
+  }
+
+  playWater() {
+    this.tone(420, 0.08, 'sine', 0.05);
+    this.tone(560, 0.1, 'sine', 0.04, 0.04);
+  }
+
+  playPlant() {
+    this.tone(330, 0.07, 'triangle', 0.06);
+    this.tone(440, 0.09, 'triangle', 0.05, 0.05);
+  }
+
+  playHarvest() {
+    this.tone(523, 0.09, 'triangle', 0.08);
+    this.tone(659, 0.09, 'triangle', 0.08, 0.06);
+    this.tone(784, 0.14, 'triangle', 0.08, 0.12);
+  }
+
+  playCoin() {
+    this.tone(987, 0.07, 'square', 0.04);
+    this.tone(1318, 0.16, 'square', 0.05, 0.06);
+  }
+
+  playHeart() {
+    this.tone(587, 0.1, 'sine', 0.08);
+    this.tone(740, 0.12, 'sine', 0.08, 0.08);
+    this.tone(880, 0.18, 'sine', 0.08, 0.16);
+  }
+
+  playAnimal(kind: string) {
+    if (kind === 'dog') {
+      this.tone(260, 0.08, 'sawtooth', 0.04);
+      this.tone(340, 0.09, 'sawtooth', 0.04, 0.08);
+    } else if (kind === 'cat') {
+      this.tone(660, 0.16, 'sine', 0.05);
+    } else if (kind === 'cow') {
+      this.tone(140, 0.25, 'sawtooth', 0.04);
+    } else {
+      this.tone(520, 0.06, 'triangle', 0.05);
+      this.tone(600, 0.07, 'triangle', 0.05, 0.06);
+    }
+  }
+
+  playFanfare() {
+    const notes = [523, 659, 784, 1046];
+    notes.forEach((n, i) => this.tone(n, 0.18, 'triangle', 0.08, i * 0.09));
+  }
+}
+
+export const soundFx = new SoundEngine();
