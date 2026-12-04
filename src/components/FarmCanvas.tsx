@@ -1030,39 +1030,63 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           }
         }
 
-        // 5. Villagers
+        // 5. Villagers — recognizable color palettes, idle glances and readable quest badges.
         const villagerStyles: Record<string, { shirt: string; hat: string; hair: string }> = {
-          mina: { shirt: '#f472b6', hat: '#e9c46a', hair: '#6b3e26' },
-          lila: { shirt: '#52b788', hat: '#74c69d', hair: '#8b4513' },
-          hana: { shirt: '#e63946', hat: '#d62828', hair: '#5c3317' },
+          mina: { shirt: '#f472b6', hat: '#f6c86b', hair: '#6b3e26' },
+          lila: { shirt: '#52b788', hat: '#b7e4c7', hair: '#8b4513' },
+          hana: { shirt: '#e63946', hat: '#f4a261', hair: '#5c3317' },
           somchai: { shirt: '#8d6e63', hat: '#d4a373', hair: '#e5e7eb' },
         };
 
         for (const v of Object.values(VILLAGERS)) {
           const st = villagerStyles[v.id] || villagerStyles.somchai;
-          const frame = Math.floor(now / 600) % 2;
+          const phase = now / 1000 + v.homeX * 0.73 + v.homeY * 0.41;
+          const frame = Math.floor(now / 520 + v.homeX) % 2;
+          const glance = Math.floor((now / 2600 + v.homeX * 0.31) % 4);
+          const directions = ['down', 'left', 'down', 'right'] as const;
+          const dir = directions[glance];
           const vx = v.homeX * TILE_SIZE;
-          const vy = v.homeY * TILE_SIZE + Math.sin(now / 700 + v.homeX) * 2;
-          const sp = getCharacterSprite(v.id, st.shirt, st.hat, st.hair, frame);
+          const vy = v.homeY * TILE_SIZE + Math.sin(phase * 1.7) * 1.5;
+          const sp = getCharacterSprite(v.id, st.shirt, st.hat, st.hair, frame, dir);
+
+          // Soft ground shadow makes the villager feel planted in the world.
+          ctx.fillStyle = 'rgba(39, 31, 22, 0.22)';
+          ctx.beginPath();
+          ctx.ellipse(vx + TILE_SIZE / 2, vy + TILE_SIZE - 5, 12, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
           ctx.drawImage(sp, vx, vy - 6, TILE_SIZE, TILE_SIZE);
           drawSign(v.nameTh, vx + TILE_SIZE / 2, vy - 8);
 
-          // Quest indicator
           const availableQ = SIDE_QUESTS.find(
-            (q) =>
-              q.villagerId === v.id &&
-              !curPlayer.completedQuests.includes(q.id)
+            (q) => q.villagerId === v.id && !curPlayer.completedQuests.includes(q.id)
           );
           if (availableQ) {
             const hasItems =
               (curPlayer.inventory.find((s) => s.itemId === availableQ.requiredItemId)?.quantity || 0) >=
               availableQ.requiredQty;
-            ctx.fillStyle = hasItems ? '#22c55e' : '#facc15';
-            ctx.fillRect(vx + TILE_SIZE / 2 - 7, vy - 36, 14, 14);
-            ctx.fillStyle = '#1c1510';
-            ctx.font = 'bold 11px sans-serif';
+            const pulse = 1 + Math.sin(now / 180) * 0.08;
+            const bx = vx + TILE_SIZE / 2;
+            const by = vy - 34;
+            ctx.save();
+            ctx.translate(bx, by);
+            ctx.scale(pulse, pulse);
+            ctx.fillStyle = 'rgba(38, 27, 16, 0.28)';
+            ctx.beginPath();
+            ctx.ellipse(0, 9, 11, 3, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = hasItems ? '#2f9e68' : '#e6a52f';
+            ctx.strokeStyle = '#fff5d8';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-9, -9, 18, 18, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fffdf4';
+            ctx.font = 'bold 13px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(hasItems ? '?' : '!', vx + TILE_SIZE / 2, vy - 25);
+            ctx.textBaseline = 'middle';
+            ctx.fillText(hasItems ? '✓' : '!', 0, 0.5);
+            ctx.restore();
           }
         }
 
