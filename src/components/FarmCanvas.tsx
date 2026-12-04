@@ -1007,7 +1007,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         for (const peer of peers) {
           if (peer.id === curPlayer.playerId) continue;
           const frame = Math.floor(now / 260) % 2;
-          const sp = getCharacterSprite(peer.id, peer.color, peer.hatColor, '#4a2c16', frame);
+          const sp = getCharacterSprite(peer.id, peer.color, peer.hatColor, '#4a2c16', frame, peer.dir);
           const px = peer.x * TILE_SIZE - TILE_SIZE / 2;
           const py = peer.y * TILE_SIZE - TILE_SIZE / 2;
           ctx.drawImage(sp, px, py - 6, TILE_SIZE, TILE_SIZE);
@@ -1034,7 +1034,8 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           curPlayer.avatarColor,
           '#f59e0b',
           '#4d2c14',
-          pFrame
+          pFrame,
+          pPos.dir
         );
         const lpx = pPos.x * TILE_SIZE - TILE_SIZE / 2;
         const lpy = pPos.y * TILE_SIZE - TILE_SIZE / 2 - (swingAnimRef.current > 0 ? 4 : 0);
