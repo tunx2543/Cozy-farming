@@ -1009,11 +1009,21 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         // 4. Animals (with gentle idle wander bob)
         for (let i = 0; i < curRoom.animals.length; i++) {
           const a = curRoom.animals[i];
-          const frame = Math.floor(now / 420 + i) % 2;
+          const phase = now / 1000 + i * 1.73 + a.x * 0.37;
+          const frame = Math.floor(now / (a.kind === 'chicken' ? 520 : 760) + i) % 2;
           const sp = getAnimalSprite(a.kind, frame);
-          const ox = Math.sin(now / 900 + i * 2) * 8;
+          const ox = Math.sin(now / 1500 + i * 2) * 5;
+          const peck = a.kind === 'chicken' ? Math.max(0, Math.sin(phase * 1.8)) * 2.2 : 0;
+          const breathe = a.kind === 'cow' || a.kind === 'sheep' ? Math.sin(phase * 1.25) * 1.1 : 0;
+          const bob = Math.sin(phase * 2.1) * (a.kind === 'chicken' ? 0.8 : 0.45) + breathe - peck;
           const ax = a.x * TILE_SIZE + ox;
-          const ay = a.y * TILE_SIZE;
+          const ay = a.y * TILE_SIZE + bob;
+
+          // Contact shadow stays anchored to the ground while the animal breathes and moves.
+          ctx.fillStyle = 'rgba(42, 32, 23, 0.2)';
+          ctx.beginPath();
+          ctx.ellipse(ax + TILE_SIZE / 2, a.y * TILE_SIZE + TILE_SIZE - 5, 13, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
           ctx.drawImage(sp, ax, ay, TILE_SIZE, TILE_SIZE);
 
           if (a.productReady) {
@@ -1171,6 +1181,31 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         } else if (curRoom.weather === 'snow') {
           ctx.fillStyle = 'rgba(210, 235, 255, 0.14)';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // Ambient motes make the farm feel alive without obscuring the pixel art.
+        // Their positions are deterministic, so they do not flicker or consume random numbers per frame.
+        if (tod > 0.72) {
+          const nightStrength = Math.min(1, (tod - 0.72) / 0.18);
+          for (let i = 0; i < 18; i++) {
+            const drift = now * (0.006 + (i % 4) * 0.0015);
+            const x = ((i * 137.5 + drift * (i % 2 ? 1 : -1)) % (canvas.width + 24) + canvas.width + 24) % (canvas.width + 24) - 12;
+            const y = (i * 83.7 + Math.sin(now / 850 + i * 2.1) * 13) % (canvas.height + 20);
+            const pulse = (0.35 + (Math.sin(now / 310 + i * 1.9) + 1) * 0.32) * nightStrength;
+            ctx.fillStyle = `rgba(255, 224, 126, ${pulse})`;
+            ctx.fillRect(Math.round(x), Math.round(y), 3, 3);
+            ctx.fillStyle = `rgba(255, 246, 190, ${pulse * 0.45})`;
+            ctx.fillRect(Math.round(x) + 1, Math.round(y) - 2, 1, 7);
+          }
+        } else if (tod > 0.18 && tod < 0.62 && curRoom.weather !== 'rainy' && curRoom.weather !== 'storm') {
+          for (let i = 0; i < 12; i++) {
+            const drift = now * (0.008 + (i % 3) * 0.002);
+            const x = ((i * 109.3 + drift * (i % 2 ? 1 : -1)) % (canvas.width + 12) + canvas.width + 12) % (canvas.width + 12) - 6;
+            const y = (i * 71.9 + Math.sin(now / 1200 + i) * 9) % (canvas.height + 12);
+            const alpha = 0.12 + (Math.sin(now / 600 + i * 2) + 1) * 0.08;
+            ctx.fillStyle = `rgba(255, 244, 190, ${alpha})`;
+            ctx.fillRect(Math.round(x), Math.round(y), 2, 2);
+          }
         }
 
         if (tod > 0.65) {
