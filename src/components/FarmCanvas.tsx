@@ -812,7 +812,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         const biome = curRoom.mapId || 'meadow';
         const waterFrame = Math.floor(now / 550) % 2;
 
-        // 1. Ground Tiles
+        // 1. Ground pass: paint every tile first so tall pixel-art props never get covered by later grass.
         for (const tile of curRoom.tiles) {
           const px = tile.x * TILE_SIZE;
           const py = tile.y * TILE_SIZE;
@@ -821,9 +821,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             py + TILE_SIZE < camY ||
             px > camX + canvas.width ||
             py > camY + canvas.height
-          ) {
-            continue;
-          }
+          ) continue;
 
           if (tile.kind === 'farmable') {
             const sp = getFarmSoilSprite(tile.tilled, tile.watered, curRoom.season, biome);
@@ -836,9 +834,22 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             const sp = getGrassTileSprite(curRoom.season, variant, biome);
             ctx.drawImage(sp, px, py, TILE_SIZE, TILE_SIZE);
           }
+        }
+
+        // 2. Object pass: illustrated props are drawn above the ground as independent world objects.
+        for (const tile of curRoom.tiles) {
+          const px = tile.x * TILE_SIZE;
+          const py = tile.y * TILE_SIZE;
+          if (
+            px + TILE_SIZE < camX - 20 ||
+            py + TILE_SIZE < camY - 20 ||
+            px > camX + canvas.width + 20 ||
+            py > camY + canvas.height + 20
+          ) continue;
 
           if (tile.kind === 'tree') {
-            ctx.drawImage(getTreeSprite(curRoom.season, biome), px, py, TILE_SIZE, TILE_SIZE);
+            // 64px atlas tree anchored by its trunk; the canopy extends into neighboring tiles.
+            ctx.drawImage(getTreeSprite(curRoom.season, biome), px - 8, py - 16, 64, 64);
           }
           if (tile.weed) {
             ctx.drawImage(getDebrisSprite('weed', biome), px, py, TILE_SIZE, TILE_SIZE);
@@ -850,7 +861,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             ctx.drawImage(getGadgetSprite(tile.gadget), px, py, TILE_SIZE, TILE_SIZE);
           }
 
-          // Crop rendering with wind sway & mature sparkle
+          // Crops grow from the soil and use the full illustrated atlas cell when mature.
           if (tile.crop) {
             const cropDef = CROPS[tile.crop.cropId];
             const sp = getCropSprite(tile.crop.cropId, tile.crop.stage, tile.crop.wilted);
@@ -858,7 +869,11 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               !tile.crop.wilted && tile.crop.stage >= 2
                 ? Math.round(Math.sin(now / 420 + tile.x * 0.7) * 1.5)
                 : 0;
-            ctx.drawImage(sp, px + sway, py - 4, TILE_SIZE, TILE_SIZE);
+            if (tile.crop.stage >= 3 && !tile.crop.wilted) {
+              ctx.drawImage(sp, px - 8 + sway, py - 16, 64, 64);
+            } else {
+              ctx.drawImage(sp, px + sway, py - 4, TILE_SIZE, TILE_SIZE);
+            }
 
             if (tile.crop.fertilized && !tile.crop.wilted) {
               ctx.fillStyle = '#fde047';
