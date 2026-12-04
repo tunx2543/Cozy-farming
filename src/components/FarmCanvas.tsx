@@ -5,6 +5,7 @@ import {
   getAnimalSprite,
   getCharacterSprite,
   getCropSprite,
+  getFarmDecorationSprite,
   getDebrisSprite,
   getFarmSoilSprite,
   getGadgetSprite,
@@ -850,6 +851,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           if (tile.kind === 'tree') {
             // 64px atlas tree anchored by its trunk; the canopy extends into neighboring tiles.
             ctx.drawImage(getTreeSprite(curRoom.season, biome), px - 8, py - 16, 64, 64);
+          } else if (tile.kind === 'grass') {
+            // Deterministic scatter keeps the meadow decorative without changing collision or farm logic.
+            const scatter = Math.abs(Math.sin(tile.x * 12.9898 + tile.y * 78.233) * 43758.5453) % 1;
+            if (scatter < 0.035) {
+              ctx.drawImage(getFarmDecorationSprite('bush'), px, py - 2, TILE_SIZE, TILE_SIZE);
+            } else if (scatter < 0.145) {
+              ctx.drawImage(getFarmDecorationSprite('flowers'), px, py, TILE_SIZE, TILE_SIZE);
+            }
           }
           if (tile.weed) {
             ctx.drawImage(getDebrisSprite('weed', biome), px, py, TILE_SIZE, TILE_SIZE);
