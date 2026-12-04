@@ -19,6 +19,7 @@ import { ItemIcon } from './components/ItemIcon';
 import { RomanceQuestModal } from './components/RomanceQuestModal';
 import { ShopModal } from './components/ShopModal';
 import { TitleScreen } from './components/TitleScreen';
+import { WORLD_MAPS } from './game/worldMaps';
 import {
   ANIMAL_PRICES,
   CROPS,
@@ -829,6 +830,7 @@ export default function App() {
   const todayFestival = room ? getFestivalForDay(room.season, room.day) : null;
   const selectedSlot = player.inventory[player.hotbarSelection];
   const selectedItem = selectedSlot ? ITEMS[selectedSlot.itemId] : null;
+  const activeMap = WORLD_MAPS.find((map) => map.id === (room?.mapId || selectedMapId)) || WORLD_MAPS[0];
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#1e2b18]">
@@ -853,6 +855,7 @@ export default function App() {
           {/* Top-Left World-Matched Wooden Status Plaque */}
           <div className="pointer-events-auto wood-panel rounded-xl px-3.5 py-2 flex flex-col gap-1 max-w-sm">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-bold text-[#2f1f14]">
+              <span className="rounded-md bg-[#e8d2a8] border border-[#a17a4b] px-1.5 py-0.5 text-[11px]">{activeMap.icon} {activeMap.nameTh}</span>
               <span className="font-display">
                 ปี {room?.year || 1} · {seasonInfo.nameTh} วันที่ {room?.day || 1}/10
               </span>
