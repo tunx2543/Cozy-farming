@@ -1,10 +1,14 @@
 import React, { useEffect } from 'react';
 import { GENERATED_ART } from '../game/assets';
+import { WORLD_MAPS } from '../game/worldMaps';
+import type { WorldMapId } from '../game/types';
 
 interface TitleScreenProps {
   playerName: string;
   roomId: string;
+  mapId: WorldMapId;
   onChangeName: (name: string) => void;
+  onChangeMap: (mapId: WorldMapId) => void;
   onChangeRoom: (room: string) => void;
   onStart: () => void;
 }
@@ -12,7 +16,9 @@ interface TitleScreenProps {
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   playerName,
   roomId,
+  mapId,
   onChangeName,
+  onChangeMap,
   onChangeRoom,
   onStart,
 }) => {
@@ -118,6 +124,37 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 className="w-full px-3 py-2 rounded-lg bg-[#fffdf7] border-2 border-[#8d5b34] text-sm font-mono-num font-medium text-[#2f1f14] focus:outline-none focus:border-[#d97706]"
               />
             </div>
+          </div>
+
+          <div className="mt-4 space-y-2">
+            <div className="flex items-end justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[#4a2b17]">เลือกแผนที่ผจญภัย</h2>
+                <p className="text-[11px] text-[#896847]">แต่ละพื้นที่มีสีพื้น ต้นไม้ และภูมิประเทศเฉพาะตัว</p>
+              </div>
+              <span className="text-[10px] font-bold text-[#8b5b31]">6 REGIONS</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {WORLD_MAPS.map((map) => (
+                <button
+                  key={map.id}
+                  type="button"
+                  onClick={() => onChangeMap(map.id)}
+                  aria-pressed={mapId === map.id}
+                  className={`map-choice text-left rounded-lg overflow-hidden border-2 transition-all ${mapId === map.id ? 'map-choice-active' : 'border-[#c9ad83]'}`}
+                >
+                  <span className="block h-9 px-2 flex items-center justify-between" style={{ background: map.preview }}>
+                    <span className="text-xl drop-shadow-sm">{map.icon}</span>
+                    {mapId === map.id && <span className="text-[10px] font-black bg-[#fff7df] text-[#6d451e] rounded-full px-2 py-0.5">เลือกอยู่</span>}
+                  </span>
+                  <span className="block px-2 py-1.5 bg-[#fff9ed]">
+                    <span className="block text-xs font-bold text-[#4a2b17]">{map.nameTh}</span>
+                    <span className="block text-[10px] text-[#947451]">{map.taglineTh}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-[#775538]">{WORLD_MAPS.find((map) => map.id === mapId)?.descriptionTh}</p>
           </div>
 
           <button
