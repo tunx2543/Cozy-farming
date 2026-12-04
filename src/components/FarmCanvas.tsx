@@ -831,7 +831,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             const sp = getPathTileSprite(tile.kind, waterFrame, biome);
             ctx.drawImage(sp, px, py, TILE_SIZE, TILE_SIZE);
           } else {
-            const variant = (tile.x * 7 + tile.y * 13) % 3;
+            const variant = (tile.x * 7 + tile.y * 13) % 6;
             const sp = getGrassTileSprite(curRoom.season, variant, biome);
             ctx.drawImage(sp, px, py, TILE_SIZE, TILE_SIZE);
           }
@@ -1024,7 +1024,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           ctx.beginPath();
           ctx.ellipse(ax + TILE_SIZE / 2, a.y * TILE_SIZE + TILE_SIZE - 5, 13, 4, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.drawImage(sp, ax, ay, TILE_SIZE, TILE_SIZE);
+          ctx.drawImage(sp, ax - 4, ay - 9, TILE_SIZE + 8, TILE_SIZE + 8);
 
           if (a.productReady) {
             const bob = Math.sin(now / 260) * 3;
@@ -1064,7 +1064,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           ctx.beginPath();
           ctx.ellipse(vx + TILE_SIZE / 2, vy + TILE_SIZE - 5, 12, 4, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.drawImage(sp, vx, vy - 6, TILE_SIZE, TILE_SIZE);
+          ctx.drawImage(sp, vx - 4, vy - 13, TILE_SIZE + 8, TILE_SIZE + 8);
           drawSign(v.nameTh, vx + TILE_SIZE / 2, vy - 8);
 
           const availableQ = SIDE_QUESTS.find(
@@ -1107,7 +1107,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           const sp = getCharacterSprite(peer.id, peer.color, peer.hatColor, '#4a2c16', frame, peer.dir);
           const px = peer.x * TILE_SIZE - TILE_SIZE / 2;
           const py = peer.y * TILE_SIZE - TILE_SIZE / 2;
-          ctx.drawImage(sp, px, py - 6, TILE_SIZE, TILE_SIZE);
+          ctx.drawImage(sp, px - 4, py - 13, TILE_SIZE + 8, TILE_SIZE + 8);
           drawSign(peer.name, peer.x * TILE_SIZE, py - 8);
 
           if (peer.chatBubble && peer.chatExpiresAt && peer.chatExpiresAt > Date.now()) {
@@ -1136,7 +1136,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         );
         const lpx = pPos.x * TILE_SIZE - TILE_SIZE / 2;
         const lpy = pPos.y * TILE_SIZE - TILE_SIZE / 2 - (swingAnimRef.current > 0 ? 4 : 0);
-        ctx.drawImage(pSprite, lpx, lpy - 6, TILE_SIZE, TILE_SIZE);
+        ctx.drawImage(pSprite, lpx - 4, lpy - 13, TILE_SIZE + 8, TILE_SIZE + 8);
         drawSign(curPlayer.playerName, pPos.x * TILE_SIZE, lpy - 8);
 
         // 7.5. Foreground canopy pass: tree crowns overlap characters naturally,
