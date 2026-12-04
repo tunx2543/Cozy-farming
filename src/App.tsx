@@ -53,7 +53,6 @@ import type {
   Season,
   WorldMapId,
 } from './game/types';
-import { isWorldMapId } from './game/worldMaps';
 
 type ActiveModal =
   | null
