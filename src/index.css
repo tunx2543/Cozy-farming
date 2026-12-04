@@ -81,3 +81,23 @@
   border: 1px solid #4d2c12;
 }
 
+
+/* World selection cards */
+.map-choice {
+  background: #fff9ed;
+  box-shadow: 0 2px 0 rgba(77, 44, 18, 0.12);
+  transform: translateY(0);
+}
+.map-choice:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 0 rgba(77, 44, 18, 0.16);
+  border-color: #b77936;
+}
+.map-choice-active {
+  border-color: #d97706;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22), 0 3px 0 rgba(77, 44, 18, 0.18);
+}
+.map-choice:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
