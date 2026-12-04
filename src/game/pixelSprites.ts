@@ -4,6 +4,65 @@ type Palette = Record<string, string>;
 
 const spriteCache = new Map<string, HTMLCanvasElement>();
 
+const farmAtlasCanvases = new Map<string, HTMLCanvasElement>();
+const farmAtlasRegions = new Map<string, { x: number; y: number; width: number; height: number }>();
+let farmAtlasImage: HTMLImageElement | null = null;
+let farmAtlasReady = false;
+
+function getFarmAtlasSprite(
+  key: string,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): HTMLCanvasElement | null {
+  let canvas = farmAtlasCanvases.get(key);
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')!.imageSmoothingEnabled = false;
+    farmAtlasCanvases.set(key, canvas);
+    farmAtlasRegions.set(key, { x, y, width, height });
+  }
+  if (!farmAtlasImage) {
+    farmAtlasImage = new Image();
+    farmAtlasImage.onload = () => {
+      farmAtlasReady = true;
+      farmAtlasRegions.forEach((region, regionKey) => {
+        const target = farmAtlasCanvases.get(regionKey);
+        const context = target?.getContext('2d');
+        if (target && context) {
+          context.imageSmoothingEnabled = false;
+          context.clearRect(0, 0, target.width, target.height);
+          context.drawImage(
+            farmAtlasImage!,
+            region.x, region.y, region.width, region.height,
+            0, 0, target.width, target.height
+          );
+        }
+      });
+    };
+    farmAtlasImage.onerror = () => {
+      farmAtlasImage = null;
+    };
+    farmAtlasImage.src = '/assets/farm-sprite-atlas.svg';
+  } else if (farmAtlasReady) {
+    const region = farmAtlasRegions.get(key);
+    const context = canvas.getContext('2d');
+    if (region && context && canvas.dataset.atlasDrawn !== 'true') {
+      context.imageSmoothingEnabled = false;
+      context.drawImage(
+        farmAtlasImage,
+        region.x, region.y, region.width, region.height,
+        0, 0, canvas.width, canvas.height
+      );
+      canvas.dataset.atlasDrawn = 'true';
+    }
+  }
+  return farmAtlasReady ? canvas : null;
+}
+
 function makeSprite(key: string, rows: string[], palette: Palette): HTMLCanvasElement {
   const existing = spriteCache.get(key);
   if (existing) return existing;
@@ -350,6 +409,8 @@ export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', f
 }
 
 export function getTreeSprite(season: Season, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
+  const illustratedTree = getFarmAtlasSprite('illustrated_tree', 0, 0, 64, 64);
+  if (illustratedTree) return illustratedTree;
   if (biome === 'suncoast') {
     return makeSprite('tree_suncoast_palm', ['......kk........', '....kkkkkk......', '..kkk..kkk......', '.kbbk..kbbk.....', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '...k....k.......', '..kk....kk......', '..kk....kk......', '...k....k.......', '...k....k.......', '..kkkkkkkk......', '...kkkkkk.......'], { k: '#56351f', b: '#3d9a62' });
   }
@@ -659,6 +720,17 @@ export function getCropSprite(cropId: string, stage: number, wilted: boolean): H
     );
   }
 
+  // Detailed illustrated mature crops from the farm art atlas.
+  const cropAtlasX: Record<string, number> = {
+    turnip: 0, strawberry: 64, tomato: 128, corn: 192,
+    pumpkin: 256, sweet_potato: 320, winter_radish: 384, moonflower: 448,
+  };
+  const cropX = cropAtlasX[cropId];
+  if (cropX !== undefined) {
+    const illustratedCrop = getFarmAtlasSprite(`illustrated_crop_${cropId}`, cropX, 64, 64, 64);
+    if (illustratedCrop) return illustratedCrop;
+  }
+
   // Stage 3 mature crop!
   const fc = CROP_COLORS[cropId] || CROP_COLORS.turnip;
   return makeSprite(
@@ -924,6 +996,17 @@ export function drawBuildingPixelArt(
   timeMs: number
 ) {
   ctx.imageSmoothingEnabled = false;
+
+  const illustratedBuilding =
+    buildingId === 'farmhouse'
+      ? getFarmAtlasSprite('illustrated_farmhouse', 0, 128, 128, 96)
+      : buildingId === 'barn'
+        ? getFarmAtlasSprite('illustrated_barn', 128, 128, 128, 96)
+        : null;
+  if (illustratedBuilding) {
+    ctx.drawImage(illustratedBuilding, px, py, tileSize * 4, tileSize * 3);
+    return;
+  }
 
   if (buildingId === 'farmhouse') {
     const stamp = getPixelBuildingCanvas('bldg_farmhouse_v2', 64, 48, (p) => {
