@@ -76,12 +76,19 @@ function createSeedMarket(): MarketListing[] {
 }
 
 function createFreshRoom(roomId: string): RoomState {
-  const season = 'spring';
   const requestedMapId = roomId.includes('::') ? roomId.split('::')[0] : 'meadow';
   const mapId = (['meadow', 'whisperwood', 'moonlake', 'goldenfield', 'frostpeak', 'suncoast'] as const).includes(requestedMapId as any)
     ? (requestedMapId as RoomState['mapId']) || 'meadow'
     : 'meadow';
+  const season: RoomState['season'] =
+    mapId === 'frostpeak' ? 'winter'
+      : mapId === 'goldenfield' ? 'autumn'
+        : mapId === 'suncoast' || mapId === 'moonlake' ? 'summer'
+          : 'spring';
   const tiles = createInitialFarmGrid();
+  const starterCrop = mapId === 'frostpeak' ? 'winter_radish' : mapId === 'suncoast' || mapId === 'moonlake' ? 'tomato' : 'turnip';
+  const starterPlot = tiles.find((tile) => tile.x === 5 && tile.y === 7);
+  if (starterPlot?.crop) starterPlot.crop.cropId = starterCrop;
   const addTree = (x: number, y: number) => {
     const tile = tiles.find((entry) => entry.x === x && entry.y === y);
     if (tile && tile.kind === 'grass') tile.kind = 'tree';
@@ -110,7 +117,7 @@ function createFreshRoom(roomId: string): RoomState {
     year: 1,
     season,
     day: 1,
-    weather: 'sunny',
+    weather: mapId === 'frostpeak' ? 'snow' : 'sunny',
     tomorrowWeather: pickWeatherForSeason(season),
     tiles,
     animals: createInitialAnimals(),
