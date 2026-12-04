@@ -73,6 +73,24 @@ const BIOME_GRASS_PALETTES: Record<WorldMapId, Record<Season, Palette>> = {
   },
 };
 
+const BIOME_PATH_PALETTES: Record<WorldMapId, Palette> = {
+  meadow: { a: '#cfa772', b: '#dfba85', c: '#b38b59', d: '#9c7749' },
+  whisperwood: { a: '#8d7952', b: '#aa9566', c: '#6e6247', d: '#554a38' },
+  moonlake: { a: '#9cb6b0', b: '#c4d4c8', c: '#718e8c', d: '#587477' },
+  goldenfield: { a: '#b98243', b: '#e0ad5d', c: '#95602e', d: '#754a27' },
+  frostpeak: { a: '#b6cbd6', b: '#e5f0f2', c: '#8da8b7', d: '#6d8799' },
+  suncoast: { a: '#d6b875', b: '#f0d89a', c: '#b69558', d: '#947344' },
+};
+
+const BIOME_WATER_PALETTES: Record<WorldMapId, Palette> = {
+  meadow: { a: '#3d8bc9', b: '#7cc2f2', c: '#2d6fa6' },
+  whisperwood: { a: '#315f65', b: '#75a89a', c: '#21474e' },
+  moonlake: { a: '#327ca9', b: '#9de0ef', c: '#245b86' },
+  goldenfield: { a: '#477f8c', b: '#a7c9b3', c: '#315d70' },
+  frostpeak: { a: '#8abbd4', b: '#e8fbff', c: '#5e93b5' },
+  suncoast: { a: '#239c9a', b: '#8ce0d1', c: '#16757e' },
+};
+
 export function getGrassTileSprite(season: Season, variant: number, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
   const pal = BIOME_GRASS_PALETTES[biome][season];
   const v = variant % 4;
