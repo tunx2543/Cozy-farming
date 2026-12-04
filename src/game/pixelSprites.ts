@@ -151,261 +151,112 @@ const BIOME_WATER_PALETTES: Record<WorldMapId, Palette> = {
 };
 
 export function getGrassTileSprite(season: Season, variant: number, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  const pal = BIOME_GRASS_PALETTES[biome][season];
-  const v = variant % 4;
-  if (v === 0) {
-    return makeSprite(
-      `grass_${biome}_${season}_0`,
-      [
-        'aaaaaaaaaaaaaaaa',
-        'abaaaaaaabaaaaaa',
-        'aaacaaaaaaaabaaa',
-        'aaaaaaaaaaaaaaaa',
-        'aaaaabaaaaaacaaa',
-        'aaadaaaaaaaaaaaa',
-        'aaaaaaaaabaaaaaa',
-        'aacaaaaaaaaaaaaa',
-        'aaaaaaabaaaaabaa',
-        'abaaaaaaaaaaaaaa',
-        'aaaaacaaaaadaaaa',
-        'aaaaaaaaaaaaaaaa',
-        'aaabaaaaaaacaaaa',
-        'aaaaaaaaabaaaaaa',
-        'aaaaadaaaaaaaaaa',
-        'aaaaaaaaaaaaaaaa',
-      ],
-      pal
-    );
-  }
-  if (v === 1) {
-    return makeSprite(
-      `grass_${biome}_${season}_1`,
-      [
-        'aaaaaaaaaaaaaaaa',
-        'aaadaaaaaabaaaaa',
-        'aaabcaaaaaaaaaaa',
-        'aaaaaaaaafaaaaaa',
-        'aaaaaaaafgfaaaaa',
-        'aaaaaaaaafaaaaaa',
-        'aaacaaaaaaabaaaa',
-        'aaaaaaaaaaaaaaaa',
-        'aabaaaaaaaaacaaa',
-        'aaaaadaaaaaaaaaa',
-        'aaaaaaaaaaabaaaa',
-        'aaacaaaaafaaaaaa',
-        'aaaaaaaafgfaaaaa',
-        'aaaaaaaaafaaaaaa',
-        'aaaaabaaaaaacaaa',
-        'aaaaaaaaaaaaaaaa',
-      ],
-      pal
-    );
-  }
-  return makeSprite(
-    `grass_${biome}_${season}_2`,
-    [
-      'aaaaaaaaaaaaaaaa',
-      'abaaaaaacaaaaaaa',
-      'aaadbaaaaaabaaaa',
-      'aaaaaaaaaaaaaaaa',
-      'aaacaaaaabaaaaaa',
-      'aaaaaaadcaaaaaaa',
-      'aaaaaaaaaaaabaaa',
-      'aabaaaaaaaaaaaaa',
-      'aaaaacaaadaaaaaa',
-      'aaaaaaaaaaaaacaa',
-      'aaabaaaaabaaaaaa',
-      'aaaaaaaaaaaaaaaa',
-      'aaaaacaaaaaabaaa',
-      'aaadaaaaaaaacaaa',
-      'aaaaaaaaaaaaaaaa',
-      'aabaaaaaacaaaaaa',
-    ],
-    pal
-  );
+  const key = `grass_hd32_${biome}_${season}_${variant % 6}`;
+  return getPixelBuildingCanvas(key, 32, 32, (p) => {
+    const palettes: Record<Season, [string, string, string, string]> = {
+      spring: ['#69a94b', '#79bd58', '#4e913d', '#a0d875'],
+      summer: ['#579c3e', '#69ad49', '#407f31', '#8acb5d'],
+      autumn: ['#b88443', '#ca9850', '#93652f', '#e0b66b'],
+      winter: ['#cbdde2', '#e2edf0', '#a8c5d0', '#f4f8f5'],
+    };
+    const [base, light, shade, highlight] = palettes[season];
+    const tint: Record<WorldMapId, number> = { meadow: 0, whisperwood: 1, moonlake: 2, goldenfield: 3, frostpeak: 4, suncoast: 5 };
+    const shift = tint[biome];
+    const colors = shift === 1 ? ['#4c8148','#609b54','#365f38','#91bd75']
+      : shift === 2 ? ['#629b86','#78b29a','#477a70','#a6d0b0']
+      : shift === 3 ? ['#a4b45a','#bdc96d','#788943','#d9dc91']
+      : shift === 4 ? ['#8caaa2','#a7c5bb','#668c87','#d0e2d2']
+      : shift === 5 ? ['#a9b96a','#c3ce7d','#7f914b','#e0df9b']
+      : [base,light,shade,highlight];
+    p.fillStyle = colors[0]; p.fillRect(0,0,32,32);
+    // Broad, soft pixel patches make the ground read as grass rather than a flat tile.
+    for (let i=0;i<8;i++) {
+      const x=(i*13+variant*7+shift*3)%29, y=(i*19+variant*11+shift*5)%29;
+      p.fillStyle=i%2===0?colors[1]:colors[2];
+      p.fillRect(x,y,3+(i%3),2+(i%2));
+    }
+    // Fine grass blades, tiny clover and restrained seasonal flecks.
+    for (let i=0;i<24;i++) {
+      const x=(i*17+variant*9+shift*11)%31, y=(i*23+variant*5+shift*7)%31;
+      p.fillStyle=i%4===0?colors[3]:colors[2];
+      p.fillRect(x,y,1,1);
+      if(i%5===0){p.fillStyle=colors[1];p.fillRect(x+1,y-1,1,2);}
+    }
+    if (season==='spring' || season==='summer') {
+      for(let i=0;i<2;i++){
+        const x=(variant*9+i*19+shift*3)%28+2, y=(variant*13+i*11+shift*5)%27+2;
+        p.fillStyle=season==='spring'?(i?'#f6b6cf':'#fff0bd'):'#ffe18a';
+        p.fillRect(x,y,2,2); p.fillStyle='#fff7d8'; p.fillRect(x,y,1,1);
+      }
+    } else if(season==='autumn') {
+      p.fillStyle='#e9bd72'; p.fillRect((variant*7+8)%30, (variant*11+6)%30,2,1);
+    } else {
+      p.fillStyle='#ffffff'; p.fillRect((variant*7+8)%30, (variant*11+6)%30,2,1);
+    }
+    // Darkened lower edge gives adjacent tiles a subtle sense of depth without seams.
+    p.fillStyle='rgba(36,55,30,0.10)'; p.fillRect(0,31,32,1);
+  });
 }
 
 export function getFarmSoilSprite(tilled: boolean, watered: boolean, season: Season, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  if (!tilled) {
-    const soilTone: Record<WorldMapId, [string, string, string]> = {
-      meadow: ['#b88a58', '#c89a66', '#9c7143'], whisperwood: ['#76583c', '#94734e', '#59432f'], moonlake: ['#927b61', '#b49b7b', '#6e5d4b'], goldenfield: ['#a9773f', '#c99551', '#81562f'], frostpeak: ['#a9bbc5', '#d4e0e6', '#8299a7'], suncoast: ['#d2b477', '#ead39a', '#aa8d55'],
-    };
-    const [base, light, dark] = season === 'winter' && biome !== 'suncoast' ? ['#b7c7d3', '#cddbe6', '#9bb0bf'] : soilTone[biome];
-    return makeSprite(
-      `farm_untilled_${biome}_${season}`,
-      [
-        'aaaaaaaaaaaaaaaa',
-        'abaaaaaaaaaacaaa',
-        'aaaaaaaaaaaaaaaa',
-        'aaaacaaaaabaaaaa',
-        'aaaaaaaaaaaaaaaa',
-        'aaaaaabaaaaaaaaa',
-        'aaabaaaaaaacaaaa',
-        'aaaaaaaaaaaaaaaa',
-        'aaaaaaacaaaaabaa',
-        'abaaaaaaaaaaaaaa',
-        'aaaaaaaaaabaaaaa',
-        'aaaacaaaaaaaaaaa',
-        'aaaaaaaaacaaabaa',
-        'aaabaaaaaaaaaaaa',
-        'aaaaaaabaaaaacaa',
-        'aaaaaaaaaaaaaaaa',
-      ],
-      { a: base, b: light, c: dark }
-    );
-  }
-  const soilPalettes: Record<WorldMapId, Palette> = {
-    meadow: { a: '#8c5a32', b: '#6f4423', c: '#a46e42', d: '#b88454' },
-    whisperwood: { a: '#62472f', b: '#4b3526', c: '#876448', d: '#a07b58' },
-    moonlake: { a: '#79634d', b: '#5e4c3c', c: '#9c8062', d: '#b99c79' },
-    goldenfield: { a: '#9a612e', b: '#75451f', c: '#b17a3d', d: '#d09a53' },
-    frostpeak: { a: '#718b9a', b: '#536e7d', c: '#9bb7c5', d: '#c5dce5' },
-    suncoast: { a: '#bd9b5e', b: '#9b7a43', c: '#d6b878', d: '#e9d49c' },
-  };
-  const basePal = soilPalettes[biome];
-  const pal: Palette = watered
-    ? { a: basePal.b, b: '#3c332b', c: basePal.a, d: basePal.d }
-    : basePal;
-  return makeSprite(
-    `soil_${biome}_${tilled}_${watered}`,
-    [
-      'bbbbbbbbbbbbbbbb',
-      'bccccccccccccccb',
-      'baaaaaaaaaaaaaab',
-      'bbbbbbbbbbbbbbbb',
-      'bccccccccccccccb',
-      'baaadaaaaaaaadab',
-      'bbbbbbbbbbbbbbbb',
-      'bccccccccccccccb',
-      'baaaaaaaaaaaaaab',
-      'bbbbbbbbbbbbbbbb',
-      'bccccccccccccccb',
-      'baaaaaadaaaaaaab',
-      'bbbbbbbbbbbbbbbb',
-      'bccccccccccccccb',
-      'baaaaaaaaaaaaaab',
-      'bbbbbbbbbbbbbbbb',
-    ],
-    pal
-  );
+  const key = `soil_hd32_${biome}_${season}_${tilled}_${watered}`;
+  return getPixelBuildingCanvas(key, 32, 32, (p) => {
+    const winter = season==='winter' && biome!=='suncoast';
+    const base = winter ? '#aebfca' : biome==='frostpeak' ? '#8b9e9a' : biome==='moonlake' ? '#927e68' : '#b78a59';
+    const dark = winter ? '#91a7b5' : '#805b3b';
+    const light = winter ? '#d5e2e8' : '#d2a474';
+    p.fillStyle = watered ? (winter?'#788e9c':'#79573f') : base;
+    p.fillRect(0,0,32,32);
+    for(let i=0;i<18;i++){
+      const x=(i*13+3)%31, y=(i*19+7)%31;
+      p.fillStyle=i%3===0?light:dark;
+      p.fillRect(x,y,1+(i%3===0?1:0),1);
+    }
+    if(tilled){
+      p.fillStyle=watered?'#493b35':'#8d5b35';
+      for(let y=3;y<32;y+=6){p.fillRect(0,y,32,2);p.fillStyle=watered?'#a27a5b':'#d2a071';p.fillRect(0,y+2,32,1);p.fillStyle=watered?'#493b35':'#8d5b35';}
+      for(let x=4;x<32;x+=8){p.fillStyle='rgba(45,28,17,0.22)';p.fillRect(x,0,1,32);}
+    } else {
+      p.fillStyle=watered?'rgba(190,220,235,0.18)':'rgba(255,235,190,0.18)';
+      p.fillRect(3,5,5,2);p.fillRect(19,21,7,2);
+    }
+    if(watered){p.fillStyle='#b9e2f4';p.fillRect(5,7,4,1);p.fillRect(22,24,3,1);}
+    p.fillStyle='rgba(40,25,15,0.12)';p.fillRect(0,31,32,1);
+  });
 }
 
 export function getPathTileSprite(kind: 'path' | 'plaza' | 'bridge' | 'water', frame = 0, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
-  if (kind === 'path') {
-    return makeSprite(
-      `tile_path_${biome}`,
-      [
-        'aaaaaaaaaaaaaaaa',
-        'abaaaaaaacaaaaaa',
-        'aaacaaaaaaaabaaa',
-        'aabaaaaadaaaaaaa',
-        'aaaaaaaaaaaaaaaa',
-        'aaaacaaaaabaaaaa',
-        'aaaaaaabaaaaacaa',
-        'abaaaaaaaaaaaaaa',
-        'aaaaacaaaaadaaaa',
-        'aaaaaaaaabaaaaaa',
-        'aaabaaaaaaacaaaa',
-        'aaaaaaacaaaaaaaa',
-        'aabaaaaaaaabaaaa',
-        'aaaaadaaaaaaacaa',
-        'aaaaaaaaaaaaaaaa',
-        'aaaacaaaaabaaaaa',
-      ],
-      BIOME_PATH_PALETTES[biome]
-    );
-  }
-  if (kind === 'plaza') {
-    return makeSprite(
-      `tile_plaza_${biome}`,
-      [
-        'dddddddddddddddd',
-        'dcccccdcccccdccd',
-        'dcaaacdcaaacdcad',
-        'dcaaacdcaaacdcad',
-        'dbbbbbdbbbbbdbbd',
-        'dddddddddddddddd',
-        'dcccccdcccccdccd',
-        'dcaaacdcaaacdcad',
-        'dbbbbbdbbbbbdbbd',
-        'dddddddddddddddd',
-        'dcdcccccdcccccdc',
-        'dadcaaacdcaaacdc',
-        'dadcaaacdcaaacdc',
-        'dbdbbbbbdbbbbbdb',
-        'dddddddddddddddd',
-        'dcccccdcccccdccd',
-      ],
-      { a: BIOME_PATH_PALETTES[biome].a, b: BIOME_PATH_PALETTES[biome].c, c: BIOME_PATH_PALETTES[biome].b, d: BIOME_PATH_PALETTES[biome].d }
-    );
-  }
-  if (kind === 'bridge') {
-    return makeSprite(
-      `tile_bridge_${biome}`,
-      [
-        'dddddddddddddddd',
-        'dccccccccccccccd',
-        'dbbbbbbbbbbbbbbd',
-        'dddddddddddddddd',
-        'dccccccccccccccd',
-        'daaaaaaaaaaaaaad',
-        'dbbbbbbbbbbbbbbd',
-        'dddddddddddddddd',
-        'dccccccccccccccd',
-        'daaaaaaaaaaaaaad',
-        'dbbbbbbbbbbbbbbd',
-        'dddddddddddddddd',
-        'dccccccccccccccd',
-        'daaaaaaaaaaaaaad',
-        'dbbbbbbbbbbbbbbd',
-        'dddddddddddddddd',
-      ],
-      { a: BIOME_PATH_PALETTES[biome].c, b: BIOME_PATH_PALETTES[biome].d, c: BIOME_PATH_PALETTES[biome].a, d: '#35291e' }
-    );
-  }
-  // water
-  const f = frame % 2;
-  return makeSprite(
-    `tile_water_${biome}_${f}`,
-    f === 0
-      ? [
-          'aaaaaaaaaaaaaaaa',
-          'aabbbbaaaaaaaaaa',
-          'aaaaaaaaaaaaaaaa',
-          'aaaaaaaaaabbbbaa',
-          'aacccaaaaaaaaaaa',
-          'aaaaaaaaaaaaaaaa',
-          'aaaaabbbbaaaaaaa',
-          'aaaaaaaaaaaaccca',
-          'aaaaaaaaaaaaaaaa',
-          'aabbbbaaaaaaaaaa',
-          'aaaaaaaaaaabbbba',
-          'aaacccaaaaaaaaaa',
-          'aaaaaaaaaaaaaaaa',
-          'aaaaaaaabbbbaaaa',
-          'aaaaaaaaaaaaaaaa',
-          'aacccaaaaaaaaaaa',
-        ]
-      : [
-          'aaaaaaaaaaaaaaaa',
-          'aaaaaabbbbaaaaaa',
-          'aaaaaaaaaaaaaaaa',
-          'aaabbbbaaaaaaaaa',
-          'aaaaaaaaaaaaccca',
-          'aaaaaaaaaaaaaaaa',
-          'aabbbbaaaaaaaaaa',
-          'aaaacccaaaaaaaaa',
-          'aaaaaaaaaaaaaaaa',
-          'aaaaaabbbbaaaaaa',
-          'aabbbbaaaaaaaaaa',
-          'aaaaaaaaaaaaccca',
-          'aaaaaaaaaaaaaaaa',
-          'aaabbbbaaaaaaaaa',
-          'aaaaaaaaaaaaaaaa',
-          'aaaaaacccaaaaaaa',
-        ],
-    BIOME_WATER_PALETTES[biome]
-  );
+  const key = `path_hd32_${kind}_${biome}_${frame%2}`;
+  return getPixelBuildingCanvas(key,32,32,(p)=>{
+    const pathPal:Record<WorldMapId,[string,string,string,string]> = {
+      meadow:['#c69b68','#d9b27e','#a77c50','#e8c997'],
+      whisperwood:['#806f50','#a08a61','#5d513d','#c2a779'],
+      moonlake:['#9aafa5','#c1d0bd','#6f8983','#e0e8d5'],
+      goldenfield:['#b47d43','#d4a15c','#8d5b2e','#e6bd78'],
+      frostpeak:['#aebfca','#dce7e8','#8199a7','#f1f6f2'],
+      suncoast:['#d0b477','#ead49b','#a58a55','#f5e3b4'],
+    };
+    const [base,light,dark,hi]=pathPal[biome];
+    if(kind==='water'){
+      const water:Record<WorldMapId,[string,string,string]>={meadow:['#287eb4','#62b6df','#a5e1ed'],whisperwood:['#285d63','#528d85','#a0c9ae'],moonlake:['#287ba4','#66b9d0','#b0e8e7'],goldenfield:['#477f8c','#82b9b1','#c6e2c5'],frostpeak:['#78aec9','#b6dce7','#f0fbff'],suncoast:['#168f91','#51c3b6','#b1ece0']};
+      const [deep,mid,shine]=water[biome];p.fillStyle=deep;p.fillRect(0,0,32,32);
+      for(let y=2;y<32;y+=7){const x=((y*7)+(frame%2?9:0))%22;p.fillStyle=mid;p.fillRect(x,y,7,2);p.fillStyle=shine;p.fillRect(x+1,y,3,1);p.fillRect((x+13)%30,y+3,4,1);}
+      p.fillStyle='rgba(10,45,75,0.2)';p.fillRect(0,30,32,2);return;
+    }
+    if(kind==='bridge'){
+      p.fillStyle='#513b2b';p.fillRect(0,0,32,32);p.fillStyle='#a87543';p.fillRect(1,1,30,30);
+      for(let y=3;y<32;y+=7){p.fillStyle='#d8a86e';p.fillRect(2,y,28,4);p.fillStyle='#754a2a';p.fillRect(2,y+4,28,1);}
+      p.fillStyle='#f0cb8b';p.fillRect(3,2,26,1);p.fillRect(3,29,26,1);return;
+    }
+    p.fillStyle=kind==='plaza'?'#b7a28a':base;p.fillRect(0,0,32,32);
+    if(kind==='plaza'){
+      p.fillStyle=light;for(let x=0;x<32;x+=8){p.fillRect(x,0,1,32);}for(let y=0;y<32;y+=8)p.fillRect(0,y,32,1);
+      p.fillStyle=dark;for(let x=4;x<32;x+=8)for(let y=4;y<32;y+=8)p.fillRect(x,y,1,1);
+    }else{
+      for(let i=0;i<20;i++){const x=(i*11+3)%31,y=(i*17+5)%31;p.fillStyle=i%4===0?hi:i%3===0?dark:light;p.fillRect(x,y,1+(i%5===0?1:0),1);}
+      p.fillStyle='rgba(65,42,23,0.15)';p.fillRect(0,31,32,1);
+    }
+  });
 }
 
 export function getTreeSprite(season: Season, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
