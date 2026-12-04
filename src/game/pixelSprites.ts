@@ -39,6 +39,40 @@ const SEASON_GRASS_PALETTES: Record<Season, Palette> = {
   winter: { a: '#dcebf7', b: '#edf5fc', c: '#b8d2e8', d: '#ffffff', f: '#94b8d7', g: '#cbe0f2' },
 };
 
+const BIOME_GRASS_PALETTES: Record<WorldMapId, Record<Season, Palette>> = {
+  meadow: SEASON_GRASS_PALETTES,
+  whisperwood: {
+    spring: { a: '#477b43', b: '#5b9650', c: '#315e36', d: '#83b86a', f: '#d9a5d8', g: '#e7e7a2' },
+    summer: { a: '#386d3d', b: '#4c8747', c: '#285637', d: '#72a95d', f: '#e3c56c', g: '#f4e6a2' },
+    autumn: { a: '#78633c', b: '#947547', c: '#594a32', d: '#b18d55', f: '#d17b56', g: '#e4bd6c' },
+    winter: { a: '#a9c2b8', b: '#c2d8cd', c: '#7f9f98', d: '#e3eee5', f: '#9db8b2', g: '#d2e3d7' },
+  },
+  moonlake: {
+    spring: { a: '#609d83', b: '#7bb99a', c: '#477e78', d: '#a0d2ae', f: '#e9c5d9', g: '#fff0bb' },
+    summer: { a: '#4d927e', b: '#69ad99', c: '#39766f', d: '#91c9a7', f: '#f2d27b', g: '#fff1bd' },
+    autumn: { a: '#8d9870', b: '#aeb27d', c: '#687e68', d: '#c6c58e', f: '#dc9b7b', g: '#f1d19a' },
+    winter: { a: '#a9c9d4', b: '#c9e0e5', c: '#7da8ba', d: '#e9f4f2', f: '#a6c7d8', g: '#e3f0ee' },
+  },
+  goldenfield: {
+    spring: { a: '#9cb45a', b: '#b8c96c', c: '#758b43', d: '#d1d889', f: '#e8a0a0', g: '#fff0b0' },
+    summer: { a: '#9eaa49', b: '#c0bf5a', c: '#777f36', d: '#d8d078', f: '#f1c15d', g: '#fff0a0' },
+    autumn: { a: '#b17b35', b: '#d19a42', c: '#89552b', d: '#e7b75a', f: '#c95c38', g: '#f6d17b' },
+    winter: { a: '#c5c6b2', b: '#dedcc8', c: '#9b9e91', d: '#f2eee0', f: '#c4c7b7', g: '#e9e4d4' },
+  },
+  frostpeak: {
+    spring: { a: '#83a9a0', b: '#a5c8b8', c: '#638c8a', d: '#c3dfca', f: '#e7c8dc', g: '#fff5d6' },
+    summer: { a: '#719b91', b: '#8fb9a7', c: '#527d7a', d: '#b2d2b9', f: '#f2d88b', g: '#fff4ce' },
+    autumn: { a: '#9b9c82', b: '#b7b59a', c: '#777d70', d: '#d1c7a2', f: '#d69a7b', g: '#eee0b3' },
+    winter: { a: '#c4dce8', b: '#e0eff5', c: '#9abbd0', d: '#ffffff', f: '#a9d0e6', g: '#f3fbff' },
+  },
+  suncoast: {
+    spring: { a: '#9ebd68', b: '#bfd47b', c: '#71934d', d: '#d5df8d', f: '#f7b2a0', g: '#fff0b7' },
+    summer: { a: '#b3b85c', b: '#d1ce70', c: '#818d43', d: '#e5df8a', f: '#ffcf78', g: '#fff4b8' },
+    autumn: { a: '#b9a05a', b: '#d4b56c', c: '#927d45', d: '#e7ca82', f: '#e58a63', g: '#f7df9c' },
+    winter: { a: '#b8d1cb', b: '#d7e7df', c: '#8eafa8', d: '#f1f7e8', f: '#a8d5d4', g: '#e8f5e8' },
+  },
+};
+
 export function getGrassTileSprite(season: Season, variant: number, biome: WorldMapId = 'meadow'): HTMLCanvasElement {
   const pal = BIOME_GRASS_PALETTES[biome][season];
   const v = variant % 4;
@@ -143,9 +177,18 @@ export function getFarmSoilSprite(tilled: boolean, watered: boolean, season: Sea
       { a: base, b: light, c: dark }
     );
   }
+  const soilPalettes: Record<WorldMapId, Palette> = {
+    meadow: { a: '#8c5a32', b: '#6f4423', c: '#a46e42', d: '#b88454' },
+    whisperwood: { a: '#62472f', b: '#4b3526', c: '#876448', d: '#a07b58' },
+    moonlake: { a: '#79634d', b: '#5e4c3c', c: '#9c8062', d: '#b99c79' },
+    goldenfield: { a: '#9a612e', b: '#75451f', c: '#b17a3d', d: '#d09a53' },
+    frostpeak: { a: '#718b9a', b: '#536e7d', c: '#9bb7c5', d: '#c5dce5' },
+    suncoast: { a: '#bd9b5e', b: '#9b7a43', c: '#d6b878', d: '#e9d49c' },
+  };
+  const basePal = soilPalettes[biome];
   const pal: Palette = watered
-    ? { a: '#59371e', b: '#432814', c: '#6e4729', d: '#7ca7c7' }
-    : { a: '#8c5a32', b: '#6f4423', c: '#a46e42', d: '#b88454' };
+    ? { a: basePal.b, b: '#3c332b', c: basePal.a, d: basePal.d }
+    : basePal;
   return makeSprite(
     `soil_${biome}_${tilled}_${watered}`,
     [
