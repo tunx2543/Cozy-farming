@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: cozy-farming
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: bun install --frozen-lockfile && bun run lint && bun run build
+    startCommand: bun run start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
