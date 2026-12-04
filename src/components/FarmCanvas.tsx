@@ -874,6 +874,44 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           }
         }
 
+        // Region-specific ambience: fireflies, lake glints and coastal sunlight.
+        if (biome === 'whisperwood') {
+          for (let i = 0; i < 9; i++) {
+            const fx = (3 + (i * 7) % 22) * TILE_SIZE + Math.sin(now / 620 + i) * 7;
+            const fy = (2 + (i * 5) % 13) * TILE_SIZE + Math.cos(now / 760 + i) * 5;
+            const pulse = 0.35 + (Math.sin(now / 300 + i * 1.7) + 1) * 0.28;
+            ctx.fillStyle = `rgba(207, 255, 137, ${pulse})`;
+            ctx.fillRect(fx, fy, 3, 3);
+            ctx.fillStyle = `rgba(207, 255, 137, ${pulse * 0.22})`;
+            ctx.fillRect(fx - 2, fy - 2, 7, 7);
+          }
+        } else if (biome === 'moonlake') {
+          for (let i = 0; i < 8; i++) {
+            const sx = (23 + (i % 3)) * TILE_SIZE + Math.sin(now / 480 + i) * 8;
+            const sy = (5 + Math.floor(i / 3)) * TILE_SIZE + Math.cos(now / 530 + i) * 6;
+            ctx.fillStyle = 'rgba(226, 250, 255, 0.72)';
+            ctx.fillRect(sx, sy, 5, 2);
+            ctx.fillStyle = 'rgba(226, 250, 255, 0.28)';
+            ctx.fillRect(sx - 3, sy + 3, 9, 1);
+          }
+        } else if (biome === 'suncoast') {
+          for (let i = 0; i < 7; i++) {
+            const sx = (23 + (i % 4)) * TILE_SIZE + Math.sin(now / 570 + i) * 7;
+            const sy = (7 + Math.floor(i / 4)) * TILE_SIZE + Math.cos(now / 680 + i) * 5;
+            ctx.fillStyle = 'rgba(255, 246, 190, 0.68)';
+            ctx.fillRect(sx, sy, 4, 2);
+            ctx.fillStyle = 'rgba(255, 246, 190, 0.24)';
+            ctx.fillRect(sx - 2, sy + 3, 8, 1);
+          }
+        } else if (biome === 'frostpeak') {
+          for (let i = 0; i < 10; i++) {
+            const sx = (2 + (i * 5) % 24) * TILE_SIZE + Math.sin(now / 800 + i) * 5;
+            const sy = (2 + (i * 3) % 13) * TILE_SIZE + Math.cos(now / 900 + i) * 4;
+            ctx.fillStyle = 'rgba(245, 252, 255, 0.55)';
+            ctx.fillRect(sx, sy, 2, 2);
+          }
+        }
+
         // 2. Multi-tile Buildings (drawn at anchor tile)
         drawBuildingPixelArt(ctx, 'farmhouse', 2 * TILE_SIZE, 2 * TILE_SIZE, TILE_SIZE, curPlayer.shopLevel, now);
         drawBuildingPixelArt(ctx, 'shipping_bin', 6 * TILE_SIZE, 4 * TILE_SIZE, TILE_SIZE, curPlayer.shopLevel, now);
