@@ -155,6 +155,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               ))}
             </div>
             <p className="text-[11px] text-[#775538]">{WORLD_MAPS.find((map) => map.id === mapId)?.descriptionTh}</p>
+            <p className="text-[10px] text-[#8c7358]">เล่นกับเพื่อน: เลือกแผนที่และใช้รหัสห้องเดียวกันทุกคน</p>
           </div>
 
           <button
