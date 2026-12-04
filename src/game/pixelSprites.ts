@@ -531,6 +531,33 @@ const CROP_COLORS: Record<string, { fruit: string; fruitHi: string; fruitSh: str
   moonflower: { fruit: '#ffe066', fruitHi: '#fff9c4', fruitSh: '#d49a1a' },
 };
 
+const CROP_MATURE_ROWS: Record<string, string[]> = {
+  turnip: [
+    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '......kggk......', '......kffk......', '......kffk......', '.......ff.......', '.......ss.......', '.......kk.......', '......kkkk......', '.....kkkkkk.....', '................', '................', '................', '................',
+  ],
+  strawberry: [
+    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '..kggkffkffgk...', '..kggkfhkffgk...', '...kggffhfgk....', '....kgggggk.....', '.....kkkkk......', '....kffkffk.....', '....kffkffk.....', '.....ksssk......', '................', '................', '................', '................',
+  ],
+  corn: [
+    '.......kk.......', '......kllk......', '......kllgk.....', '.......kggk.....', '......kffgk.....', '.....kfhfgk.....', '......kffgk.....', '.......kggk.....', '......kllgk.....', '.....kllgk......', '......kkkk......', '......kkkk......', '.....kkkkkk.....', '................', '................', '................',
+  ],
+  tomato: [
+    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '..kggkffkffgk...', '..kggkfhkffgk...', '...kgggffggk....', '....kffhffk.....', '....kffhffk.....', '.....kgggk......', '......kkkk......', '.....kkkkkk.....', '................', '................', '................', '................',
+  ],
+  pumpkin: [
+    '......kkkk......', '....kkllkkllk...', '...kllgllllglk..', '..kllggggggllk..', '..kggffffffggk..', '.kggffffffffggk.', 'kggffhhhhhhffggk', 'kggffhhhhhhffggk', 'kggffssssssffggk', '.kggffffffffggk.', '..kggffffffggk..', '...kkggggggkk...', '.....kkkkkk.....', '................', '................', '................',
+  ],
+  sweet_potato: [
+    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '.....kgggk......', '....kffgffk.....', '...kffhffgk.....', '....kffffk......', '.....ksssk......', '......kkk.......', '.....kkkkk......', '................', '................', '................', '................', '................',
+  ],
+  winter_radish: [
+    '....kkk..kkk....', '...kllk..kllk...', '..kllgkkkkglk...', '...kkggggggkk...', '......kggk......', '......kffk......', '......kffk......', '......kffk......', '.......ff.......', '.......ss.......', '.......kk.......', '......kkkk......', '.....kkkkkk.....', '................', '................', '................',
+  ],
+  moonflower: [
+    '......kk........', '.....kllk.......', '....kllllk......', '...kllggllk.....', '....kghhgk......', '.....khhk.......', '..kkkggggkkk....', '...kggffggk.....', '....kggggk......', '.....kllk.......', '......kk........', '......kk........', '.....kkkk.......', '................', '................', '................',
+  ],
+};
+
 export function getCropSprite(cropId: string, stage: number, wilted: boolean): HTMLCanvasElement {
   if (wilted) {
     return makeSprite(
@@ -636,24 +663,7 @@ export function getCropSprite(cropId: string, stage: number, wilted: boolean): H
   const fc = CROP_COLORS[cropId] || CROP_COLORS.turnip;
   return makeSprite(
     `crop_mature_${cropId}`,
-    [
-      '....kkk..kkk....',
-      '...kllk..kllk...',
-      '..kllgkkkkglk...',
-      '...kkggggggkk...',
-      '..kggffffffggk..',
-      '.kggffhhffffggk.',
-      '.kgffhhffffffgk.',
-      '..kffffffffffk..',
-      '..kffffssffffk..',
-      '...kfffssfffk...',
-      '....kffffffk....',
-      '.....kkkkkk.....',
-      '................',
-      '................',
-      '................',
-      '................',
-    ],
+    CROP_MATURE_ROWS[cropId] || CROP_MATURE_ROWS.turnip,
     {
       k: '#1a2b14',
       l: '#7cd455',
