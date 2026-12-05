@@ -17,11 +17,11 @@ import type {
 import { WORLD_MAPS, WORLD_MAP_ROUTES, isCaveMapId, type PortalDirection } from '../game/worldMaps';
 import {
   createHumanoidRig,
-  getNpcAppearance,
   type HumanoidAnimState,
   type HumanoidRig,
 } from './characterRig';
 import { createGlbPlayerRig, type CharacterModelId } from './meshyCharacter';
+import { createNpcRig } from './npcCharacter';
 import {
   type AnimalRig,
   type BuildingModelHandle,
@@ -860,7 +860,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         ctx.fillText(activity, canvas.width / 2, 111, canvas.width - 42);
       };
       npcStates.forEach((npc) => {
-        const rig = createHumanoidRig(getNpcAppearance(npc.id));
+        const rig = createNpcRig(npc.id);
         const sh = new THREE.Mesh(contactShadowGeo, contactShadowMat);
         sh.position.y = 0.02;
         rig.root.add(sh);
@@ -2674,6 +2674,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
         playerRig.dispose?.();
+        for (const rig of npcRigs.values()) {
+          rig.dispose?.();
+        }
+        npcRigs.clear();
         for (const entry of remoteRigs.values()) {
           entry.rig.dispose?.();
         }

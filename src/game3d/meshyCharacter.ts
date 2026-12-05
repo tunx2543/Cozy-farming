@@ -114,7 +114,7 @@ type BoneRole =
   | 'rightToeBase'
   | 'rightToeEnd';
 
-type BoneMap = Partial<Record<BoneRole, THREE.Bone>>;
+export type BoneMap = Partial<Record<BoneRole, THREE.Bone>>;
 
 const ROLE_CANDIDATES: Record<BoneRole, string[]> = {
   hips: ['hips', 'pelvis'],
@@ -156,7 +156,7 @@ function normalizeBoneName(name: string): string {
     .toLowerCase();
 }
 
-function resolveMixamoBoneMap(root: THREE.Object3D): { boneMap: BoneMap; allBones: THREE.Bone[] } {
+export function resolveMixamoBoneMap(root: THREE.Object3D): { boneMap: BoneMap; allBones: THREE.Bone[] } {
   const allBones: THREE.Bone[] = [];
   const byNorm = new Map<string, THREE.Bone>();
 
@@ -1108,6 +1108,8 @@ export interface CreateGlbPlayerRigOptions {
   armRelaxAngle?: number;
   fallbackAppearance?: Partial<CharacterAppearance>;
   onReady?: (report: MeshyInspectionReport) => void;
+  onFallbackCreated?: (fallbackRoot: THREE.Group, fallbackRig: HumanoidRig) => void;
+  onGlbCloned?: (clonedScene: THREE.Object3D, boneMap: BoneMap) => void;
 }
 
 function disposeNonSharedSubtree(node: THREE.Object3D): void {
@@ -1159,9 +1161,14 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
     hatStyle: options.fallbackAppearance?.hatStyle || 'straw',
     outfitStyle: options.fallbackAppearance?.outfitStyle || 'overalls',
     accessory: options.fallbackAppearance?.accessory || 'none',
+    hairColor: options.fallbackAppearance?.hairColor,
+    skinColor: options.fallbackAppearance?.skinColor,
+    pantsColor: options.fallbackAppearance?.pantsColor,
+    apronColor: options.fallbackAppearance?.apronColor,
     isFemale: options.fallbackAppearance?.isFemale ?? profile.id === 'farmer_female',
   });
   root.add(fallbackRig.root);
+  options.onFallbackCreated?.(fallbackRig.root, fallbackRig);
 
   const clipTimeScale: Partial<Record<HumanoidAnimState, number>> = {
     walk: 1.3,
@@ -1271,6 +1278,7 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
 
       // Inspect cloned skeleton and build rest-pose conjugation map
       const { boneMap, allBones } = resolveMixamoBoneMap(cloned);
+      options.onGlbCloned?.(cloned, boneMap);
       const restMap = captureRestPose(cloned, allBones);
 
       // Attach held tool socket to the actual RightHand bone and calibrate orientation

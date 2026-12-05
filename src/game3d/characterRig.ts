@@ -312,28 +312,35 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   pelvis.castShadow = true;
 
   const outfitGroup = new THREE.Group();
+  outfitGroup.name = 'OutfitGroup';
   chest.add(outfitGroup);
 
   const overallsBib = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), pantsMat);
+  overallsBib.name = 'OverallsBib';
   overallsBib.scale.set(0.17, 0.14, 0.145);
   overallsBib.position.set(0, -0.16, 0.035);
   const strapL = new THREE.Mesh(new THREE.CapsuleGeometry(0.027, 0.19, 4, 8), pantsMat);
+  strapL.name = 'StrapL';
   strapL.position.set(-0.11, 0.02, 0.035);
   strapL.rotation.z = -0.08;
   const strapR = strapL.clone();
+  strapR.name = 'StrapR';
   strapR.position.x = 0.11;
   strapR.rotation.z = 0.08;
   const tunicSkirt = new THREE.Mesh(
     new THREE.CylinderGeometry(0.21, 0.28, 0.24, 12),
     new THREE.MeshStandardMaterial({ color: initialAppearance.apronColor || '#f5ecd9', roughness: 0.75 })
   );
+  tunicSkirt.name = 'TunicSkirt';
   tunicSkirt.position.set(0, -0.28, 0);
   const vestPanelL = new THREE.Mesh(
     new THREE.BoxGeometry(0.11, 0.36, 0.28),
     new THREE.MeshStandardMaterial({ color: '#784824', roughness: 0.7 })
   );
+  vestPanelL.name = 'VestPanelL';
   vestPanelL.position.set(-0.13, -0.02, 0.005);
   const vestPanelR = vestPanelL.clone();
+  vestPanelR.name = 'VestPanelR';
   vestPanelR.position.x = 0.13;
   outfitGroup.add(overallsBib, strapL, strapR, tunicSkirt, vestPanelL, vestPanelR);
 
@@ -392,51 +399,66 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
 
   // Head assembly
   const headGroup = new THREE.Group();
+  headGroup.name = 'HeadGroup';
   headBone.add(headGroup);
   const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 14), skinMat);
+  cranium.name = 'Cranium';
   cranium.scale.set(1, 0.96, 0.96);
   cranium.position.y = 0.2;
   cranium.castShadow = true;
 
   const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), eyeMat);
+  eyeL.name = 'EyeL';
   eyeL.position.set(-0.085, 0.21, 0.21);
   const eyeR = eyeL.clone();
+  eyeR.name = 'EyeR';
   eyeR.position.x = 0.085;
 
   const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), cheekMat);
+  cheekL.name = 'CheekL';
   cheekL.scale.set(1.1, 0.6, 0.5);
   cheekL.position.set(-0.13, 0.16, 0.19);
   const cheekR = cheekL.clone();
+  cheekR.name = 'CheekR';
   cheekR.position.x = 0.13;
 
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), skinMat);
+  nose.name = 'Nose';
   nose.position.set(0, 0.18, 0.235);
 
   const hairCrown = new THREE.Mesh(
     new THREE.SphereGeometry(0.255, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62),
     hairMat
   );
+  hairCrown.name = 'HairCrown';
   hairCrown.position.set(0, 0.22, -0.01);
   const hairBack = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), hairMat);
+  hairBack.name = 'HairBack';
   hairBack.scale.set(0.19, initialAppearance.isFemale ? 0.19 : 0.13, 0.11);
   hairBack.position.set(0, initialAppearance.isFemale ? 0.08 : 0.15, -0.17);
   const bangs = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), hairMat);
+  bangs.name = 'Bangs';
   bangs.scale.set(0.17, 0.055, 0.065);
   bangs.position.set(0, 0.34, 0.16);
   headGroup.add(cranium, eyeL, eyeR, cheekL, cheekR, nose, hairCrown, hairBack, bangs);
 
   // Hats
   const hatGroup = new THREE.Group();
+  hatGroup.name = 'HatGroup';
   hatGroup.position.set(0, 0.38, 0);
   headGroup.add(hatGroup);
 
   const strawMat = new THREE.MeshStandardMaterial({ color: '#ecc96b', roughness: 0.78 });
   const strawRibbonMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.65 });
   const strawHat = new THREE.Group();
+  strawHat.name = 'StrawHat';
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.04, 18), strawMat);
+  brim.name = 'StrawHatBrim';
   const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.16, 16), strawMat);
+  crown.name = 'StrawHatCrown';
   crown.position.y = 0.09;
   const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.244, 0.244, 0.045, 16), strawRibbonMat);
+  ribbon.name = 'StrawHatRibbon';
   ribbon.position.y = 0.04;
   strawHat.add(brim, crown, ribbon);
 
