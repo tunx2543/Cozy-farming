@@ -91,6 +91,11 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
         mid = '#3e7337';
         highlight = '#64a357';
         speck = '#7bb86a';
+      } else if (mapId === 'moonlake') {
+        base = '#72a99a';
+        mid = '#5c9188';
+        highlight = '#9bcbb7';
+        speck = '#c0dfc8';
       } else if (season === 'summer') {
         base = '#5aa83f';
         mid = '#488f31';
