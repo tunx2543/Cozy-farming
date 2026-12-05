@@ -25,6 +25,14 @@ export function createAnimalRig(kind: AnimalKind): AnimalRig {
     new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
 
   const eyeMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.25 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: '#292524', roughness: 0.72 });
+  const makeEllipsoid = (radius: number, color: THREE.Material, scale: [number, number, number], segments = 20) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, segments, Math.max(12, Math.floor(segments * 0.7))), color);
+    mesh.scale.set(...scale);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  };
 
   if (kind === 'cow') {
     const whiteMat = coat('#f8fafc', 0.8);
@@ -32,18 +40,18 @@ export function createAnimalRig(kind: AnimalKind): AnimalRig {
     const snoutMat = coat('#f9a8d4', 0.7);
     const hornMat = coat('#fde68a', 0.5);
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.52, 0.96), whiteMat);
+    const torso = makeEllipsoid(0.52, whiteMat, [0.72, 0.58, 1.08], 24);
     torso.position.y = 0.58;
-    const spot1 = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.26, 0.34), spotMat);
-    spot1.position.set(0, 0.62, -0.1);
-    const spot2 = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.22, 0.26), spotMat);
-    spot2.position.set(0, 0.54, 0.24);
+    const spot1 = makeEllipsoid(0.22, spotMat, [1.55, 0.72, 0.78], 18);
+    spot1.position.set(0, 0.69, -0.1);
+    const spot2 = makeEllipsoid(0.18, spotMat, [1.55, 0.68, 0.72], 18);
+    spot2.position.set(0, 0.56, 0.28);
     const udder = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), snoutMat);
     udder.position.set(0, 0.32, -0.2);
 
     head.position.set(0, 0.72, 0.52);
-    const skull = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.4), whiteMat);
-    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.18), snoutMat);
+    const skull = makeEllipsoid(0.23, whiteMat, [0.9, 0.82, 0.9], 20);
+    const snout = makeEllipsoid(0.13, snoutMat, [1.35, 0.72, 0.82], 18);
     snout.position.set(0, -0.08, 0.22);
     const earL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.06), spotMat);
     earL.position.set(-0.24, 0.08, -0.05);
@@ -94,19 +102,19 @@ export function createAnimalRig(kind: AnimalKind): AnimalRig {
     const maneMat = coat('#29180e', 0.85);
     const saddleMat = coat('#b91c1c', 0.65);
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 1.08), chestnutMat);
+    const torso = makeEllipsoid(0.55, chestnutMat, [0.66, 0.56, 1.08], 24);
     torso.position.y = 0.78;
     const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.59, 0.14, 0.42), saddleMat);
     saddle.position.set(0, 0.98, 0.02);
 
     head.position.set(0, 1.02, 0.5);
-    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.46, 0.28), chestnutMat);
+    const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.34, 6, 12), chestnutMat);
     neck.rotation.x = 0.42;
     neck.position.set(0, 0.14, 0.1);
-    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.48, 0.12), maneMat);
+    const mane = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.4, 5, 10), maneMat);
     mane.rotation.x = 0.42;
     mane.position.set(0, 0.19, -0.02);
-    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.42), chestnutMat);
+    const muzzle = makeEllipsoid(0.2, chestnutMat, [0.62, 0.58, 1.05], 18);
     muzzle.rotation.x = 0.28;
     muzzle.position.set(0, 0.34, 0.34);
     const earL = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 6), chestnutMat);
@@ -325,7 +333,7 @@ export function createAnimalRig(kind: AnimalKind): AnimalRig {
     const creamMat = coat('#fef3c7', 0.82);
     const collarMat = coat(isDog ? '#dc2626' : '#0284c7', 0.55);
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.56), furMat);
+    const torso = makeEllipsoid(0.3, furMat, [0.72, 0.66, 1.05], 20);
     torso.position.y = 0.34;
     const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 12), collarMat);
     collar.position.set(0, 0.42, 0.24);
@@ -370,6 +378,37 @@ export function createAnimalRig(kind: AnimalKind): AnimalRig {
     tailPiv.add(tailMesh);
     tail = tailPiv;
     body.add(torso, collar, head, tailPiv);
+  }
+
+  // Soft organic anatomy accents keep the farm animals from reading as block-built toys.
+  if (kind === 'cow') {
+    const nostrilL = makeEllipsoid(0.018, noseMat, [1, 1, 0.55], 10);
+    nostrilL.position.set(-0.065, -0.08, 0.33);
+    const nostrilR = nostrilL.clone();
+    nostrilR.position.x = 0.065;
+    head.add(nostrilL, nostrilR);
+    const dewlap = makeEllipsoid(0.09, snoutMat, [0.72, 1.15, 0.65], 14);
+    dewlap.position.set(0, -0.2, 0.08);
+    head.add(dewlap);
+  } else if (kind === 'horse') {
+    const blaze = makeEllipsoid(0.055, coat('#f5e9d8', 0.9), [0.48, 1.45, 0.48], 14);
+    blaze.position.set(0, 0.2, 0.49);
+    head.add(blaze);
+    const cheekL = makeEllipsoid(0.11, chestnutMat, [0.78, 0.85, 0.7], 16);
+    cheekL.position.set(-0.13, 0.04, 0.16);
+    const cheekR = cheekL.clone();
+    cheekR.position.x = 0.13;
+    head.add(cheekL, cheekR);
+  } else if (kind === 'pig') {
+    const nostrilL = makeEllipsoid(0.022, noseMat, [0.75, 1, 0.45], 10);
+    nostrilL.position.set(-0.045, -0.04, 0.27);
+    const nostrilR = nostrilL.clone();
+    nostrilR.position.x = 0.045;
+    head.add(nostrilL, nostrilR);
+  } else if (kind === 'chicken' || kind === 'duck') {
+    const breast = makeEllipsoid(0.12, featherMat, [0.9, 0.92, 0.72], 16);
+    breast.position.set(0, 0.2, 0.14);
+    body.add(breast);
   }
 
   body.traverse((o) => {
