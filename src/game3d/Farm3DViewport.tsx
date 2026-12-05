@@ -194,6 +194,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
     // Input & simulation refs (never cause React re-renders)
     const keysRef = useRef<Set<string>>(new Set());
     const joystickRef = useRef({ x: 0, y: 0 });
+    // World-space destination for touch/mouse tap-to-move. Manual input always takes priority.
+    const clickMoveTargetRef = useRef<{ x: number; y: number } | null>(null);
     const playerPosRef = useRef({
       x: 7.5, // tile float X
       y: 8.5, // tile float Y (Z in 3D)
@@ -875,6 +877,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         keysRef.current.clear();
         joystickRef.current.x = 0;
         joystickRef.current.y = 0;
+        clickMoveTargetRef.current = null;
         triggersRef.current = { action: false, jump: false };
       };
       const onKeyDown = (e: KeyboardEvent) => {
@@ -1018,6 +1021,15 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             propsRef.current.onTileInteract(tx, ty);
             return;
           }
+        }
+
+        // No nearby interaction was selected: walk toward the tapped ground tile.
+        // Existing isWorldWalkable collision checks still govern every movement step.
+        const destination = worldToGridPos(hit.x, hit.z);
+        const boundedX = THREE.MathUtils.clamp(destination.gx, 1.35, MAP_WIDTH - 1.35);
+        const boundedY = THREE.MathUtils.clamp(destination.gy, 1.35, MAP_HEIGHT - 1.35);
+        if (Math.hypot(boundedX - playerPosRef.current.x, boundedY - playerPosRef.current.y) > 0.7) {
+          clickMoveTargetRef.current = { x: boundedX, y: boundedY };
         }
       };
 
@@ -1518,6 +1530,29 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           if (keysRef.current.has('KeyS') || keysRef.current.has('ArrowDown')) moveY += 1;
           if (keysRef.current.has('KeyA') || keysRef.current.has('ArrowLeft')) moveX -= 1;
           if (keysRef.current.has('KeyD') || keysRef.current.has('ArrowRight')) moveX += 1;
+
+          // Tap-to-move is only a fallback; keyboard and joystick remain authoritative.
+          const hasManualInput = Math.hypot(moveX, moveY) > 0.08;
+          if (!hasManualInput && !isInterior && !p.paused && p.fishingState === 'idle') {
+            const destination = clickMoveTargetRef.current;
+            if (destination) {
+              const dx = destination.x - playerPosRef.current.x;
+              const dy = destination.y - playerPosRef.current.y;
+              const distance = Math.hypot(dx, dy);
+              if (distance <= 0.62) {
+                clickMoveTargetRef.current = null;
+              } else {
+                const worldDx = dx / distance;
+                const worldDz = dy / distance;
+                const sinYaw = Math.sin(camYawRef.current);
+                const cosYaw = Math.cos(camYawRef.current);
+                moveX = worldDx * cosYaw - worldDz * sinYaw;
+                moveY = worldDx * sinYaw + worldDz * cosYaw;
+              }
+            }
+          } else if (hasManualInput) {
+            clickMoveTargetRef.current = null;
+          }
 
           const mag = Math.hypot(moveX, moveY);
           const running = p.isRunning || keysRef.current.has('ShiftLeft') || keysRef.current.has('ShiftRight');
