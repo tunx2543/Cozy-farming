@@ -848,6 +848,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             const wp = tileToWorld(p.tx, p.ty);
             pModel.position.set(wp.x, 0, wp.z);
             if (p.id === 'east') pModel.rotation.y = Math.PI / 2;
+            else if (p.id === 'south') pModel.rotation.y = Math.PI;
             portalsGroup.add(pModel);
           });
         }
