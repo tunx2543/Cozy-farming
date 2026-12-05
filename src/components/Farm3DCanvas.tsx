@@ -11,6 +11,7 @@ export interface Farm3DCanvasProps {
 }
 
 type V3=[number,number,number];
+type MeshPart={data:number[];color:V3};
 const VERT = `
 attribute vec3 position;
 uniform vec2 resolution;
@@ -45,16 +46,18 @@ function box(out:number[],x:number,y:number,z:number,w:number,h:number,d:number)
  [x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z0,x1,y0,z1,x0,y0,z1]];
  for(const f of faces)out.push(...f);
 }
-function parseObj(text:string):number[]{
- const verts:V3[]=[],out:number[]=[];
- for(const line of text.split(/\r?\n/)){const p=line.trim().split(/\s+/);if(p[0]==='v')verts.push([+p[1],+p[2],+p[3]]);else if(p[0]==='f'){const ids=p.slice(1).map(v=>Number(v.split('/')[0])).map(i=>i<0?verts.length+i:i-1);for(let i=1;i<ids.length-1;i++)for(const n of [ids[0],ids[i],ids[i+1]]){const v=verts[n];if(v)out.push(v[0],v[1],v[2]);}}}
- return out;
+const MATERIALS:Record<string,V3>={boots:[.20,.12,.07],pants:[.28,.35,.52],shirt:[.35,.62,.40],skin:[.93,.67,.48],hair:[.22,.12,.07],straw:[.91,.69,.25],plaster:[.91,.79,.60],roof:[.58,.22,.16],wood:[.43,.24,.12],glass:[.32,.65,.76],feather:[.94,.88,.70],beak:[.95,.56,.12]};
+function parseObj(text:string):MeshPart[]{
+ const verts:V3[]=[],parts:MeshPart[]=[];let material='shirt',data:number[]=[];
+ const flush=()=>{if(data.length)parts.push({data,color:MATERIALS[material]||[.75,.72,.64]});data=[];};
+ for(const line of text.split(/\\r?\\n/)){const p=line.trim().split(/\\s+/);if(p[0]==='v')verts.push([+p[1],+p[2],+p[3]]);else if(p[0]==='usemtl'){flush();material=p[1]||'shirt';}else if(p[0]==='f'){const ids=p.slice(1).map(v=>Number(v.split('/')[0])).map(i=>i<0?verts.length+i:i-1);for(let i=1;i<ids.length-1;i++)for(const n of [ids[0],ids[i],ids[i+1]]){const v=verts[n];if(v)data.push(v[0],v[1],v[2]);}}}
+ flush();return parts;
 }
 export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayers,paused,cameraZoom=1,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract})=>{
- const canvasRef=useRef<HTMLCanvasElement>(null),pos=useRef({x:7.5,y:8.5,dir:'down' as 'down'|'up'|'left'|'right'}),keys=useRef(new Set<string>()),model=useRef<number[]>([]),houseModel=useRef<number[]>([]),chickenModel=useRef<number[]>([]);
+ const canvasRef=useRef<HTMLCanvasElement>(null),pos=useRef({x:7.5,y:8.5,dir:'down' as 'down'|'up'|'left'|'right'}),keys=useRef(new Set<string>()),model=useRef<MeshPart[]>([]),houseModel=useRef<MeshPart[]>([]),chickenModel=useRef<MeshPart[]>([]);
  const props=useRef({room,player,onlinePlayers,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract});
  props.current={room,player,onlinePlayers,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract};
- useEffect(()=>{const load=async(path:string,target:React.MutableRefObject<number[]>)=>{try{const response=await fetch(path);if(!response.ok)throw Error(path);target.current=parseObj(await response.text());}catch{target.current=[];}};void load('/assets/models/farmer_lowpoly.obj',model);void load('/assets/models/farmhouse_lowpoly.obj',houseModel);void load('/assets/models/chicken_lowpoly.obj',chickenModel);},[]);
+ useEffect(()=>{const load=async(path:string,target:React.MutableRefObject<MeshPart[]>)=>{try{const response=await fetch(path);if(!response.ok)throw Error(path);target.current=parseObj(await response.text());}catch{target.current=[];}};void load('/assets/models/farmer_lowpoly.obj',model);void load('/assets/models/farmhouse_lowpoly.obj',houseModel);void load('/assets/models/chicken_lowpoly.obj',chickenModel);},[]);
  useEffect(()=>{
   const canvas=canvasRef.current;if(!canvas)return;const gl=canvas.getContext('webgl',{antialias:true,alpha:false}) as WebGLRenderingContext | null;if(!gl)return;const context:WebGLRenderingContext=gl;
   let program:WebGLProgram,buffer:WebGLBuffer;
@@ -66,15 +69,14 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
   let raf=0,last=performance.now(),lastMove=0;
   const frame=(now:number)=>{const dt=Math.min(.05,(now-last)/1000);last=now;const p=props.current,r=p.room;
    if(r&&!p.paused){const k=keys.current;let dx=Number(k.has('d')||k.has('arrowright'))-Number(k.has('a')||k.has('arrowleft')),dy=Number(k.has('s')||k.has('arrowdown'))-Number(k.has('w')||k.has('arrowup'));if(dx||dy){const len=Math.hypot(dx,dy);dx/=len;dy/=len;const nx=Math.max(.25,Math.min(r.width-.25,pos.current.x+dx*dt*3.1)),ny=Math.max(.25,Math.min(r.height-.25,pos.current.y+dy*dt*3.1));const tile=r.tiles.find(t=>t.x===Math.floor(nx)&&t.y===Math.floor(ny));if(tile&&tile.kind!=='water'&&tile.kind!=='building'){pos.current.x=nx;pos.current.y=ny;}pos.current.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');if(now-lastMove>100){lastMove=now;p.onPlayerMove(pos.current.x,pos.current.y,pos.current.dir);}}}
-   const calls:{data:number[];color:V3}[]=[];let verts:number[]=[];const addMesh=(mesh:number[],x:number,y:number,z:number,scale:number,color:V3)=>{if(!mesh.length)return;const data:number[]=[];for(let i=0;i<mesh.length;i+=3)data.push(mesh[i]*scale+x,mesh[i+1]*scale+y,mesh[i+2]*scale+z);calls.push({data,color});};const draw=(x:number,y:number,z:number,w:number,h:number,d:number)=>{verts=[];box(verts,x,y,z,w,h,d);};const submit=(color:V3)=>{calls.push({data:verts,color});};
+   const calls:{data:number[];color:V3}[]=[];let verts:number[]=[];const addMesh=(mesh:MeshPart[],x:number,y:number,z:number,scale:number,color:V3)=>{for(const part of mesh){const data:number[]=[];for(let i=0;i<part.data.length;i+=3)data.push(part.data[i]*scale+x,part.data[i+1]*scale+y,part.data[i+2]*scale+z);calls.push({data,color:part.color||color});}};const draw=(x:number,y:number,z:number,w:number,h:number,d:number)=>{verts=[];box(verts,x,y,z,w,h,d);};const submit=(color:V3)=>{calls.push({data:verts,color});};
    const tiles=r?.tiles||[];for(const t of tiles){const x=t.x,z=t.y;let color:V3=t.kind==='water'?[.24,.55,.69]:t.kind==='path'?[.66,.52,.34]:t.kind==='farmable'?[.43,.29,.17]:t.kind==='plaza'?[.67,.59,.42]:[.35,.57,.29];draw(x+.5,-.12,z+.5,.98,.18,.98);submit(color);
     if(t.tilled||t.crop){draw(x+.5,.015,z+.5,.72,.04,.72);submit([.28,.18,.1]);}
     if(t.buildingId){if(houseModel.current.length)addMesh(houseModel.current,x+.5,0,z+.5,.48,[.77,.61,.39]);else{draw(x+.5,.12,z+.5,.9,.7,.9);submit([.77,.61,.39]);draw(x+.5,.82,z+.5,1.05,.48,1.05);submit([.57,.25,.18]);}}
     if(t.kind==='tree'){draw(x+.5,.08,z+.5,.24,1.1,.24);submit([.34,.22,.12]);draw(x+.5,1.0,z+.5,.9,.95,.9);submit([.19,.43,.22]);}
    }
    if(r)for(const a of r.animals){if(a.kind==='chicken'&&chickenModel.current.length)addMesh(chickenModel.current,a.x+.5,0,a.y+.5,.55,[.94,.84,.68]);else{draw(a.x+.5,.04,a.y+.5,.45,.42,.55);submit([a.kind==='chicken'?.94:.88,.82,.68]);draw(a.x+.5,.35,a.y+.5,.25,.25,.25);submit([.95,.86,.72]);}}
-   const px=pos.current.x,pz=pos.current.y;const mesh=model.current;if(mesh.length){verts=[];const scale=.55;for(let i=0;i<mesh.length;i+=3)verts.push(mesh[i]*scale+px,mesh[i+1]*scale,pz+mesh[i+2]*scale); }else{draw(px,.03,pz,.42,.72,.34);submit([.23,.43,.72]);draw(px,.76,pz,.38,.38,.38);submit([.88,.68,.48]);draw(px,1.08,pz,.48,.12,.48);submit([.83,.61,.2]);}
-   if(mesh.length){submit([.83,.67,.48]);}
+   const px=pos.current.x,pz=pos.current.y;const mesh=model.current;if(mesh.length){addMesh(mesh,px,0,pz,.55,[.35,.62,.4]);}else{draw(px,.03,pz,.42,.72,.34);submit([.23,.43,.72]);draw(px,.76,pz,.38,.38,.38);submit([.88,.68,.48]);draw(px,1.08,pz,.48,.12,.48);submit([.83,.61,.2]);}
    if(r){for(const other of p.onlinePlayers){if(other.id===p.player.playerId)continue;draw(other.x,.03,other.y,.38,.7,.32);submit([.22,.48,.72]);draw(other.x,.75,other.y,.34,.34,.34);submit([.88,.69,.51]);}for(const villager of Object.values(VILLAGERS)){const near=Math.hypot(villager.homeX-px,villager.homeY-pz);draw(villager.homeX,.03,villager.homeY,.36,.7,.32);submit([.72,.42,.3]);draw(villager.homeX,.75,villager.homeY,.34,.34,.34);submit([.91,.73,.56]);if(near<1.6){/* nearby NPC interaction is handled by the interact key */}}}
    gl.useProgram(program!);gl.uniform2f(loc.camera,px,pz);gl.uniform1f(loc.zoom,Math.max(.65,Math.min(1.8,p.cameraZoom||1)));gl.uniform1f(loc.angle,0);gl.uniform2f(loc.resolution,canvas.width,canvas.height);
    gl.clearColor(.55,.72,.48,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
