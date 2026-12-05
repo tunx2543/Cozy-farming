@@ -1142,6 +1142,10 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         drawEnvProp('clothesline', 7.45, 2.25, 1.45, 1.15);
         drawEnvProp('flower_bed_fenced', 1.95, 5.05, 1.1, 0.95);
         drawEnvProp('flower_bed_fenced', 18.85, 5.05, 1.1, 0.95);
+        // New village details: a stone well and short fence accents around the garden.
+        drawEnvProp('well', 11.25, 13.35, 1.12, 1.12);
+        drawEnvProp('fence', 8.15, 5.25, 1.35, 0.72);
+        drawEnvProp('fence_gate', 9.45, 5.22, 0.9, 0.78);
         drawEnvProp('signpost', 13.88, 7.28, 0.72, 0.95);
         drawEnvProp('chest', 1.22, 13.55, 0.82, 0.78);
         drawEnvProp('hay_cart', 5.8, 13.05, 1.4, 1.15);
