@@ -379,7 +379,10 @@ export type EnvironmentPropKey =
   | 'chest'
   | 'crate'
   | 'waterfall'
-  | 'pond';
+  | 'pond'
+  | 'well'
+  | 'fence'
+  | 'fence_gate';
 
 export function getEnvironmentPropSprite(prop: EnvironmentPropKey): HTMLImageElement | null {
   const map: Record<EnvironmentPropKey, string> = {
@@ -397,6 +400,9 @@ export function getEnvironmentPropSprite(prop: EnvironmentPropKey): HTMLImageEle
     crate: 'prop_crate.png',
     waterfall: 'tile_waterfall.png',
     pond: 'tile_pond.png',
+    well: 'prop_well.png',
+    fence: 'prop_fence.png',
+    fence_gate: 'prop_fence_gate.png',
   };
   return loadPng(`${SPRITE_BASE}/${map[prop]}`);
 }
