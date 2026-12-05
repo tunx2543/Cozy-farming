@@ -387,14 +387,14 @@ export function createAnimalRig(kind: AnimalKind): AnimalRig {
     const nostrilR = nostrilL.clone();
     nostrilR.position.x = 0.065;
     head.add(nostrilL, nostrilR);
-    const dewlap = makeEllipsoid(0.09, snoutMat, [0.72, 1.15, 0.65], 14);
+    const dewlap = makeEllipsoid(0.09, coat('#f9a8d4', 0.7), [0.72, 1.15, 0.65], 14);
     dewlap.position.set(0, -0.2, 0.08);
     head.add(dewlap);
   } else if (kind === 'horse') {
     const blaze = makeEllipsoid(0.055, coat('#f5e9d8', 0.9), [0.48, 1.45, 0.48], 14);
     blaze.position.set(0, 0.2, 0.49);
     head.add(blaze);
-    const cheekL = makeEllipsoid(0.11, chestnutMat, [0.78, 0.85, 0.7], 16);
+    const cheekL = makeEllipsoid(0.11, coat('#8b5e3c', 0.82), [0.78, 0.85, 0.7], 16);
     cheekL.position.set(-0.13, 0.04, 0.16);
     const cheekR = cheekL.clone();
     cheekR.position.x = 0.13;
@@ -406,7 +406,7 @@ export function createAnimalRig(kind: AnimalKind): AnimalRig {
     nostrilR.position.x = 0.045;
     head.add(nostrilL, nostrilR);
   } else if (kind === 'chicken' || kind === 'duck') {
-    const breast = makeEllipsoid(0.12, featherMat, [0.9, 0.92, 0.72], 16);
+    const breast = makeEllipsoid(0.12, coat('#fff7e6', 0.82), [0.9, 0.92, 0.72], 16);
     breast.position.set(0, 0.2, 0.14);
     body.add(breast);
   }
