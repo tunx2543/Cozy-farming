@@ -1615,9 +1615,18 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             const npcGroundY = getBridgeSurfaceY(wp.x, wp.z);
             rig.root.position.set(wp.x, npcGroundY, wp.z);
             rig.root.rotation.y = npc.dirAngle;
+            // Give each villager a role-specific prop while they perform their scheduled work.
+            // The rig caches the active tool, so this does not rebuild meshes every frame.
+            const workToolByNpc: Record<string, string> = {
+              mina: 'watering_can',
+              lila: 'hand',
+              hana: 'hoe',
+              somchai: 'hand',
+            };
+            rig.setHeldTool(npc.state === 'work' ? (workToolByNpc[npc.id] || 'hand') : '');
             const anim: HumanoidAnimState =
               npc.state === 'walk' ? 'walk' : npc.state === 'work' ? 'work' : 'idle';
-            rig.playAnimation(anim);
+            rig.playAnimation(anim, npc.state === 'work' ? 0.22 : 0.16);
             rig.update(delta);
           });
         }
