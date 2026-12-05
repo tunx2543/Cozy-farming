@@ -7,7 +7,7 @@ export interface NpcScheduleTarget {
   ty: number;
   activity: 'idle' | 'walk' | 'work' | 'sleep';
   activityLabelTh: string;
-  workAnimation?: 'watering' | 'hoeing' | 'planting' | 'harvesting' | 'fishing' | 'petting' | 'work' | 'wave';
+  workAnimation?: 'idle' | 'watering' | 'hoeing' | 'planting' | 'harvesting' | 'fishing' | 'petting' | 'work' | 'wave';
   heldTool?: string;
 }
 
