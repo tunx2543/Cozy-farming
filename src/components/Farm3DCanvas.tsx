@@ -127,7 +127,7 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
     draw(cx,1.0,cz+2.68,.9,1.5,.08);submit([.48,.25,.13]);
     draw(cx,.12,cz+2.48,.55,.08,.24);submit([.72,.48,.22]);
    }else{
-   const tiles=r?.tiles||[];for(const t of tiles){const x=t.x,z=t.y;let color:V3=t.kind==='water'?[.24,.55,.69]:t.kind==='path'?[.66,.52,.34]:t.kind==='farmable'?[.43,.29,.17]:t.kind==='plaza'?[.67,.59,.42]:[.35,.57,.29];draw(x+.5,-.12,z+.5,.98,.18,.98);submit(color);
+   const tiles=r?.tiles||[];const season=r?.season||'spring';const weather=r?.weather||'sunny';const grass:V3=weather==='snow'?[.76,.82,.81]:season==='autumn'?[.52,.47,.25]:season==='winter'?[.40,.51,.48]:season==='summer'?[.31,.55,.27]:[.35,.57,.29];for(const t of tiles){const x=t.x,z=t.y;let color:V3=t.kind==='water'?[.24,.55,.69]:t.kind==='path'?[.66,.52,.34]:t.kind==='farmable'?[.43,.29,.17]:t.kind==='plaza'?[.67,.59,.42]:grass;draw(x+.5,-.12,z+.5,.98,.18,.98);submit(color);
     if(t.tilled||t.crop){draw(x+.5,.015,z+.5,.72,.04,.72);submit(t.watered?[.20,.16,.12]:[.34,.22,.13]);}
     if(t.crop){
       const stage=Math.max(0,Math.min(3,t.crop.stage)),cropId=t.crop.cropId;
@@ -191,7 +191,7 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
     }}
    }
    gl.useProgram(program!);gl.uniform2f(loc.camera,px,pz);gl.uniform1f(loc.zoom,Math.max(.65,Math.min(1.8,p.cameraZoom||1)));gl.uniform1f(loc.angle,0);gl.uniform2f(loc.resolution,canvas.width,canvas.height);
-   gl.clearColor(.55,.72,.48,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+   const hour=((p.timeOfDay%1)+1)%1;const night=Math.max(0,Math.min(1,(hour<.20?(0.20-hour)/.08:hour>.78?(hour-.78)/.12:0)));const dusk=Math.max(0,1-Math.abs(hour-.72)/.10)*.35;gl.clearColor(.55-night*.36+dusk*.10,.72-night*.43-dusk*.20,.48+night*.18+dusk*.02,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
    for(const call of calls){gl.uniform3fv(loc.tint,call.color);uploadDraw(call.data);}
    // Scene is rebuilt each frame to keep tile edits and multiplayer state live.
    raf=requestAnimationFrame(frame);
