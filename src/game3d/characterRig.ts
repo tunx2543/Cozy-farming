@@ -281,6 +281,17 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   torsoMesh.bind(skeleton, new THREE.Matrix4());
 
   // Outfit layers attached to Spine/Chest bones
+  // Soft neck and pelvis volumes overlap the torso to hide the "stacked parts" look.
+  const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.10, 5, 14), skinMat);
+  neck.position.set(0, 0.015, 0.005);
+  headBone.add(neck);
+  neck.castShadow = true;
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), pantsMat);
+  pelvis.scale.set(0.205, 0.145, 0.145);
+  pelvis.position.set(0, -0.045, 0);
+  hips.add(pelvis);
+  pelvis.castShadow = true;
+
   const outfitGroup = new THREE.Group();
   chest.add(outfitGroup);
 
@@ -437,8 +448,12 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   // Arms & Hands
   const buildArm = (side: -1 | 1) => {
     const g = new THREE.Group();
-    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 5, 12), shirtMat);
-    sleeve.position.y = -0.12;
+    // Rounded shoulder cap overlaps the chest and sleeve, creating a continuous silhouette.
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.092, 16, 14), shirtMat);
+    shoulder.scale.set(1.08, 1.0, 0.96);
+    shoulder.position.set(-side * 0.018, -0.015, 0);
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.071, 0.15, 6, 14), shirtMat);
+    sleeve.position.y = -0.13;
     const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.105, 5, 12), skinMat);
     forearm.position.y = -0.3;
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 12), skinMat);
@@ -446,7 +461,7 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
     hand.position.y = -0.41;
     sleeve.castShadow = true;
     forearm.castShadow = true;
-    g.add(sleeve, forearm, hand);
+    g.add(shoulder, sleeve, forearm, hand);
     g.position.x = side * 0.02;
     return { g, hand };
   };
@@ -463,7 +478,9 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   // Legs & Boots
   const buildLeg = () => {
     const g = new THREE.Group();
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.19, 5, 12), pantsMat);
+    const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.086, 16, 14), pantsMat);
+    hipJoint.position.y = -0.045;
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.20, 6, 14), pantsMat);
     thigh.position.y = -0.18;
     const boot = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), bootMat);
     boot.scale.set(0.078, 0.085, 0.12);
@@ -476,7 +493,7 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
     sole.position.set(0, -0.49, 0.055);
     thigh.castShadow = true;
     boot.castShadow = true;
-    g.add(thigh, boot, sole);
+    g.add(hipJoint, thigh, boot, sole);
     return g;
   };
   leftLeg.add(buildLeg());
