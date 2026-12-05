@@ -5,12 +5,15 @@ import {
   advanceAllTilesDay,
   advanceCalendarDay,
   calculateGuildLevel,
+  createCaveGrid,
   createInitialAnimals,
   createInitialFarmGrid,
   createSeedGuilds,
   getGuildBuffs,
   pickWeatherForSeason,
+  seedCaveOres,
 } from '../game/rules';
+import { isCaveMapId, isWorldMapId } from '../game/worldMaps';
 import type {
   AnimalEntity,
   AnimalKind,
@@ -77,16 +80,47 @@ function createSeedMarket(): MarketListing[] {
 
 function createFreshRoom(roomId: string): RoomState {
   const requestedMapId = roomId.includes('::') ? roomId.split('::')[0] : 'meadow';
-  const mapId = (['meadow', 'whisperwood', 'moonlake', 'goldenfield', 'frostpeak', 'suncoast'] as const).includes(requestedMapId as any)
-    ? (requestedMapId as RoomState['mapId']) || 'meadow'
-    : 'meadow';
+  const mapId = isWorldMapId(requestedMapId) ? requestedMapId : 'meadow';
+  const isCave = isCaveMapId(mapId);
+
   const season: RoomState['season'] =
-    mapId === 'frostpeak' ? 'winter'
-      : mapId === 'goldenfield' ? 'autumn'
-        : mapId === 'suncoast' || mapId === 'moonlake' ? 'summer'
+    mapId === 'frostpeak'
+      ? 'winter'
+      : mapId === 'goldenfield'
+        ? 'autumn'
+        : mapId === 'suncoast' || mapId === 'moonlake'
+          ? 'summer'
           : 'spring';
+
+  if (isCave) {
+    return {
+      roomId,
+      mapId,
+      width: 28,
+      height: 18,
+      year: 1,
+      season: 'spring',
+      day: 1,
+      weather: 'sunny',
+      tomorrowWeather: 'sunny',
+      tiles: createCaveGrid(mapId),
+      animals: [],
+      festivalAttendees: [],
+      lastUpdated: Date.now(),
+    };
+  }
+
   const tiles = createInitialFarmGrid();
-  const starterCrop = mapId === 'frostpeak' ? 'winter_radish' : mapId === 'suncoast' || mapId === 'moonlake' ? 'tomato' : 'turnip';
+  const starterCrop =
+    mapId === 'frostpeak'
+      ? 'winter_radish'
+      : mapId === 'suncoast' || mapId === 'moonlake'
+        ? 'tomato'
+        : mapId === 'sakura_ridge'
+          ? 'strawberry'
+          : mapId === 'lavender_vale'
+            ? 'moonflower'
+            : 'turnip';
   const starterPlot = tiles.find((tile) => tile.x === 5 && tile.y === 7);
   if (starterPlot?.crop) starterPlot.crop.cropId = starterCrop;
   const addTree = (x: number, y: number) => {
@@ -108,6 +142,10 @@ function createFreshRoom(roomId: string): RoomState {
   } else if (mapId === 'suncoast') {
     [[8, 1], [9, 1], [10, 1], [24, 5], [25, 5], [8, 15], [9, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
     [[25, 11], [26, 11], [25, 12], [26, 12]].forEach(([x, y]) => addWater(x, y));
+  } else if (mapId === 'sakura_ridge') {
+    [[8, 1], [9, 1], [10, 1], [8, 3], [9, 4], [24, 5], [25, 5], [8, 15], [9, 15], [24, 14], [25, 15]].forEach(([x, y]) => addTree(x, y));
+  } else if (mapId === 'lavender_vale') {
+    [[8, 1], [9, 1], [10, 1], [11, 2], [24, 5], [25, 5], [24, 6], [8, 15], [9, 15], [24, 15]].forEach(([x, y]) => addTree(x, y));
   }
   return {
     roomId,
@@ -135,6 +173,7 @@ export class WorldStore {
   }
 
   private upgradeRoomDefaults(room: RoomState): boolean {
+    if (isCaveMapId(room.mapId)) return false;
     let changed = false;
     // Ensure windmill exists on legacy saved rooms
     const hasWindmill = room.tiles.some((t) => t.buildingId === 'windmill');
@@ -253,6 +292,15 @@ export class WorldStore {
     if (!this.data.rooms[cleanId]) {
       this.data.rooms[cleanId] = createFreshRoom(cleanId);
       this.scheduleSave();
+    } else {
+      const existing = this.data.rooms[cleanId];
+      if (isCaveMapId(existing.mapId)) {
+        const remainingOres = existing.tiles.filter((t) => t.rock && t.ore).length;
+        if (remainingOres < 4) {
+          seedCaveOres(existing.tiles, existing.mapId!);
+          this.scheduleSave();
+        }
+      }
     }
     return this.data.rooms[cleanId];
   }
@@ -275,7 +323,8 @@ export class WorldStore {
         | 'harvest'
         | 'fertilize'
         | 'place_gadget'
-        | 'clear';
+        | 'clear'
+        | 'mine';
       tx: number;
       ty: number;
       itemId?: string;
@@ -322,10 +371,34 @@ export class WorldStore {
       return { ok: false, changedTiles: [] };
     }
 
+    if (payload.action === 'mine') {
+      if (!tile.rock && !tile.ore) {
+        return { ok: false, changedTiles: [], messageTh: 'ตรงนี้ไม่มีก้อนหินหรือสายแร่ให้ขุด' };
+      }
+      const oreKind = tile.ore || 'stone';
+      const itemId = oreKind === 'stone' ? 'stone_ore' : oreKind;
+      const qty =
+        oreKind === 'stone' || oreKind === 'copper_ore' || oreKind === 'iron_ore'
+          ? Math.random() < 0.35
+            ? 2
+            : 1
+          : 1;
+      tile.rock = false;
+      tile.ore = null;
+      changed.push(tile);
+      this.scheduleSave();
+      return {
+        ok: true,
+        changedTiles: changed,
+        harvested: { itemId, quantity: qty, qualityBonus: 0 },
+      };
+    }
+
     if (payload.action === 'clear') {
       if (tile.weed || tile.rock || tile.crop?.wilted) {
         tile.weed = false;
         tile.rock = false;
+        tile.ore = null;
         if (tile.crop?.wilted) tile.crop = null;
         changed.push(tile);
         this.scheduleSave();
@@ -573,6 +646,14 @@ export class WorldStore {
 
     const result = advanceAllTilesDay(room.tiles, room.season, room.weather);
     room.tiles = result.tiles;
+
+    // Replenish cave ores across cave rooms each new day
+    for (const r of Object.values(this.data.rooms)) {
+      if (isCaveMapId(r.mapId)) {
+        seedCaveOres(r.tiles, r.mapId!);
+        r.lastUpdated = Date.now();
+      }
+    }
 
     // Reset animal daily flags and generate products
     room.animals = room.animals.map((a) => {

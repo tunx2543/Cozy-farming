@@ -12,7 +12,17 @@ export type TileKind =
   | 'water'
   | 'bridge'
   | 'tree'
-  | 'building';
+  | 'building'
+  | 'cave_wall';
+
+export type OreType =
+  | 'stone'
+  | 'copper_ore'
+  | 'iron_ore'
+  | 'gold_ore'
+  | 'amethyst_gem'
+  | 'emerald_gem'
+  | 'diamond_gem';
 
 export type GadgetType =
   | 'sprinkler'
@@ -66,6 +76,7 @@ export interface FarmTile {
   watered: boolean;
   weed: boolean;
   rock: boolean;
+  ore?: OreType | null;
   gadget: GadgetType | null;
   crop: PlantedCrop | null;
   buildingId?: string;
@@ -102,6 +113,7 @@ export interface ItemDef {
     | 'food'
     | 'special'
     | 'fish'
+    | 'mineral'
     | 'furniture';
   buyPrice?: number;
   sellPrice?: number;
@@ -247,7 +259,17 @@ export interface MarketListing {
   createdAt: number;
 }
 
-export type WorldMapId = 'meadow' | 'whisperwood' | 'moonlake' | 'goldenfield' | 'frostpeak' | 'suncoast';
+export type WorldMapId =
+  | 'meadow'
+  | 'whisperwood'
+  | 'moonlake'
+  | 'goldenfield'
+  | 'frostpeak'
+  | 'suncoast'
+  | 'sakura_ridge'
+  | 'lavender_vale'
+  | 'crystal_cave'
+  | 'deep_cavern';
 
 export interface RoomState {
   roomId: string;

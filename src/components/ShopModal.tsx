@@ -42,7 +42,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const buyableItems = Object.values(ITEMS).filter((item) => {
     if (typeof item.buyPrice !== 'number' || item.buyPrice <= 0) return false;
     if (buyCategory === 'seed') return item.category === 'seed';
-    if (buyCategory === 'decor') return item.category === 'gadget' || item.id === 'fishing_rod';
+    if (buyCategory === 'decor') {
+      return item.category === 'gadget' || item.id === 'fishing_rod' || item.id === 'pickaxe';
+    }
     if (buyCategory === 'furniture') return item.category === 'furniture';
     if (buyCategory === 'consumable') {
       return item.category === 'food' || item.category === 'gift' || item.category === 'special';

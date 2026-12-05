@@ -71,7 +71,27 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
       let highlight = '#86cf5b';
       let speck = '#a7e074';
 
-      if (mapId === 'suncoast') {
+      if (mapId === 'crystal_cave') {
+        base = '#3a3447';
+        mid = '#2c2738';
+        highlight = '#4b435c';
+        speck = '#8b5cf6';
+      } else if (mapId === 'deep_cavern') {
+        base = '#24353c';
+        mid = '#1a272d';
+        highlight = '#324852';
+        speck = '#10b981';
+      } else if (mapId === 'sakura_ridge') {
+        base = '#78b85c';
+        mid = '#62a348';
+        highlight = '#95cf78';
+        speck = '#fbcfe8';
+      } else if (mapId === 'lavender_vale') {
+        base = '#6ca868';
+        mid = '#58915a';
+        highlight = '#84bf7f';
+        speck = '#c084fc';
+      } else if (mapId === 'suncoast') {
         base = '#d4be82';
         mid = '#c5ae70';
         highlight = '#e3d096';

@@ -21,7 +21,6 @@ interface BagStorageModalProps {
   onEatItem: (itemId: string) => void;
   onDepositToStorage: (itemId: string, qty: number) => void;
   onWithdrawFromStorage: (itemId: string, qty: number) => void;
-  onChangeCharacter: (characterId: CharacterId) => void;
   onUpdateAppearance: (
     color: string,
     hatStyle: HatStyle,
@@ -48,7 +47,6 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
   onEatItem,
   onDepositToStorage,
   onWithdrawFromStorage,
-  onChangeCharacter,
   onUpdateAppearance,
 }) => {
   const [tab, setTab] = useState<'bag' | 'storage' | 'outfit'>(initialTab);
@@ -331,43 +329,12 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
                 </div>
               </div>
 
-              {/* Character Selector, Outfit Color, Style, Hat & Accessories */}
+              {/* Outfit Color, Style, Hat & Accessories (Gender is locked from character creation) */}
               <div className="md:col-span-7 space-y-3.5">
-                <div className="p-3.5 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display font-bold text-sm text-[#2f1f14]">เลือกตัวละคร 3D (ชาย / หญิง)</h3>
-                    <span className="text-[10px] font-semibold text-[#15803d]">ไม่รีเซ็ตความคืบหน้าฟาร์ม</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onChangeCharacter('farmer_male')}
-                      className={`p-2 rounded-lg border-2 text-center font-display font-bold text-xs cursor-pointer ${
-                        currentCharacterId === 'farmer_male'
-                          ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
-                          : 'bg-[#f6ebd5] text-[#2f1f14] border-[#bfa074] hover:bg-[#fffdf7]'
-                      }`}
-                    >
-                      ชาวไร่ชาย (Male)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeCharacter('farmer_female')}
-                      className={`p-2 rounded-lg border-2 text-center font-display font-bold text-xs cursor-pointer ${
-                        currentCharacterId === 'farmer_female'
-                          ? 'bg-[#9d174d] text-[#fdf2f8] border-[#500724]'
-                          : 'bg-[#f6ebd5] text-[#2f1f14] border-[#bfa074] hover:bg-[#fdf2f8]'
-                      }`}
-                    >
-                      ชาวไร่หญิง (Female)
-                    </button>
-                  </div>
-                </div>
-
                 {currentCharacterId === 'farmer_female' && (
                   <div className="p-3 rounded-xl bg-[#fdf2f8] border-2 border-[#f472b6] text-xs text-[#831843]">
                     ตัวละครชาวไร่หญิงใช้โมเดล 3D ทรงผม และชุดต้นฉบับอย่างสมบูรณ์
-                    (การเปลี่ยนสีเสื้อและหมวกด้านล่างจะใช้สำหรับตัวละครชาวไร่ชาย)
+                    (การเปลี่ยนสีเสื้อและหมวกด้านล่างจะใช้สำหรับตัวละครชาวไร่ชาย · เลือกเพศได้ที่หน้าสร้างตัวละครหน้าเกมเท่านั้น)
                   </div>
                 )}
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { VILLAGERS } from '../game/catalog';
+import { isCaveMapId } from '../game/worldMaps';
 import type { OnlinePlayer, RoomState } from '../game/types';
 
 interface FarmMiniMapProps {
@@ -29,13 +30,23 @@ export const FarmMiniMap: React.FC<FarmMiniMapProps> = ({
     canvas.width = room.width * scale;
     canvas.height = room.height * scale;
     ctx.imageSmoothingEnabled = false;
+    const caveRoom = isCaveMapId(room.mapId);
 
     for (const t of room.tiles) {
-      let color = room.season === 'winter' ? '#d8eaf2' : room.season === 'autumn' ? '#c28d45' : '#6ab04c';
-      if (t.kind === 'water') color = '#38bdf8';
+      let color = caveRoom
+        ? room.mapId === 'deep_cavern'
+          ? '#292238'
+          : '#3b3347'
+        : room.season === 'winter'
+          ? '#d8eaf2'
+          : room.season === 'autumn'
+            ? '#c28d45'
+            : '#6ab04c';
+      if (t.kind === 'water') color = caveRoom ? '#0284c7' : '#38bdf8';
       else if (t.kind === 'bridge') color = '#b8763e';
-      else if (t.kind === 'path') color = '#e6c68f';
+      else if (t.kind === 'path') color = caveRoom ? '#5e556e' : '#e6c68f';
       else if (t.kind === 'plaza') color = '#cfc0a7';
+      else if (t.kind === 'cave_wall') color = room.mapId === 'deep_cavern' ? '#14101f' : '#211b2c';
       else if (t.kind === 'farmable') {
         color = t.crop ? '#22c55e' : t.watered ? '#5c3c28' : t.tilled ? '#8d5b34' : '#b88b58';
       } else if (t.kind === 'tree') {
@@ -45,12 +56,29 @@ export const FarmMiniMap: React.FC<FarmMiniMapProps> = ({
       }
       ctx.fillStyle = color;
       ctx.fillRect(t.x * scale, t.y * scale, scale, scale);
+      if (t.ore) {
+        ctx.fillStyle =
+          t.ore === 'diamond_gem'
+            ? '#67e8f9'
+            : t.ore === 'emerald_gem'
+              ? '#34d399'
+              : t.ore === 'gold_ore'
+                ? '#facc15'
+                : t.ore === 'amethyst_gem'
+                  ? '#c084fc'
+                  : t.ore === 'iron_ore'
+                    ? '#cbd5e1'
+                    : '#fb923c';
+        ctx.fillRect(t.x * scale, t.y * scale, scale, scale);
+      }
     }
 
-    // Villager dots
-    for (const v of Object.values(VILLAGERS)) {
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(Math.floor(v.homeX) * scale, Math.floor(v.homeY) * scale, scale, scale);
+    // Villager dots (surface maps only)
+    if (!caveRoom) {
+      for (const v of Object.values(VILLAGERS)) {
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(Math.floor(v.homeX) * scale, Math.floor(v.homeY) * scale, scale, scale);
+      }
     }
 
     // Remote peers

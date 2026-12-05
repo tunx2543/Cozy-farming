@@ -5,7 +5,10 @@ import {
   BookOpen,
   Fish,
   Flower2,
+  Gem,
   LampFloor,
+  Mountain,
+  Pickaxe,
   Soup,
   Utensils,
 } from 'lucide-react';
@@ -47,6 +50,59 @@ export const ItemIcon: React.FC<ItemIconProps> = ({
         className={`inline-flex items-center justify-center shrink-0 ${className}`}
       >
         <FishingRodSvg size={size} />
+      </span>
+    );
+  }
+
+  if (resolvedId === 'pickaxe') {
+    return (
+      <span
+        style={{ width: size, height: size }}
+        className={`inline-flex items-center justify-center rounded-md bg-[#e2e8f0] text-[#334155] shrink-0 ${className}`}
+      >
+        <Pickaxe size={Math.round(size * 0.72)} />
+      </span>
+    );
+  }
+
+  if (
+    resolvedId === 'stone_ore' ||
+    resolvedId === 'copper_ore' ||
+    resolvedId === 'iron_ore' ||
+    resolvedId === 'gold_ore'
+  ) {
+    const styleMap: Record<string, string> = {
+      stone_ore: 'bg-[#e2e8f0] text-[#475569]',
+      copper_ore: 'bg-[#ffedd5] text-[#c2410c]',
+      iron_ore: 'bg-[#dbeafe] text-[#1e40af]',
+      gold_ore: 'bg-[#fef3c7] text-[#b45309]',
+    };
+    return (
+      <span
+        style={{ width: size, height: size }}
+        className={`inline-flex items-center justify-center rounded-md ${styleMap[resolvedId]} shrink-0 ${className}`}
+      >
+        <Mountain size={Math.round(size * 0.72)} />
+      </span>
+    );
+  }
+
+  if (
+    resolvedId === 'amethyst_gem' ||
+    resolvedId === 'emerald_gem' ||
+    resolvedId === 'diamond_gem'
+  ) {
+    const gemMap: Record<string, string> = {
+      amethyst_gem: 'bg-[#f3e8ff] text-[#7e22ce]',
+      emerald_gem: 'bg-[#dcfce7] text-[#15803d]',
+      diamond_gem: 'bg-[#cffafe] text-[#0891b2]',
+    };
+    return (
+      <span
+        style={{ width: size, height: size }}
+        className={`inline-flex items-center justify-center rounded-md ${gemMap[resolvedId]} shrink-0 ${className}`}
+      >
+        <Gem size={Math.round(size * 0.72)} />
       </span>
     );
   }

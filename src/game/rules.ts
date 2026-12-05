@@ -14,9 +14,11 @@ import type {
   FarmTile,
   FestivalDef,
   GuildData,
+  OreType,
   Season,
   WeatherEffect,
   WeatherType,
+  WorldMapId,
 } from './types';
 
 export function createInitialFarmGrid(
@@ -153,6 +155,127 @@ export function createInitialFarmGrid(
     };
   }
 
+  return tiles;
+}
+
+function pickCaveOreType(mapId: WorldMapId, rng: () => number): OreType {
+  const r = rng();
+  if (mapId === 'deep_cavern') {
+    if (r < 0.14) return 'diamond_gem';
+    if (r < 0.34) return 'emerald_gem';
+    if (r < 0.56) return 'amethyst_gem';
+    if (r < 0.78) return 'gold_ore';
+    if (r < 0.92) return 'iron_ore';
+    return 'copper_ore';
+  }
+  if (r < 0.1) return 'amethyst_gem';
+  if (r < 0.22) return 'gold_ore';
+  if (r < 0.45) return 'iron_ore';
+  if (r < 0.76) return 'copper_ore';
+  return 'stone';
+}
+
+export function seedCaveOres(
+  tiles: FarmTile[],
+  mapId: WorldMapId,
+  rng: () => number = Math.random
+): number {
+  let seeded = 0;
+  for (const t of tiles) {
+    if (t.kind !== 'grass') continue;
+    // Keep spawn & portal corridors completely clear of ore boulders
+    if (t.x >= 13 && t.x <= 18 && t.y >= 7 && t.y <= 11) continue;
+    if (Math.hypot(t.x - 13, t.y - 1) <= 1.8) continue;
+    if (Math.hypot(t.x - 26, t.y - 9) <= 1.8) continue;
+    if (Math.hypot(t.x - 13, t.y - 16) <= 1.8) continue;
+    if (Math.hypot(t.x - 1, t.y - 9) <= 1.8) continue;
+    if (t.rock && t.ore) continue;
+    if (rng() < (mapId === 'deep_cavern' ? 0.2 : 0.18)) {
+      t.rock = true;
+      t.ore = pickCaveOreType(mapId, rng);
+      seeded++;
+    }
+  }
+  return seeded;
+}
+
+export function createCaveGrid(
+  mapId: WorldMapId,
+  width: number = MAP_WIDTH,
+  height: number = MAP_HEIGHT,
+  rng: () => number = Math.random
+): FarmTile[] {
+  const tiles: FarmTile[] = [];
+  const wallSet = new Set<string>();
+  const waterSet = new Set<string>();
+
+  // Natural cavern rock pillars forming winding mining chambers
+  const pillarGroups: Array<[number, number, number, number]> =
+    mapId === 'deep_cavern'
+      ? [
+          [4, 4, 6, 6],
+          [8, 12, 10, 14],
+          [17, 3, 19, 5],
+          [22, 12, 24, 14],
+          [4, 11, 5, 13],
+        ]
+      : [
+          [5, 3, 7, 5],
+          [9, 12, 11, 14],
+          [18, 4, 20, 6],
+          [21, 12, 23, 14],
+          [4, 12, 5, 14],
+        ];
+
+  for (const [x1, y1, x2, y2] of pillarGroups) {
+    for (let py = y1; py <= y2; py++) {
+      for (let px = x1; px <= x2; px++) {
+        wallSet.add(`${px},${py}`);
+      }
+    }
+  }
+
+  // Underground mineral pool for cave ambience & rare fishing
+  for (let wy = 5; wy <= 7; wy++) {
+    for (let wx = 22; wx <= 24; wx++) {
+      waterSet.add(`${wx},${wy}`);
+      wallSet.delete(`${wx},${wy}`);
+    }
+  }
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let kind: FarmTile['kind'] = 'grass';
+      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) {
+        kind = 'cave_wall';
+      } else if (wallSet.has(`${x},${y}`)) {
+        kind = 'cave_wall';
+      } else if (waterSet.has(`${x},${y}`)) {
+        kind = 'water';
+      } else if (
+        (y === 9 && x >= 1 && x <= 26) ||
+        (x === 13 && y >= 1 && y <= 16) ||
+        (x === 17 && y >= 8 && y <= 10)
+      ) {
+        kind = 'path';
+      }
+
+      tiles.push({
+        x,
+        y,
+        kind,
+        tilled: false,
+        watered: false,
+        weed: false,
+        rock: false,
+        ore: null,
+        gadget: null,
+        crop: null,
+      });
+    }
+  }
+
+  seedCaveOres(tiles, mapId, rng);
   return tiles;
 }
 
@@ -523,7 +646,12 @@ export function isTileWalkable(
   const resolved =
     tile && tile.x === tx && tile.y === ty ? tile : tiles.find((t) => t.x === tx && t.y === ty);
   if (!resolved) return false;
-  if (resolved.kind === 'water' || resolved.kind === 'tree' || resolved.kind === 'building') {
+  if (
+    resolved.kind === 'water' ||
+    resolved.kind === 'tree' ||
+    resolved.kind === 'building' ||
+    resolved.kind === 'cave_wall'
+  ) {
     return false;
   }
   if (resolved.gadget === 'fence' || resolved.gadget === 'stone_well') {

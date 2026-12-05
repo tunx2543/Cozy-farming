@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AnimalKind, FurnitureKind, GadgetType, Season, WorldMapId } from '../game/types';
+import type { AnimalKind, FurnitureKind, GadgetType, OreType, Season, WorldMapId } from '../game/types';
 import type { TextureLibrary } from './textures';
 
 export interface AnimalRig {
@@ -1446,10 +1446,129 @@ export function createBiomePortalModel(
   // Destination sign: players can identify the correct road before reaching the gate.
   const signBoard = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.64, 0.18), woodMat);
   signBoard.position.set(0, 3.34, 0);
-  const signFace = new THREE.Mesh(new THREE.PlaneGeometry(2.82, 0.46),
-    new THREE.MeshBasicMaterial({ map: createPortalSignTexture(destinationLabel), toneMapped: false }));
+  const signFaceMat = new THREE.MeshBasicMaterial({
+    map: createPortalSignTexture(destinationLabel),
+    toneMapped: false,
+  });
+  const signFace = new THREE.Mesh(new THREE.PlaneGeometry(2.82, 0.46), signFaceMat);
   signFace.position.set(0, 3.34, 0.101);
-  group.add(plinthL, plinthR, postL, postR, beam, lantern, signBoard, signFace);
+  const signFaceBack = new THREE.Mesh(new THREE.PlaneGeometry(2.82, 0.46), signFaceMat);
+  signFaceBack.position.set(0, 3.34, -0.101);
+  signFaceBack.rotation.y = Math.PI;
+  group.add(plinthL, plinthR, postL, postR, beam, lantern, signBoard, signFace, signFaceBack);
+  group.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return group;
+}
+
+export function createOreNodeModel(oreKind: OreType, tex: TextureLibrary): THREE.Group {
+  const group = new THREE.Group();
+  const baseMat = new THREE.MeshStandardMaterial({
+    map: tex.getStone(),
+    color: '#52525b',
+    roughness: 0.9,
+  });
+
+  const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), baseMat);
+  boulder.scale.set(1.18, 0.84, 1.05);
+  boulder.position.y = 0.34;
+  group.add(boulder);
+
+  const subBoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), baseMat);
+  subBoulder.position.set(0.32, 0.2, 0.16);
+  group.add(subBoulder);
+
+  const oreSpecs: Record<OreType, { color: string; emissive: string; emissiveIntensity: number; crystal: boolean }> = {
+    stone: { color: '#9ca3af', emissive: '#000000', emissiveIntensity: 0, crystal: false },
+    copper_ore: { color: '#ea580c', emissive: '#7c2d12', emissiveIntensity: 0.18, crystal: false },
+    iron_ore: { color: '#93c5fd', emissive: '#1d4ed8', emissiveIntensity: 0.2, crystal: false },
+    gold_ore: { color: '#facc15', emissive: '#a16207', emissiveIntensity: 0.34, crystal: false },
+    amethyst_gem: { color: '#c084fc', emissive: '#7e22ce', emissiveIntensity: 0.65, crystal: true },
+    emerald_gem: { color: '#34d399', emissive: '#047857', emissiveIntensity: 0.65, crystal: true },
+    diamond_gem: { color: '#67e8f9', emissive: '#0891b2', emissiveIntensity: 0.8, crystal: true },
+  };
+  const spec = oreSpecs[oreKind];
+  const oreMat = new THREE.MeshStandardMaterial({
+    color: spec.color,
+    emissive: spec.emissive,
+    emissiveIntensity: spec.emissiveIntensity,
+    roughness: spec.crystal ? 0.18 : 0.36,
+    metalness: spec.crystal ? 0.25 : 0.72,
+  });
+
+  const offsets: Array<[number, number, number, number]> = [
+    [-0.18, 0.56, 0.12, 0.35],
+    [0.18, 0.52, -0.1, -0.3],
+    [0.02, 0.62, -0.22, 0.12],
+    [-0.08, 0.44, 0.3, 0.45],
+  ];
+  offsets.forEach(([ox, oy, oz, rot], idx) => {
+    const mesh = spec.crystal
+      ? new THREE.Mesh(new THREE.OctahedronGeometry(0.16 - idx * 0.015, 0), oreMat)
+      : new THREE.Mesh(new THREE.DodecahedronGeometry(0.14 - idx * 0.01, 0), oreMat);
+    mesh.position.set(ox, oy, oz);
+    if (spec.crystal) {
+      mesh.scale.set(0.85, 1.55, 0.85);
+    }
+    mesh.rotation.set(rot, idx * 1.1, rot * 0.6);
+    group.add(mesh);
+  });
+
+  group.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return group;
+}
+
+export function createCaveWallModel(
+  tx: number,
+  ty: number,
+  mapId: WorldMapId,
+  tex: TextureLibrary
+): THREE.Group {
+  const group = new THREE.Group();
+  const isDeep = mapId === 'deep_cavern';
+  const rockMat = new THREE.MeshStandardMaterial({
+    map: tex.getStone(),
+    color: isDeep ? '#2a3640' : '#3d364d',
+    roughness: 0.94,
+  });
+
+  const seed = ((tx * 37 + ty * 73) % 10) / 10;
+  const h = 2.15 + seed * 1.35;
+  const mainPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 1.08, h, 7), rockMat);
+  mainPillar.position.y = h * 0.5;
+  mainPillar.rotation.y = seed * Math.PI * 2;
+  group.add(mainPillar);
+
+  const sideRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62 + seed * 0.16, 0), rockMat);
+  sideRock.scale.set(1.15, 0.88, 1.0);
+  sideRock.position.set((seed - 0.5) * 0.6, 0.46, (0.5 - seed) * 0.5);
+  group.add(sideRock);
+
+  if ((tx + ty) % 3 === 0) {
+    const crystalColor = isDeep ? '#34d399' : '#a855f7';
+    const crystalMat = new THREE.MeshStandardMaterial({
+      color: crystalColor,
+      emissive: crystalColor,
+      emissiveIntensity: 0.72,
+      roughness: 0.2,
+      metalness: 0.25,
+    });
+    const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), crystalMat);
+    shard.scale.set(0.75, 1.7, 0.75);
+    shard.position.set(0.45, 0.92, 0.35);
+    shard.rotation.z = -0.32;
+    group.add(shard);
+  }
+
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;

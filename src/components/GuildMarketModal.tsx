@@ -61,7 +61,8 @@ export const GuildMarketModal: React.FC<GuildMarketModalProps> = ({
       (def.category === 'produce' ||
         def.category === 'animal_product' ||
         def.category === 'gadget' ||
-        def.category === 'food')
+        def.category === 'food' ||
+        def.category === 'mineral')
     );
   });
 

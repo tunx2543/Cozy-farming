@@ -55,7 +55,8 @@ export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
         def.category === 'animal_product' ||
         def.category === 'gift' ||
         def.category === 'food' ||
-        def.category === 'fish')
+        def.category === 'fish' ||
+        def.category === 'mineral')
     );
   });
 

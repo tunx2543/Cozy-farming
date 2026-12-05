@@ -110,6 +110,21 @@ export function buildHeldToolMesh(toolId: string): THREE.Group {
     blade.position.set(0, -0.26, 0.56);
     blade.rotation.x = -0.2;
     group.add(handle, collar, blade);
+  } else if (toolId === 'pickaxe') {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.86, 8), woodMat);
+    handle.rotation.x = Math.PI * 0.38;
+    handle.position.set(0, -0.04, 0.27);
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.11), metalMat);
+    collar.position.set(0, -0.26, 0.55);
+    const pickLeft = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.24, 6), metalMat);
+    pickLeft.rotation.z = Math.PI / 2;
+    pickLeft.rotation.y = 0.15;
+    pickLeft.position.set(-0.16, -0.27, 0.55);
+    const pickRight = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.24, 6), metalMat);
+    pickRight.rotation.z = -Math.PI / 2;
+    pickRight.rotation.y = -0.15;
+    pickRight.position.set(0.16, -0.27, 0.55);
+    group.add(handle, collar, pickLeft, pickRight);
   } else if (toolId === 'watering_can') {
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.24, 12), copperMat);
     body.position.set(0, -0.1, 0.14);

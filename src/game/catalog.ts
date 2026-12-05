@@ -193,6 +193,7 @@ export const ITEMS: Record<string, ItemDef> = {
   watering_can: { id: 'watering_can', nameTh: 'บัวรดน้ำ', category: 'tool', descriptionTh: 'รดน้ำพืชผัก (กดข้างบ่อน้ำเพื่อเติม)' },
   hand: { id: 'hand', nameTh: 'ตะกร้าเก็บเกี่ยว', category: 'tool', descriptionTh: 'เก็บเกี่ยวผลผลิตและดูแลสัตว์เลี้ยง' },
   fishing_rod: { id: 'fishing_rod', nameTh: 'เบ็ดตกปลา', category: 'tool', buyPrice: 120, shopLevelRequired: 1, descriptionTh: 'ใช้ตกปลาที่ริมแม่น้ำ สระน้ำ หรือท่าเรือ' },
+  pickaxe: { id: 'pickaxe', nameTh: 'อีเต้อขุดแร่', category: 'tool', buyPrice: 140, shopLevelRequired: 1, descriptionTh: 'ใช้ขุดหินและสายแร่ในถ้ำคริสตัลและเหมืองลึก' },
 
   // Seeds
   seed_turnip: { id: 'seed_turnip', nameTh: 'เมล็ดหัวผักกาด', category: 'seed', buyPrice: 20, shopLevelRequired: 1, cropId: 'turnip', descriptionTh: 'ปลูกฤดูใบไม้ผลิ/ร่วง (2 วัน)' },
@@ -219,6 +220,15 @@ export const ITEMS: Record<string, ItemDef> = {
   crucian_carp: { id: 'crucian_carp', nameTh: 'ปลาตะเพียนเงิน', category: 'fish', sellPrice: 70, staminaRestore: 15, descriptionTh: 'ปลาน้ำจืดจากแม่น้ำซันเวล' },
   river_trout: { id: 'river_trout', nameTh: 'ปลาเทราต์สายรุ้ง', category: 'fish', sellPrice: 125, staminaRestore: 25, descriptionTh: 'ปลาเนื้อนุ่มจากทะเลสาบใส' },
   golden_koi: { id: 'golden_koi', nameTh: 'ปลาคาร์ปทองคำ', category: 'fish', sellPrice: 280, staminaRestore: 35, descriptionTh: 'ปลาหายากนำโชคแห่งหุบเขา' },
+
+  // Minerals, Ores & Gems (from Mining Caves)
+  stone_ore: { id: 'stone_ore', nameTh: 'หินแร่ดิบ', category: 'mineral', sellPrice: 18, descriptionTh: 'ก้อนหินจากถ้ำ ขายได้ราคาเบาๆ' },
+  copper_ore: { id: 'copper_ore', nameTh: 'แร่ทองแดง', category: 'mineral', sellPrice: 48, descriptionTh: 'สายแร่ทองแดงพบได้ทั่วไปในถ้ำคริสตัล' },
+  iron_ore: { id: 'iron_ore', nameTh: 'แร่เหล็กบริสุทธิ์', category: 'mineral', sellPrice: 85, descriptionTh: 'แร่โลหะแข็งแรงจากชั้นหินลึก' },
+  gold_ore: { id: 'gold_ore', nameTh: 'แร่ทองคำ', category: 'mineral', sellPrice: 175, descriptionTh: 'แร่ทองคำเปล่งประกายจากเหมืองลึก' },
+  amethyst_gem: { id: 'amethyst_gem', nameTh: 'อเมทิสต์ม่วง', category: 'mineral', sellPrice: 210, descriptionTh: 'อัญมณีสีม่วงเรืองแสง ของขวัญที่สาวๆ ชื่นชอบ' },
+  emerald_gem: { id: 'emerald_gem', nameTh: 'มรกตเขียว', category: 'mineral', sellPrice: 320, descriptionTh: 'อัญมณีสีเขียวมรกตล้ำค่าแห่งเหมืองลึก' },
+  diamond_gem: { id: 'diamond_gem', nameTh: 'เพชรประกายดาว', category: 'mineral', sellPrice: 540, descriptionTh: 'อัญมณีหายากที่สุดในเหมืองอัญมณีลึก มูลค่าสูงมาก!' },
 
   // Animal products
   egg: { id: 'egg', nameTh: 'ไข่ไก่สด', category: 'animal_product', sellPrice: 65, staminaRestore: 18, descriptionTh: 'ไข่ไก่ฟาร์มสดใหม่ทุกเช้า' },
@@ -266,8 +276,8 @@ export const VILLAGERS: Record<string, VillagerDef> = {
     isBachelorette: true,
     homeX: 20,
     homeY: 9,
-    lovedItems: ['strawberry', 'moonflower', 'flower_bouquet'],
-    likedItems: ['turnip', 'egg', 'milk', 'sweet_potato'],
+    lovedItems: ['strawberry', 'moonflower', 'flower_bouquet', 'amethyst_gem', 'diamond_gem'],
+    likedItems: ['turnip', 'egg', 'milk', 'sweet_potato', 'emerald_gem'],
     personalityTh: 'ร่าเริง อ่อนหวาน รักดอกไม้และการอบขนม',
     dialogues: [
       'สวัสดีจ้า! วันนี้อากาศที่หุบเขาสดชื่นดีจังเลยนะ',
@@ -291,8 +301,8 @@ export const VILLAGERS: Record<string, VillagerDef> = {
     isBachelorette: true,
     homeX: 23,
     homeY: 12,
-    lovedItems: ['tomato', 'moonflower', 'flower_bouquet'],
-    likedItems: ['turnip', 'pumpkin', 'winter_radish'],
+    lovedItems: ['tomato', 'moonflower', 'flower_bouquet', 'emerald_gem', 'diamond_gem'],
+    likedItems: ['turnip', 'pumpkin', 'winter_radish', 'amethyst_gem'],
     personalityTh: 'สุภาพ ช่างสังเกต เชี่ยวชาญสมุนไพรและสภาพอากาศ',
     dialogues: [
       'สวัสดีค่ะ ฉันกำลังบันทึกผลกระทบของสภาพอากาศต่อพืชอยู่พอดีเลย',
@@ -316,8 +326,8 @@ export const VILLAGERS: Record<string, VillagerDef> = {
     isBachelorette: true,
     homeX: 18,
     homeY: 6,
-    lovedItems: ['corn', 'pumpkin', 'milk', 'flower_bouquet'],
-    likedItems: ['egg', 'wool', 'sweet_potato'],
+    lovedItems: ['corn', 'pumpkin', 'milk', 'flower_bouquet', 'diamond_gem'],
+    likedItems: ['egg', 'wool', 'sweet_potato', 'gold_ore', 'emerald_gem'],
     personalityTh: 'กระฉับกระเฉง ใจดี รักสัตว์และงานช่างไม้',
     dialogues: [
       'โย่ว! ฟาร์มของนายดูคึกคักขึ้นเยอะเลยนะ ช่วงนี้สัตว์เลี้ยงน่ารักมาก!',
@@ -341,8 +351,8 @@ export const VILLAGERS: Record<string, VillagerDef> = {
     isBachelorette: false,
     homeX: 22,
     homeY: 5,
-    lovedItems: ['milk', 'pumpkin', 'moonflower'],
-    likedItems: ['turnip', 'corn', 'egg'],
+    lovedItems: ['milk', 'pumpkin', 'moonflower', 'gold_ore', 'diamond_gem'],
+    likedItems: ['turnip', 'corn', 'egg', 'copper_ore', 'iron_ore'],
     personalityTh: 'ใจดี รอบรู้ เป็นศูนย์รวมจิตใจของชาวบ้าน',
     dialogues: [
       'ยินดีต้อนรับสู่หุบเขาแสงตะวัน! ร้านของลุงอัปเกรดได้นะถ้าฟาร์มเติบโตขึ้น',

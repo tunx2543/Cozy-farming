@@ -1,8 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Compass, MapPin, Sprout, X } from 'lucide-react';
 import { VILLAGERS } from '../game/catalog';
-import { getConnectedWorldMaps, WORLD_MAPS } from '../game/worldMaps';
-import type { OnlinePlayer, RoomState, WorldMapId } from '../game/types';
+import { getConnectedWorldMaps, isCaveMapId, type PortalDirection, WORLD_MAP_ROUTES, WORLD_MAPS } from '../game/worldMaps';
+import type { OnlinePlayer, OreType, RoomState, WorldMapId } from '../game/types';
 
 interface WorldMapModalProps {
   room: RoomState | null;
@@ -27,6 +27,29 @@ const LANDMARKS = [
   { name: 'ตลาดกิลด์', tx: 19.0, ty: 14.5, color: '#a855f7' },
 ];
 
+const CAVE_LANDMARKS = [
+  { name: 'โถงแร่เหนือ', tx: 8.0, ty: 5.5, color: '#c084fc' },
+  { name: 'บ่อน้ำใต้ดิน', tx: 14.0, ty: 9.0, color: '#38bdf8' },
+  { name: 'สายแร่อัญมณี', tx: 20.5, ty: 12.5, color: '#34d399' },
+];
+
+const PORTAL_COORDS: Record<PortalDirection, { tx: number; ty: number }> = {
+  north: { tx: 13, ty: 1 },
+  east: { tx: 26, ty: 9 },
+  south: { tx: 13, ty: 16 },
+  west: { tx: 1, ty: 9 },
+};
+
+const ORE_DOT_COLORS: Record<OreType, string> = {
+  stone: '#a8a29e',
+  copper_ore: '#fb923c',
+  iron_ore: '#cbd5e1',
+  gold_ore: '#facc15',
+  amethyst_gem: '#c084fc',
+  emerald_gem: '#34d399',
+  diamond_gem: '#67e8f9',
+};
+
 export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   room,
   playerX,
@@ -39,6 +62,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const currentBiome = room?.mapId || 'meadow';
+  const isCave = isCaveMapId(currentBiome);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -50,13 +74,23 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     canvas.width = room.width * scale;
     canvas.height = room.height * scale;
     ctx.imageSmoothingEnabled = false;
+    const caveRoom = isCaveMapId(room.mapId);
 
     for (const t of room.tiles) {
-      let color = room.season === 'winter' ? '#dbeafe' : room.season === 'autumn' ? '#c28d45' : '#6ab04c';
-      if (t.kind === 'water') color = '#2ea3e0';
+      let color = caveRoom
+        ? room.mapId === 'deep_cavern'
+          ? '#292238'
+          : '#3b3347'
+        : room.season === 'winter'
+          ? '#dbeafe'
+          : room.season === 'autumn'
+            ? '#c28d45'
+            : '#6ab04c';
+      if (t.kind === 'water') color = caveRoom ? '#0284c7' : '#2ea3e0';
       else if (t.kind === 'bridge') color = '#b8763e';
-      else if (t.kind === 'path') color = '#e6c68f';
+      else if (t.kind === 'path') color = caveRoom ? '#5e556e' : '#e6c68f';
       else if (t.kind === 'plaza') color = '#cfc0a7';
+      else if (t.kind === 'cave_wall') color = room.mapId === 'deep_cavern' ? '#14101f' : '#211b2c';
       else if (t.kind === 'farmable') {
         color = t.crop ? '#22c55e' : t.watered ? '#5c3c28' : t.tilled ? '#8d5b34' : '#be925f';
       } else if (t.kind === 'tree') {
@@ -66,15 +100,26 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
       }
       ctx.fillStyle = color;
       ctx.fillRect(t.x * scale, t.y * scale, scale, scale);
+
+      if (t.ore) {
+        ctx.fillStyle = ORE_DOT_COLORS[t.ore] || '#c084fc';
+        ctx.beginPath();
+        ctx.arc(t.x * scale + scale / 2, t.y * scale + scale / 2, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#181224';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else if (t.rock && caveRoom) {
+        ctx.fillStyle = '#9ca3af';
+        ctx.fillRect(t.x * scale + 5, t.y * scale + 5, scale - 10, scale - 10);
+      }
     }
 
-    // Connected Biome Portals
-    const portals = [
-      { tx: 13, ty: 1, label: 'ประตูเหนือ' },
-      { tx: 26, ty: 9, label: 'ประตูตะวันออก' },
-      { tx: 13, ty: 16, label: 'ประตูใต้' },
-    ];
-    for (const p of portals) {
+    // Connected Biome Portals (only directions active in WORLD_MAP_ROUTES)
+    const routes = (room.mapId ? WORLD_MAP_ROUTES[room.mapId] : undefined) || WORLD_MAP_ROUTES.meadow;
+    (Object.keys(routes) as PortalDirection[]).forEach((dir) => {
+      if (!routes[dir]) return;
+      const p = PORTAL_COORDS[dir];
       ctx.fillStyle = '#a855f7';
       ctx.beginPath();
       ctx.arc(p.tx * scale + scale / 2, p.ty * scale + scale / 2, 6, 0, Math.PI * 2);
@@ -82,27 +127,29 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.5;
       ctx.stroke();
-    }
+    });
 
-    // Villager markers
-    for (const v of Object.values(VILLAGERS)) {
-      const vx = v.homeX * scale + scale / 2;
-      const vy = v.homeY * scale + scale / 2;
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(vx, vy, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#4d2c14';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
+    if (!caveRoom) {
+      // Villager markers
+      for (const v of Object.values(VILLAGERS)) {
+        const vx = v.homeX * scale + scale / 2;
+        const vy = v.homeY * scale + scale / 2;
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(vx, vy, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#4d2c14';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
 
-    // Livestock dots
-    for (const a of room.animals) {
-      ctx.fillStyle = '#fffaf0';
-      ctx.beginPath();
-      ctx.arc(a.x * scale + scale / 2, a.y * scale + scale / 2, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+      // Livestock dots
+      for (const a of room.animals) {
+        ctx.fillStyle = '#fffaf0';
+        ctx.beginPath();
+        ctx.arc(a.x * scale + scale / 2, a.y * scale + scale / 2, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Co-op peers
@@ -120,7 +167,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
     // Landmark pills
     ctx.font = 'bold 10px "Noto Sans Thai", sans-serif';
     ctx.textAlign = 'center';
-    for (const lm of LANDMARKS) {
+    for (const lm of caveRoom ? CAVE_LANDMARKS : LANDMARKS) {
       const lx = lm.tx * scale;
       const ly = lm.ty * scale;
       const w = ctx.measureText(lm.name).width + 10;
@@ -128,7 +175,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
       ctx.beginPath();
       ctx.roundRect(lx - w / 2, ly - 8, w, 15, 4);
       ctx.fill();
-      ctx.strokeStyle = '#f5d08a';
+      ctx.strokeStyle = caveRoom ? '#c084fc' : '#f5d08a';
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.fillStyle = '#fff9e6';
@@ -206,18 +253,27 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   <span className="w-2.5 h-2.5 rounded-full bg-[#38bdf8]" />
                   เพื่อน
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#fde047]" />
-                  ชาวบ้าน
-                </span>
+                {isCave ? (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#c084fc] border border-[#181224]" />
+                    สายแร่อัญมณี
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#fde047]" />
+                    ชาวบ้าน
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#a855f7] border border-white" />
                   ประตูวาร์ป 3D
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#22c55e]" />
-                  แปลงพืช
-                </span>
+                {!isCave && (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#22c55e]" />
+                    แปลงพืช
+                  </span>
+                )}
               </div>
               <span className="text-[#f5d08a] font-semibold">{activeBiomeDef.taglineTh}</span>
             </div>

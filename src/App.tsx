@@ -58,6 +58,7 @@ import {
   calculateSellPrice,
   canProposeMarriage,
   canUpgradeShop,
+  createCaveGrid,
   createInitialAnimals,
   createInitialFarmGrid,
   getFestivalForDay,
@@ -70,7 +71,6 @@ import type {
   AccessoryStyle,
   AnimalEntity,
   AnimalKind,
-  CharacterId,
   ChatMessage,
   FarmTile,
   FurnitureKind,
@@ -85,7 +85,7 @@ import type {
   Season,
   WorldMapId,
 } from './game/types';
-import { WORLD_MAPS } from './game/worldMaps';
+import { isCaveMapId, isWorldMapId, WORLD_MAPS } from './game/worldMaps';
 import {
   type ContextPrompt,
   Farm3DViewport,
@@ -134,6 +134,7 @@ function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
       { itemId: 'watering_can', quantity: 1 },
       { itemId: 'hand', quantity: 1 },
       { itemId: 'fishing_rod', quantity: 1 },
+      { itemId: 'pickaxe', quantity: 1 },
       { itemId: 'seed_turnip', quantity: 5 },
       { itemId: 'seed_strawberry', quantity: 2 },
       { itemId: 'energy_bento', quantity: 1 },
@@ -168,13 +169,21 @@ function loadPlayerProgress(): PlayerProgress {
       const parsed = JSON.parse(raw) as PlayerProgress;
       if (parsed && parsed.playerId && Array.isArray(parsed.inventory)) {
         const hasRod = parsed.inventory.some((s) => s.itemId === 'fishing_rod');
-        const nextInv = hasRod
-          ? parsed.inventory
+        let nextInv = hasRod
+          ? [...parsed.inventory]
           : [
               ...parsed.inventory.slice(0, 3),
               { itemId: 'fishing_rod', quantity: 1 },
               ...parsed.inventory.slice(3),
             ];
+        if (!nextInv.some((s) => s.itemId === 'pickaxe')) {
+          const insertIdx = Math.min(4, nextInv.length);
+          nextInv = [
+            ...nextInv.slice(0, insertIdx),
+            { itemId: 'pickaxe', quantity: 1 },
+            ...nextInv.slice(insertIdx),
+          ];
+        }
         return {
           ...parsed,
           inventory: nextInv,
@@ -198,17 +207,8 @@ function loadPlayerProgress(): PlayerProgress {
 
 function createPreviewRoom(roomId: string): RoomState {
   const requestedMapId = roomId.includes('::') ? roomId.split('::')[0] : 'meadow';
-  const validIds: WorldMapId[] = [
-    'meadow',
-    'whisperwood',
-    'moonlake',
-    'goldenfield',
-    'frostpeak',
-    'suncoast',
-  ];
-  const mapId: WorldMapId = validIds.includes(requestedMapId as WorldMapId)
-    ? (requestedMapId as WorldMapId)
-    : 'meadow';
+  const mapId: WorldMapId = isWorldMapId(requestedMapId) ? requestedMapId : 'meadow';
+  const isCave = isCaveMapId(mapId);
   const season: Season =
     mapId === 'frostpeak'
       ? 'winter'
@@ -227,8 +227,8 @@ function createPreviewRoom(roomId: string): RoomState {
     day: 1,
     weather: mapId === 'frostpeak' ? 'snow' : 'sunny',
     tomorrowWeather: pickWeatherForSeason(season),
-    tiles: createInitialFarmGrid(),
-    animals: createInitialAnimals(),
+    tiles: isCave ? createCaveGrid(mapId) : createInitialFarmGrid(),
+    animals: isCave ? [] : createInitialAnimals(),
     festivalAttendees: [],
     lastUpdated: Date.now(),
   };
@@ -474,7 +474,8 @@ export default function App() {
               soundFx.playHarvest();
               addInventoryItem(msg.harvested.itemId, msg.harvested.quantity);
               const def = ITEMS[msg.harvested.itemId];
-              showToast(`เก็บเกี่ยว ${def?.nameTh || msg.harvested.itemId} x${msg.harvested.quantity}!`);
+              const verb = def?.category === 'mineral' ? 'ขุดแร่ได้' : 'เก็บเกี่ยว';
+              showToast(`${verb} ${def?.nameTh || msg.harvested.itemId} x${msg.harvested.quantity}!`);
             }
           } else if (msg.type === 'animal_updated') {
             setRoom((prev) =>
@@ -822,22 +823,6 @@ export default function App() {
     [sendWs, showToast]
   );
 
-  const handleChangeCharacter = useCallback(
-    (characterId: CharacterId) => {
-      setPlayer((prev) => ({
-        ...prev,
-        characterId,
-      }));
-      sendWs({ type: 'player_move', characterId });
-      showToast(
-        characterId === 'farmer_female'
-          ? 'เปลี่ยนตัวละครเป็นชาวไร่หญิง 3D แล้ว!'
-          : 'เปลี่ยนตัวละครเป็นชาวไร่ชาย 3D แล้ว!'
-      );
-    },
-    [sendWs, showToast]
-  );
-
   // Fishing flow
   const handleFishingAction = useCallback(() => {
     const curState = fishingStateRef.current;
@@ -943,6 +928,27 @@ export default function App() {
         }
         showToast('ตักน้ำใส่บัวรดน้ำเต็มแล้ว!');
         soundFx.playWater();
+        return;
+      }
+
+      const isCave = isCaveMapId(curRoom.mapId);
+      if (tile.ore || (tile.rock && (isCave || itemDef?.id === 'pickaxe'))) {
+        const hasPickaxe = curPlayer.inventory.some((s) => s.itemId === 'pickaxe');
+        if (!hasPickaxe) {
+          showToast('ต้องมีอีเต้อขุดแร่ก่อน ซื้อได้ที่ร้านลุงสมชาย!');
+          return;
+        }
+        if (curPlayer.stamina < 3) {
+          showToast('พลังงานไม่พอสำหรับขุดแร่! กินอาหาร หรือเข้านอนเพื่อฟื้นฟูพลัง');
+          return;
+        }
+        soundFx.playTill();
+        const requestId = applyOptimisticTiles(
+          [{ ...tile, rock: false, ore: null }],
+          [tile]
+        );
+        setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - 3) }));
+        sendWs({ type: 'farm_action', requestId, action: 'mine', tx, ty });
         return;
       }
 
@@ -2475,7 +2481,6 @@ export default function App() {
           }}
           onDepositToStorage={handleDepositToStorage}
           onWithdrawFromStorage={handleWithdrawFromStorage}
-          onChangeCharacter={handleChangeCharacter}
           onUpdateAppearance={handleUpdateAppearance}
         />
       )}
@@ -2567,7 +2572,6 @@ export default function App() {
             setRoomId(nextRoom);
             showToast(`ย้ายไปยังห้อง ${nextRoom}`);
           }}
-          onChangeCharacter={handleChangeCharacter}
           onChangeAppearance={handleUpdateAppearance}
           onBackToTitle={() => {
             setActiveModal(null);
