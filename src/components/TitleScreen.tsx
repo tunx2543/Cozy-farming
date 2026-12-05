@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, MapPin, Play, RotateCcw, Settings, Users, X } from 'lucide-react';
+import { BookOpen, Check, Play, RotateCcw, Sparkles, UserCheck, Users, X } from 'lucide-react';
 import { SPRITE_BASE } from '../game/assets';
-import type { AccessoryStyle, HatStyle, OutfitStyle, WorldMapId } from '../game/types';
-import { WORLD_MAPS } from '../game/worldMaps';
+import type { AccessoryStyle, CharacterId, HatStyle, OutfitStyle } from '../game/types';
+import { CharacterPreview3D } from './CharacterPreview3D';
 import { FarmerAvatar } from './FarmerAvatar';
 
 interface TitleScreenProps {
   playerName: string;
   roomId: string;
+  characterId: CharacterId;
   avatarColor: string;
   hatStyle: HatStyle;
   outfitStyle: OutfitStyle;
@@ -15,6 +16,7 @@ interface TitleScreenProps {
   hasSavedGame: boolean;
   onChangeName: (name: string) => void;
   onChangeRoom: (room: string) => void;
+  onChangeCharacter: (characterId: CharacterId) => void;
   onChangeAppearance: (
     color: string,
     hatStyle: HatStyle,
@@ -30,6 +32,7 @@ const AVATAR_SWATCHES = ['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6', 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   playerName,
   roomId,
+  characterId,
   avatarColor,
   hatStyle,
   outfitStyle,
@@ -37,37 +40,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   hasSavedGame,
   onChangeName,
   onChangeRoom,
+  onChangeCharacter,
   onChangeAppearance,
   onContinueGame,
   onNewGame,
 }) => {
-  const initialBiome: WorldMapId = roomId.includes('::')
-    ? ((WORLD_MAPS.find((m) => m.id === roomId.split('::')[0])?.id as WorldMapId) || 'meadow')
-    : 'meadow';
-
-  const [selectedBiome, setSelectedBiome] = useState<WorldMapId>(initialBiome);
   const [panel, setPanel] = useState<'none' | 'setup' | 'guide'>('none');
 
-  const activeMap = WORLD_MAPS.find((m) => m.id === selectedBiome) || WORLD_MAPS[0];
   const displayRoom = roomId.includes('::') ? roomId.split('::')[1] || 'sunvale-1' : roomId || 'sunvale-1';
-
-  const handleSelectBiome = (mapId: WorldMapId) => {
-    setSelectedBiome(mapId);
-    const code = roomId.includes('::') ? roomId.split('::')[1] || 'sunvale-1' : roomId || 'sunvale-1';
-    onChangeRoom(mapId === 'meadow' ? code : `${mapId}::${code}`);
-  };
-
-  const handleRoomInput = (value: string) => {
-    onChangeRoom(value);
-    if (value.includes('::')) {
-      const prefix = value.split('::')[0] as WorldMapId;
-      if (WORLD_MAPS.some((m) => m.id === prefix)) {
-        setSelectedBiome(prefix);
-      }
-    } else {
-      setSelectedBiome('meadow');
-    }
-  };
+  const characterLabel = characterId === 'farmer_female' ? 'ชาวไร่หญิง (Female Farmer)' : 'ชาวไร่ชาย (Male Farmer)';
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -103,7 +84,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         }}
       />
 
-      {/* Top Row: Left Timber Title Crest + Right Season/Room Plaque */}
+      {/* Top Row: Left Timber Title Crest + Right Live World/Room Plaque */}
       <div className="relative z-10 flex items-start justify-between gap-3">
         <div className="pointer-events-auto wood-panel inline-flex items-center gap-3.5 px-4 sm:px-5 py-3 rounded-2xl border-4 border-[#3a200d] shadow-2xl">
           <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-[#fff7e2] border-2 border-[#8d5b34] flex items-center justify-center shrink-0">
@@ -134,7 +115,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <div className="wood-panel rounded-xl px-3.5 py-2 text-right shadow-xl">
             <div className="text-xs font-bold text-[#3f220d] flex items-center justify-end gap-1.5">
               <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#22c55e] border border-[#5a3820]" />
-              <span>โลกฟาร์ม 3D สด · {activeMap.nameTh}</span>
+              <span>โลกฟาร์ม 3D สด · หุบเขาแสงตะวัน</span>
             </div>
             <div className="text-[11px] font-mono-num font-semibold text-[#754f2f] mt-0.5">
               ห้องออนไลน์: {displayRoom}
@@ -144,27 +125,54 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* Center-Left Vertical Wooden RPG Menu Stack */}
-      <section className="relative z-10 pointer-events-auto w-full max-w-[310px] sm:max-w-[330px] my-auto space-y-2.5">
-        {/* Farmer Identity Card */}
-        <div className="wood-panel rounded-xl p-2.5 flex items-center gap-3 shadow-lg">
-          <div
-            className="w-14 h-14 rounded-lg border-2 border-[#5a3820] flex items-center justify-center shrink-0 overflow-hidden"
-            style={{ backgroundColor: `${avatarColor}28` }}
-          >
-            <FarmerAvatar
-              shirtColor={avatarColor}
-              hatStyle={hatStyle === 'none' ? 'bandana' : hatStyle}
-              size={52}
-            />
+      <section className="relative z-10 pointer-events-auto w-full max-w-[325px] sm:max-w-[345px] my-auto space-y-2.5">
+        {/* Farmer Identity & Quick Gender Selector Card */}
+        <div className="wood-panel rounded-xl p-2.5 space-y-2 shadow-lg">
+          <div className="flex items-center gap-3">
+            <div
+              className="w-14 h-14 rounded-lg border-2 border-[#5a3820] flex items-center justify-center shrink-0 overflow-hidden"
+              style={{ backgroundColor: `${avatarColor}28` }}
+            >
+              <FarmerAvatar
+                shirtColor={avatarColor}
+                hatStyle={hatStyle === 'none' ? 'bandana' : hatStyle}
+                size={52}
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="font-display font-bold text-sm text-[#2f1f14] truncate">
+                {playerName || 'ต้นกล้า'}
+              </div>
+              <div className="text-[11px] font-semibold text-[#92501e] truncate">{characterLabel}</div>
+              <div className="text-[10px] font-mono-num text-[#6e4c2f] truncate">ห้อง: {displayRoom}</div>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <div className="font-display font-bold text-sm text-[#2f1f14] truncate">
-              {playerName || 'ต้นกล้า'}
-            </div>
-            <div className="text-[11px] text-[#6e4c2f] flex items-center gap-1 truncate">
-              <MapPin className="w-3 h-3 shrink-0 text-[#b45309]" />
-              <span className="truncate">{activeMap.nameTh} · {displayRoom}</span>
-            </div>
+
+          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="เลือกตัวละครชาวไร่">
+            <button
+              type="button"
+              onClick={() => onChangeCharacter('farmer_male')}
+              className={`py-1.5 px-2 rounded-lg text-xs font-display font-bold border-2 flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                characterId === 'farmer_male'
+                  ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708] shadow-sm'
+                  : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074] hover:bg-[#fff7d6]'
+              }`}
+            >
+              {characterId === 'farmer_male' && <Check className="w-3.5 h-3.5 shrink-0" />}
+              <span>ชาวไร่ชาย</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeCharacter('farmer_female')}
+              className={`py-1.5 px-2 rounded-lg text-xs font-display font-bold border-2 flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                characterId === 'farmer_female'
+                  ? 'bg-[#9d174d] text-[#fdf2f8] border-[#500724] shadow-sm'
+                  : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074] hover:bg-[#fdf2f8]'
+              }`}
+            >
+              {characterId === 'farmer_female' && <Check className="w-3.5 h-3.5 shrink-0" />}
+              <span>ชาวไร่หญิง</span>
+            </button>
           </div>
         </div>
 
@@ -206,8 +214,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           onClick={() => setPanel('setup')}
           className="wood-panel w-full py-2.5 px-4 rounded-xl font-display text-sm sm:text-base font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center gap-3 cursor-pointer transition-colors"
         >
-          <Settings className="w-5 h-5 text-[#92501e] shrink-0" />
-          <span>ตั้งค่าตัวละคร 3D & เลือกโซน</span>
+          <UserCheck className="w-5 h-5 text-[#92501e] shrink-0" />
+          <span>เลือกตัวละคร 3D & แต่งตัว (หมุนดู 360°)</span>
         </button>
 
         <button
@@ -216,7 +224,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           className="wood-panel w-full py-2.5 px-4 rounded-xl font-display text-sm sm:text-base font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center gap-3 cursor-pointer transition-colors"
         >
           <Users className="w-5 h-5 text-[#0369a1] shrink-0" />
-          <span>เข้าห้องออนไลน์ (Co-op)</span>
+          <span>ตั้งชื่อ & ห้องออนไลน์ (Co-op)</span>
         </button>
 
         <button
@@ -237,20 +245,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </span>
       </footer>
 
-      {/* Modal 1: Character Customization, Co-op Room & Biome Map Picker */}
+      {/* Modal 1: 3D Character Selection Studio, Customization & Co-op Room */}
       {panel === 'setup' && (
         <div
           className="fixed inset-0 z-40 pointer-events-auto flex items-center justify-center p-4 bg-black/65"
           role="dialog"
-          aria-label="ตั้งค่าตัวละครและแผนที่ฟาร์ม"
+          aria-label="เลือกตัวละครชาวไร่ 3D และตั้งค่าห้องออนไลน์"
         >
-          <div className="wood-panel w-full max-w-2xl max-h-[88vh] rounded-2xl flex flex-col overflow-hidden">
+          <div className="wood-panel w-full max-w-3xl max-h-[90vh] rounded-2xl flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-5 py-3 bg-[#4d2c14] text-[#fdf3dc] border-b-2 border-[#8d5b34]">
-              <h2 className="font-display text-lg font-bold">แต่งตัวชาวไร่ 3D เลือกแผนที่ และห้อง Co-op</h2>
+              <h2 className="font-display text-lg font-bold">เลือกตัวละครชาวไร่ 3D & ตั้งค่าผู้เล่น</h2>
               <button
                 type="button"
                 onClick={() => setPanel('none')}
-                aria-label="ปิดหน้าต่างตั้งค่า"
+                aria-label="ปิดหน้าต่างเลือกตัวละคร"
                 className="p-1.5 rounded-lg bg-[#6e3d19] hover:bg-[#8d5b34] text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -258,112 +266,223 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
 
             <div className="p-5 overflow-y-auto pixel-scroll space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
-                {/* Farmer Live Preview & Colors */}
-                <div className="sm:col-span-6 p-3 rounded-xl bg-[#eedec0] border-2 border-[#b58b57] space-y-2.5">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="w-16 h-16 rounded-xl border-2 border-[#5a3820] flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: `${avatarColor}22` }}
-                    >
-                      <FarmerAvatar
-                        shirtColor={avatarColor}
-                        hatStyle={hatStyle === 'none' ? 'bandana' : hatStyle}
-                        size={60}
-                      />
-                    </div>
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="text-xs font-bold text-[#4d2c14]">สีเสื้อชาวไร่</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {AVATAR_SWATCHES.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            aria-label={`เลือกสีชุด ${c}`}
-                            onClick={() => onChangeAppearance(c, hatStyle, outfitStyle, accessory)}
-                            className={`w-5 h-5 rounded border cursor-pointer ${
-                              avatarColor === c ? 'border-[#2c1708] scale-110 ring-2 ring-[#fde047]' : 'border-[#754f2f]'
-                            }`}
-                            style={{ backgroundColor: c }}
-                          />
-                        ))}
+              {/* Dual Interactive 3D Character Selection Cards */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div className="text-xs font-bold text-[#4d2c14]">
+                    เลือกตัวละครของคุณ (ลากซ้าย-ขวาบนตัวละครเพื่อหมุนดู 360°)
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#15803d]">
+                    สลับตัวละครได้ตลอดเวลาโดยไม่รีเซ็ตความคืบหน้าฟาร์ม
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Male Farmer 3D Card */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onChangeCharacter('farmer_male')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onChangeCharacter('farmer_male');
+                      }
+                    }}
+                    className={`rounded-xl border-2 p-3 transition-colors cursor-pointer ${
+                      characterId === 'farmer_male'
+                        ? 'bg-[#fff7d6] border-[#d97706] ring-2 ring-[#f59e0b]/60 shadow-md'
+                        : 'bg-[#fffaf0] border-[#b58b57] hover:bg-[#fffdf7]'
+                    }`}
+                  >
+                    <CharacterPreview3D
+                      characterId="farmer_male"
+                      avatarColor={avatarColor}
+                      hatStyle={hatStyle}
+                      outfitStyle={outfitStyle}
+                      accessory={accessory}
+                      animState="idle"
+                      className="w-full h-52 rounded-lg bg-gradient-to-b from-[#dbeafe] via-[#ecfccb] to-[#d9f99d] border border-[#b58b57]"
+                    />
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-display font-bold text-sm text-[#2f1f14]">
+                          ชาวไร่ชาย · Male Farmer
+                        </div>
+                        <div className="text-[11px] text-[#6e4c2f]">
+                          ปรับสีชุด หมวก และพร็อพได้อิสระ
+                        </div>
                       </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                          characterId === 'farmer_male'
+                            ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
+                            : 'bg-[#eedec0] text-[#5a3820] border-[#bfa074]'
+                        }`}
+                      >
+                        {characterId === 'farmer_male' ? 'เลือกอยู่ ✓' : 'เลือก'}
+                      </span>
                     </div>
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-bold text-[#4d2c14]">ชุด · หมวก · เครื่องประดับ</div>
-                    <div className="flex flex-wrap gap-1">
-                      {(
-                        [
-                          { id: 'overalls', label: 'เอี๊ยม' },
-                          { id: 'tunic', label: 'ลินิน' },
-                          { id: 'vest', label: 'เสื้อกั๊ก' },
-                        ] as const
-                      ).map((o) => (
-                        <button
-                          key={o.id}
-                          type="button"
-                          onClick={() => onChangeAppearance(avatarColor, hatStyle, o.id, accessory)}
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                            outfitStyle === o.id
-                              ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
-                              : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074]'
-                          }`}
-                        >
-                          {o.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap gap-1">
-                      {(
-                        [
-                          { id: 'straw', label: 'หมวกฟาง' },
-                          { id: 'bandana', label: 'เข้าชุด' },
-                          { id: 'lucky', label: 'นำโชค' },
-                          { id: 'none', label: 'ไม่สวมหมวก' },
-                        ] as const
-                      ).map((h) => (
-                        <button
-                          key={h.id}
-                          type="button"
-                          onClick={() => onChangeAppearance(avatarColor, h.id, outfitStyle, accessory)}
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                            hatStyle === h.id
-                              ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
-                              : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074]'
-                          }`}
-                        >
-                          {h.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap gap-1">
-                      {(
-                        [
-                          { id: 'none', label: 'ไม่มีพร็อพ' },
-                          { id: 'scarf', label: 'ผ้าพันคอ' },
-                          { id: 'backpack', label: 'กระเป๋าเป้' },
-                          { id: 'flower_pin', label: 'ดอกไม้' },
-                        ] as const
-                      ).map((acc) => (
-                        <button
-                          key={acc.id}
-                          type="button"
-                          onClick={() => onChangeAppearance(avatarColor, hatStyle, outfitStyle, acc.id)}
-                          className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                            accessory === acc.id
-                              ? 'bg-[#15803d] text-white border-[#14532d]'
-                              : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074]'
-                          }`}
-                        >
-                          {acc.label}
-                        </button>
-                      ))}
+                  {/* Female Farmer 3D Card */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onChangeCharacter('farmer_female')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onChangeCharacter('farmer_female');
+                      }
+                    }}
+                    className={`rounded-xl border-2 p-3 transition-colors cursor-pointer ${
+                      characterId === 'farmer_female'
+                        ? 'bg-[#fdf2f8] border-[#db2777] ring-2 ring-[#f472b6]/60 shadow-md'
+                        : 'bg-[#fffaf0] border-[#b58b57] hover:bg-[#fffdf7]'
+                    }`}
+                  >
+                    <CharacterPreview3D
+                      characterId="farmer_female"
+                      avatarColor={avatarColor}
+                      hatStyle={hatStyle}
+                      outfitStyle={outfitStyle}
+                      accessory={accessory}
+                      animState="idle"
+                      className="w-full h-52 rounded-lg bg-gradient-to-b from-[#fce7f3] via-[#fef9c3] to-[#dcfce7] border border-[#b58b57]"
+                    />
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-display font-bold text-sm text-[#2f1f14]">
+                          ชาวไร่หญิง · Female Farmer
+                        </div>
+                        <div className="text-[11px] text-[#6e4c2f]">
+                          โมเดล 3D ต้นฉบับ พร้อมทรงผมและชุดเอกลักษณ์
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                          characterId === 'farmer_female'
+                            ? 'bg-[#9d174d] text-[#fdf2f8] border-[#500724]'
+                            : 'bg-[#eedec0] text-[#5a3820] border-[#bfa074]'
+                        }`}
+                      >
+                        {characterId === 'farmer_female' ? 'เลือกอยู่ ✓' : 'เลือก'}
+                      </span>
                     </div>
                   </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
+                {/* Customization (for Male Farmer) or Original Model Badge (for Female Farmer) */}
+                <div className="sm:col-span-6 p-3 rounded-xl bg-[#eedec0] border-2 border-[#b58b57] space-y-2.5">
+                  {characterId === 'farmer_female' ? (
+                    <div className="space-y-2 text-xs text-[#4d2c14]">
+                      <div className="flex items-center gap-1.5 font-display font-bold text-sm text-[#9d174d]">
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>โมเดลชาวไร่หญิง 3D ต้นฉบับ</span>
+                      </div>
+                      <p className="text-[11px] text-[#5a3820] leading-relaxed">
+                        ใช้โมเดล 3 มิติ ทรงผม สีหน้า ชุด และเท็กซ์เจอร์ต้นฉบับโดยตรงอย่างครบถ้วน
+                        พร้อมระบบเดิน วิ่ง ขุดดิน รดน้ำ หว่านเมล็ด เก็บเกี่ยว และโต้ตอบชาวบ้านครบทุกท่าทาง
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="text-xs font-bold text-[#4d2c14]">สีเสื้อชาวไร่ชาย</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {AVATAR_SWATCHES.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              aria-label={`เลือกสีชุด ${c}`}
+                              onClick={() => onChangeAppearance(c, hatStyle, outfitStyle, accessory)}
+                              className={`w-6 h-6 rounded border cursor-pointer ${
+                                avatarColor === c ? 'border-[#2c1708] scale-110 ring-2 ring-[#fde047]' : 'border-[#754f2f]'
+                              }`}
+                              style={{ backgroundColor: c }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-bold text-[#4d2c14]">ชุด · หมวก · เครื่องประดับ</div>
+                        <div className="flex flex-wrap gap-1">
+                          {(
+                            [
+                              { id: 'overalls', label: 'เอี๊ยม' },
+                              { id: 'tunic', label: 'ลินิน' },
+                              { id: 'vest', label: 'เสื้อกั๊ก' },
+                            ] as const
+                          ).map((o) => (
+                            <button
+                              key={o.id}
+                              type="button"
+                              onClick={() => onChangeAppearance(avatarColor, hatStyle, o.id, accessory)}
+                              className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
+                                outfitStyle === o.id
+                                  ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
+                                  : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074]'
+                              }`}
+                            >
+                              {o.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex flex-wrap gap-1">
+                          {(
+                            [
+                              { id: 'straw', label: 'หมวกฟาง' },
+                              { id: 'bandana', label: 'เข้าชุด' },
+                              { id: 'lucky', label: 'นำโชค' },
+                              { id: 'none', label: 'ไม่สวมหมวก' },
+                            ] as const
+                          ).map((h) => (
+                            <button
+                              key={h.id}
+                              type="button"
+                              onClick={() => onChangeAppearance(avatarColor, h.id, outfitStyle, accessory)}
+                              className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
+                                hatStyle === h.id
+                                  ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
+                                  : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074]'
+                              }`}
+                            >
+                              {h.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="flex flex-wrap gap-1">
+                          {(
+                            [
+                              { id: 'none', label: 'ไม่มีพร็อพ' },
+                              { id: 'scarf', label: 'ผ้าพันคอ' },
+                              { id: 'backpack', label: 'กระเป๋าเป้' },
+                              { id: 'flower_pin', label: 'ดอกไม้' },
+                            ] as const
+                          ).map((acc) => (
+                            <button
+                              key={acc.id}
+                              type="button"
+                              onClick={() => onChangeAppearance(avatarColor, hatStyle, outfitStyle, acc.id)}
+                              className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
+                                accessory === acc.id
+                                  ? 'bg-[#15803d] text-white border-[#14532d]'
+                                  : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074]'
+                              }`}
+                            >
+                              {acc.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Farmer Name & Room Input */}
@@ -391,44 +510,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       type="text"
                       maxLength={28}
                       value={roomId}
-                      onChange={(e) => handleRoomInput(e.target.value)}
+                      onChange={(e) => onChangeRoom(e.target.value)}
                       placeholder="sunvale-1"
                       className="w-full px-3 py-2 rounded-lg bg-[#fffdf7] border-2 border-[#8d5b34] text-sm font-mono-num font-medium text-[#2f1f14] focus:outline-none focus:border-[#d97706]"
                     />
                   </div>
-                </div>
-              </div>
-
-              {/* World Biome Selector */}
-              <div>
-                <div className="text-xs font-bold text-[#4d2c14] mb-2">เลือกภูมิประเทศฟาร์ม 3D (6 โซนเชื่อมต่อด้วยประตูมิติ)</div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {WORLD_MAPS.map((m) => {
-                    const active = selectedBiome === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => handleSelectBiome(m.id)}
-                        className={`flex items-center gap-2.5 p-2.5 rounded-xl border-2 text-left transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#fff7d6] border-[#d97706] shadow-sm'
-                            : 'bg-[#fffaf0] border-[#b58b57] hover:bg-[#fffdf7]'
-                        }`}
-                      >
-                        <img
-                          src={m.sprite}
-                          alt={m.nameTh}
-                          referrerPolicy="no-referrer"
-                          className="w-10 h-10 object-contain pixelated shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <div className="font-display font-bold text-xs text-[#2f1f14] truncate">{m.nameTh}</div>
-                          <div className="text-[10px] text-[#6e4c2f] truncate">{m.taglineTh}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
                 </div>
               </div>
 

@@ -21,7 +21,7 @@ import {
   type HumanoidAnimState,
   type HumanoidRig,
 } from './characterRig';
-import { createMeshyPlayerRig } from './meshyCharacter';
+import { createGlbPlayerRig, type CharacterModelId } from './meshyCharacter';
 import {
   type AnimalRig,
   type BuildingModelHandle,
@@ -239,28 +239,32 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       // Never call WEBGL_lose_context.loseContext() on a probe canvas, as Chrome
       // treats intentional context loss as a page fault and blocks WebGL creation.
       const createSafeWebGLRenderer = (): THREE.WebGLRenderer | null => {
-        const canvas = document.createElement('canvas');
         const attempts: Array<() => THREE.WebGLRenderer> = [
-          () =>
-            new THREE.WebGLRenderer({
+          () => {
+            const canvas = document.createElement('canvas');
+            return new THREE.WebGLRenderer({
               canvas,
               antialias: true,
               powerPreference: 'high-performance',
-            }),
-          () =>
-            new THREE.WebGLRenderer({
+            });
+          },
+          () => {
+            const canvas = document.createElement('canvas');
+            return new THREE.WebGLRenderer({
               canvas,
               antialias: false,
               powerPreference: 'default',
               failIfMajorPerformanceCaveat: false,
-            }),
+            });
+          },
           () => {
-            const ctx =
-              (canvas.getContext('webgl2', { antialias: false, failIfMajorPerformanceCaveat: false }) as WebGL2RenderingContext | null) ||
-              (canvas.getContext('webgl', { antialias: false, failIfMajorPerformanceCaveat: false }) as WebGLRenderingContext | null) ||
-              (canvas.getContext('experimental-webgl', { antialias: false }) as WebGLRenderingContext | null);
-            if (!ctx) {
-              throw new Error('No WebGL context returned');
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('webgl2', {
+              antialias: false,
+              failIfMajorPerformanceCaveat: false,
+            }) as WebGL2RenderingContext | null;
+            if (!ctx || ctx.isContextLost()) {
+              throw new Error('No WebGL2 context returned');
             }
             return new THREE.WebGLRenderer({ canvas, context: ctx, antialias: false });
           },
@@ -268,7 +272,12 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
         for (const attempt of attempts) {
           try {
-            return attempt();
+            const instance = attempt();
+            const gl = instance.getContext();
+            if (gl && !gl.isContextLost()) {
+              return instance;
+            }
+            instance.dispose();
           } catch {
             // Try next fallback configuration
           }
@@ -288,11 +297,22 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         try {
           const gl = renderer.getContext();
           const ext = gl.getExtension('WEBGL_debug_renderer_info');
-          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-          const gpu = String(gl.getParameter(param));
-          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-        } catch {
+          const rendererStr = String(
+            gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ''
+          );
+          const vendorStr = String(
+            gl.getParameter(ext ? ext.UNMASKED_VENDOR_WEBGL : gl.VENDOR) || ''
+          );
+          const combined = `${vendorStr} ${rendererStr}`;
+          if (/SwiftShader|llvmpipe|softpipe|Software|Basic Render|Mesa OffScreen/i.test(combined)) {
+            return true;
+          }
+          if (renderer.capabilities.maxTextures < 16 || renderer.capabilities.maxFragmentUniforms < 256) {
+            return true;
+          }
           return false;
+        } catch {
+          return true;
         }
       })();
 
@@ -322,11 +342,23 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       scene.background = new THREE.Color('#8ecae6');
       scene.fog = new THREE.FogExp2('#b9dfd0', 0.0075);
 
-      const envRoom = new RoomEnvironment();
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(envRoom, 0.04).texture;
-      envRoom.dispose();
-      pmrem.dispose();
+      const supportsPmremEnv =
+        !isSoftwareGl &&
+        renderer.capabilities.isWebGL2 &&
+        (renderer.extensions.has('EXT_color_buffer_half_float') ||
+          renderer.extensions.has('EXT_color_buffer_float'));
+
+      if (supportsPmremEnv) {
+        try {
+          const envRoom = new RoomEnvironment();
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          scene.environment = pmrem.fromScene(envRoom, 0.04).texture;
+          envRoom.dispose();
+          pmrem.dispose();
+        } catch {
+          scene.environment = null;
+        }
+      }
 
       const camera = new THREE.PerspectiveCamera(
         48,
@@ -558,12 +590,13 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       meadowGroup.add(stoneInstances);
       exteriorGroup.add(meadowGroup);
 
-      // Playable Terrain Layer Group + Tile Dynamic Meshes
+      // Playable Terrain Layer Group + Static Trees + Tile Dynamic Meshes
       const terrainGroup = new THREE.Group();
+      const treesGroup = new THREE.Group();
       const dynamicTilesGroup = new THREE.Group();
       const buildingsGroup = new THREE.Group();
       const portalsGroup = new THREE.Group();
-      exteriorGroup.add(terrainGroup, dynamicTilesGroup, buildingsGroup, portalsGroup);
+      exteriorGroup.add(terrainGroup, treesGroup, dynamicTilesGroup, buildingsGroup, portalsGroup);
 
       // Static Buildings (constructed once!)
       const buildingHandles: Record<string, BuildingModelHandle> = {};
@@ -690,8 +723,18 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       bobber.visible = false;
       exteriorGroup.add(bobber);
 
-      // Player Character Rig (actual Meshy 3D GLB character, used in both Exterior and Interior)
-      const playerRig: HumanoidRig = createMeshyPlayerRig();
+      // Player Character Rig (3D GLB character, dynamically swaps between farmer_male & farmer_female)
+      let activeCharacterId: CharacterModelId =
+        propsRef.current.player.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
+      let playerRig: HumanoidRig = createGlbPlayerRig({
+        profileId: activeCharacterId,
+        fallbackAppearance: {
+          shirtColor: propsRef.current.player.avatarColor || '#d97706',
+          hatStyle: propsRef.current.player.hatStyle || 'straw',
+          outfitStyle: propsRef.current.player.outfitStyle || 'overalls',
+          accessory: propsRef.current.player.accessory || 'none',
+        },
+      });
       const contactShadowGeo = new THREE.PlaneGeometry(1.05, 1.05);
       contactShadowGeo.rotateX(-Math.PI / 2);
       const contactShadowMat = new THREE.MeshBasicMaterial({
@@ -707,6 +750,34 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       playerShadow.position.y = 0.02;
       playerRig.root.add(playerShadow);
       scene.add(playerRig.root);
+
+      const swapPlayerRig = (nextCharId: CharacterModelId) => {
+        const prevPos = playerRig.root.position.clone();
+        const prevRotY = playerRig.root.rotation.y;
+        const prevAnim = playerRig.currentState || 'idle';
+        playerRig.root.remove(playerShadow);
+        scene.remove(playerRig.root);
+        playerRig.dispose?.();
+
+        activeCharacterId = nextCharId;
+        const pCur = propsRef.current;
+        playerRig = createGlbPlayerRig({
+          profileId: nextCharId,
+          fallbackAppearance: {
+            shirtColor: pCur.player.avatarColor || '#d97706',
+            hatStyle: pCur.player.hatStyle || 'straw',
+            outfitStyle: pCur.player.outfitStyle || 'overalls',
+            accessory: pCur.player.accessory || 'none',
+          },
+        });
+        playerRig.root.position.copy(prevPos);
+        playerRig.root.rotation.y = prevRotY;
+        playerRig.root.add(playerShadow);
+        const curSlot = pCur.player.inventory[pCur.player.hotbarSelection];
+        playerRig.setHeldTool(curSlot?.itemId || '');
+        playerRig.playAnimation(prevAnim, 0);
+        scene.add(playerRig.root);
+      };
 
       // NPC Rigs + readable floating nameplates (name + live daily activity).
       const npcStates: NpcRuntimeState[] = createInitialNpcStates();
@@ -773,7 +844,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       >();
 
       // Online Remote Players Pool
-      const remoteRigs = new Map<string, HumanoidRig>();
+      const remoteRigs = new Map<string, { rig: HumanoidRig; characterId: CharacterModelId }>();
 
       // Weather Particle System (Rain / Snow / Petals)
       const particleCount = isSoftwareGl ? 180 : 420;
@@ -797,8 +868,35 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
       // Sync Room Terrain & Tiles when room state changes
       let lastTerrainSig = '';
-      let lastTilesSig = '';
+      let lastDynamicRoomKey = '';
+      let lastTilesRef: FarmTile[] | null = null;
       let currentPortals: PortalDef[] = [];
+
+      const disposeObject3D = (rootObj: THREE.Object3D) => {
+        rootObj.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.geometry && !mesh.geometry.userData?.sharedAsset) {
+            mesh.geometry.dispose();
+          }
+          if (mesh.material) {
+            if (Array.isArray(mesh.material)) {
+              mesh.material.forEach((m) => {
+                if (!m.userData?.sharedAsset) m.dispose();
+              });
+            } else if (!mesh.material.userData?.sharedAsset) {
+              mesh.material.dispose();
+            }
+          }
+        });
+      };
+
+      const clearAndDisposeGroup = (grp: THREE.Group) => {
+        while (grp.children.length > 0) {
+          const child = grp.children[0];
+          grp.remove(child);
+          disposeObject3D(child);
+        }
+      };
 
       // Shared cached geometries/materials for terrain & dynamic tiles
       const pathMat = new THREE.MeshStandardMaterial({ map: texLib.getDirtPath(), roughness: 0.92 });
@@ -826,6 +924,12 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       const rockGeo = new THREE.DodecahedronGeometry(0.36, 0);
       const weedMat = new THREE.MeshStandardMaterial({ color: '#4d7c0f', roughness: 0.85 });
       const weedGeo = new THREE.ConeGeometry(0.14, 0.48, 5);
+      [waterBedGeo, waterSurfGeo, slabTileGeo, soilGeo, rockGeo, weedGeo].forEach((g) => {
+        g.userData.sharedAsset = true;
+      });
+      [pathMat, plazaMat, basinMat, waterMat, drySoilMat, wetSoilMat, rockMat, weedMat].forEach((m) => {
+        m.userData.sharedAsset = true;
+      });
 
       const rebuildTerrainForRoom = (room: RoomState) => {
         const mapId: WorldMapId = room.mapId || 'meadow';
@@ -836,12 +940,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           valleyGroundMat.needsUpdate = true;
           rebuildValleyElevation(room.tiles);
 
-          while (terrainGroup.children.length > 0) {
-            terrainGroup.remove(terrainGroup.children[0]);
-          }
-          while (portalsGroup.children.length > 0) {
-            portalsGroup.remove(portalsGroup.children[0]);
-          }
+          clearAndDisposeGroup(terrainGroup);
+          clearAndDisposeGroup(treesGroup);
+          clearAndDisposeGroup(portalsGroup);
 
           const farmBaseMat = new THREE.MeshStandardMaterial({
             color: room.season === 'winter' ? '#cbd5e1' : '#7ea84c',
@@ -1051,80 +1152,21 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             else if (p.id === 'south') pModel.rotation.y = Math.PI;
             portalsGroup.add(pModel);
           });
-        }
-      };
 
-      const rebuildDynamicTiles = (room: RoomState) => {
-        const sig = `${room.roomId}:${room.season}:${room.tiles
-          .map(
-            (t) =>
-              `${t.tilled ? 1 : 0}${t.watered ? 1 : 0}${t.weed ? 1 : 0}${t.rock ? 1 : 0}${t.gadget || ''}${
-                t.crop ? `${t.crop.cropId}${t.crop.stage}${t.crop.wilted ? 'w' : ''}${t.crop.fertilized ? 'f' : ''}` : ''
-              }`
-          )
-          .join('|')}`;
-        if (sig === lastTilesSig) return;
-        lastTilesSig = sig;
-
-        while (dynamicTilesGroup.children.length > 0) {
-          dynamicTilesGroup.remove(dynamicTilesGroup.children[0]);
-        }
-
-        const mapId = room.mapId || 'meadow';
-        const defaultTreeVariant =
-          mapId === 'frostpeak'
-            ? 'pine'
-            : mapId === 'goldenfield'
-              ? 'maple'
-              : mapId === 'suncoast'
-                ? 'palm'
-                : room.season === 'spring'
-                  ? 'sakura'
-                  : 'oak';
-
-        room.tiles.forEach((tile) => {
-          const wp = tileToWorld(tile.x, tile.y);
-
-          if (tile.tilled) {
-            const soil = new THREE.Mesh(soilGeo, tile.watered ? wetSoilMat : drySoilMat);
-            soil.position.set(wp.x, 0.025, wp.z);
-            soil.receiveShadow = true;
-            dynamicTilesGroup.add(soil);
-          }
-
-          if (tile.weed) {
-            for (let w = 0; w < 3; w++) {
-              const blade = new THREE.Mesh(weedGeo, weedMat);
-              blade.position.set(wp.x + (w - 1) * 0.22, 0.24, wp.z + (w % 2 === 0 ? 0.1 : -0.1));
-              blade.rotation.z = (w - 1) * 0.22;
-              blade.castShadow = true;
-              dynamicTilesGroup.add(blade);
-            }
-          }
-
-          if (tile.rock) {
-            const rock = new THREE.Mesh(rockGeo, rockMat);
-            rock.scale.set(1.2, 0.72, 1.0);
-            rock.position.set(wp.x, 0.2, wp.z);
-            rock.castShadow = true;
-            rock.receiveShadow = true;
-            dynamicTilesGroup.add(rock);
-          }
-
-          if (tile.gadget) {
-            const prop = createPropModel(tile.gadget, texLib);
-            prop.position.set(wp.x, 0, wp.z);
-            dynamicTilesGroup.add(prop);
-          }
-
-          if (tile.crop) {
-            const cropMesh = createCropModel(tile.crop.cropId, tile.crop.stage, tile.crop.wilted);
-            cropMesh.position.set(wp.x, 0.065, wp.z);
-            cropMesh.userData.swaySeed = tile.x * 1.7 + tile.y * 2.3;
-            dynamicTilesGroup.add(cropMesh);
-          }
-
-          if (tile.kind === 'tree') {
+          // Static Trees (rebuilt only on room/biome/season change, never on farm actions)
+          const defaultTreeVariant =
+            mapId === 'frostpeak'
+              ? 'pine'
+              : mapId === 'goldenfield'
+                ? 'maple'
+                : mapId === 'suncoast'
+                  ? 'palm'
+                  : room.season === 'spring'
+                    ? 'sakura'
+                    : 'oak';
+          room.tiles.forEach((tile) => {
+            if (tile.kind !== 'tree') return;
+            const wp = tileToWorld(tile.x, tile.y);
             const isApple = tile.x === 2 && (tile.y === 9 || tile.y === 10);
             const variant = isApple
               ? 'apple'
@@ -1134,9 +1176,126 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             const tree = createTreeModel(variant, room.season, texLib, isApple);
             tree.position.set(wp.x, 0, wp.z);
             tree.rotation.y = ((tile.x * 7 + tile.y * 13) % 6) * 0.9;
-            dynamicTilesGroup.add(tree);
+            treesGroup.add(tree);
+          });
+        }
+      };
+
+      interface DynamicTileEntry {
+        sig: string;
+        tileGroup: THREE.Group;
+        swayObj?: THREE.Object3D;
+        spinnerObj?: THREE.Object3D;
+      }
+      const dynamicTileEntries = new Map<string, DynamicTileEntry>();
+      let swayTargets: THREE.Object3D[] = [];
+      let spinnerTargets: THREE.Object3D[] = [];
+
+      const rebuildDynamicTiles = (room: RoomState) => {
+        const dynamicRoomKey = `${room.roomId}:${room.mapId || 'meadow'}:${room.season}`;
+        if (dynamicRoomKey === lastDynamicRoomKey && room.tiles === lastTilesRef) {
+          return;
+        }
+
+        let animationTargetsDirty = false;
+        if (dynamicRoomKey !== lastDynamicRoomKey) {
+          lastDynamicRoomKey = dynamicRoomKey;
+          clearAndDisposeGroup(dynamicTilesGroup);
+          dynamicTileEntries.clear();
+          animationTargetsDirty = true;
+        }
+        lastTilesRef = room.tiles;
+
+        room.tiles.forEach((tile) => {
+          const key = `${tile.x},${tile.y}`;
+          const sig =
+            tile.tilled || tile.watered || tile.weed || tile.rock || tile.gadget || tile.crop
+              ? `${tile.tilled ? 1 : 0}${tile.watered ? 1 : 0}${tile.weed ? 1 : 0}${tile.rock ? 1 : 0}${tile.gadget || ''}${
+                  tile.crop
+                    ? `${tile.crop.cropId}:${tile.crop.stage}:${tile.crop.wilted ? 1 : 0}:${tile.crop.fertilized ? 1 : 0}`
+                    : ''
+                }`
+              : '';
+
+          const existing = dynamicTileEntries.get(key);
+          if (existing && existing.sig === sig) {
+            return;
           }
+
+          if (existing) {
+            dynamicTilesGroup.remove(existing.tileGroup);
+            disposeObject3D(existing.tileGroup);
+            dynamicTileEntries.delete(key);
+            if (existing.swayObj || existing.spinnerObj) {
+              animationTargetsDirty = true;
+            }
+          }
+
+          if (!sig) return;
+
+          const wp = tileToWorld(tile.x, tile.y);
+          const tileGroup = new THREE.Group();
+          let swayObj: THREE.Object3D | undefined;
+          let spinnerObj: THREE.Object3D | undefined;
+
+          if (tile.tilled) {
+            const soil = new THREE.Mesh(soilGeo, tile.watered ? wetSoilMat : drySoilMat);
+            soil.position.set(wp.x, 0.025, wp.z);
+            soil.receiveShadow = true;
+            tileGroup.add(soil);
+          }
+
+          if (tile.weed) {
+            for (let w = 0; w < 3; w++) {
+              const blade = new THREE.Mesh(weedGeo, weedMat);
+              blade.position.set(wp.x + (w - 1) * 0.22, 0.24, wp.z + (w % 2 === 0 ? 0.1 : -0.1));
+              blade.rotation.z = (w - 1) * 0.22;
+              blade.castShadow = true;
+              tileGroup.add(blade);
+            }
+          }
+
+          if (tile.rock) {
+            const rock = new THREE.Mesh(rockGeo, rockMat);
+            rock.scale.set(1.2, 0.72, 1.0);
+            rock.position.set(wp.x, 0.2, wp.z);
+            rock.castShadow = true;
+            rock.receiveShadow = true;
+            tileGroup.add(rock);
+          }
+
+          if (tile.gadget) {
+            const prop = createPropModel(tile.gadget, texLib);
+            prop.position.set(wp.x, 0, wp.z);
+            tileGroup.add(prop);
+            const spinner = prop.getObjectByName('sprinklerSpinner');
+            if (spinner) {
+              spinnerObj = spinner;
+              animationTargetsDirty = true;
+            }
+          }
+
+          if (tile.crop) {
+            const cropMesh = createCropModel(tile.crop.cropId, tile.crop.stage, tile.crop.wilted);
+            cropMesh.position.set(wp.x, 0.065, wp.z);
+            cropMesh.userData.swaySeed = tile.x * 1.7 + tile.y * 2.3;
+            tileGroup.add(cropMesh);
+            swayObj = cropMesh;
+            animationTargetsDirty = true;
+          }
+
+          dynamicTilesGroup.add(tileGroup);
+          dynamicTileEntries.set(key, { sig, tileGroup, swayObj, spinnerObj });
         });
+
+        if (animationTargetsDirty) {
+          swayTargets = [];
+          spinnerTargets = [];
+          dynamicTileEntries.forEach((entry) => {
+            if (entry.swayObj) swayTargets.push(entry.swayObj);
+            if (entry.spinnerObj) spinnerTargets.push(entry.spinnerObj);
+          });
+        }
       };
 
       const syncAnimals = (animals: AnimalEntity[]) => {
@@ -1693,7 +1852,12 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         }
         syncInteriorFurniture(p.player.furniture);
 
-        // Sync player outfit, hat, accessory, and held tool
+        // Sync player character model (male/female), outfit, hat, accessory, and held tool
+        const desiredCharacterId: CharacterModelId =
+          p.player.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
+        if (desiredCharacterId !== activeCharacterId) {
+          swapPlayerRig(desiredCharacterId);
+        }
         const slot = p.player.inventory[p.player.hotbarSelection];
         playerRig.setAppearance({
           shirtColor: p.player.avatarColor || '#d97706',
@@ -1722,13 +1886,13 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           );
         }
         waterMat.map?.offset.set(elapsed * 0.04, elapsed * 0.025);
-        dynamicTilesGroup.children.forEach((child) => {
-          if (child.userData.swaySeed !== undefined) {
-            child.rotation.z = Math.sin(elapsed * 1.8 + child.userData.swaySeed) * 0.045;
-          }
-          const spinner = child.getObjectByName('sprinklerSpinner');
-          if (spinner) spinner.rotation.y += delta * 2.8;
-        });
+        for (let i = 0; i < swayTargets.length; i++) {
+          const child = swayTargets[i];
+          child.rotation.z = Math.sin(elapsed * 1.8 + (child.userData.swaySeed as number)) * 0.045;
+        }
+        for (let i = 0; i < spinnerTargets.length; i++) {
+          spinnerTargets[i].rotation.y += delta * 2.8;
+        }
         portalsGroup.children.forEach((portalObj, i) => {
           portalObj.children.forEach((c) => {
             if (c.name.startsWith('portal_')) {
@@ -1812,17 +1976,44 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         p.onlinePlayers.forEach((op) => {
           if (op.id === p.player.playerId) return;
           onlineIds.add(op.id);
-          let rig = remoteRigs.get(op.id);
-          if (!rig) {
-            rig = createHumanoidRig({
-              shirtColor: op.color || '#3b82f6',
-              hatStyle: op.hatStyle || 'straw',
-              outfitStyle: op.outfitStyle || 'overalls',
-              accessory: op.accessory || 'none',
-            });
-            exteriorGroup.add(rig.root);
-            remoteRigs.set(op.id, rig);
+          const opCharId: CharacterModelId =
+            op.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
+          let entry = remoteRigs.get(op.id);
+          if (entry && entry.characterId !== opCharId) {
+            exteriorGroup.remove(entry.rig.root);
+            entry.rig.dispose?.();
+            remoteRigs.delete(op.id);
+            entry = undefined;
           }
+          if (!entry) {
+            const rig =
+              opCharId === 'farmer_female'
+                ? createGlbPlayerRig({
+                    profileId: 'farmer_female',
+                    fallbackAppearance: {
+                      shirtColor: op.color || '#3b82f6',
+                      hatStyle: op.hatStyle || 'straw',
+                      outfitStyle: op.outfitStyle || 'overalls',
+                      accessory: op.accessory || 'none',
+                    },
+                  })
+                : createHumanoidRig({
+                    shirtColor: op.color || '#3b82f6',
+                    hatStyle: op.hatStyle || 'straw',
+                    outfitStyle: op.outfitStyle || 'overalls',
+                    accessory: op.accessory || 'none',
+                  });
+            exteriorGroup.add(rig.root);
+            entry = { rig, characterId: opCharId };
+            remoteRigs.set(op.id, entry);
+          }
+          const { rig } = entry;
+          rig.setAppearance({
+            shirtColor: op.color || '#3b82f6',
+            hatStyle: op.hatStyle || 'straw',
+            outfitStyle: op.outfitStyle || 'overalls',
+            accessory: op.accessory || 'none',
+          });
           const wp = gridPosToWorld(op.x, op.y);
           const moved = Math.hypot(wp.x - rig.root.position.x, wp.z - rig.root.position.z) > 0.02;
           rig.root.position.x = THREE.MathUtils.damp(rig.root.position.x, wp.x, 10, delta);
@@ -1833,9 +2024,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           rig.playAnimation(moved ? 'walk' : 'idle');
           rig.update(delta);
         });
-        for (const [id, rig] of remoteRigs.entries()) {
+        for (const [id, entry] of remoteRigs.entries()) {
           if (!onlineIds.has(id)) {
-            exteriorGroup.remove(rig.root);
+            exteriorGroup.remove(entry.rig.root);
+            entry.rig.dispose?.();
             remoteRigs.delete(id);
           }
         }
@@ -2240,6 +2432,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           elapsed
         );
 
+        if (renderer.getContext().isContextLost?.()) {
+          contextLost = true;
+          return;
+        }
         renderer.render(scene, camera);
 
         if (isSoftwareGl) {
@@ -2276,9 +2472,6 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       };
       renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
-      if (!isSoftwareGl) {
-        renderer.compile(scene, camera);
-      }
       stepFrame();
 
       return () => {
@@ -2297,6 +2490,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
         playerRig.dispose?.();
+        for (const entry of remoteRigs.values()) {
+          entry.rig.dispose?.();
+        }
+        remoteRigs.clear();
         scene.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
           if (mesh.geometry && !mesh.geometry.userData?.sharedAsset) {

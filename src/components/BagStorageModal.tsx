@@ -3,12 +3,13 @@ import { ArrowRightLeft, Backpack, Box, Shirt, X } from 'lucide-react';
 import { ITEMS } from '../game/catalog';
 import type {
   AccessoryStyle,
+  CharacterId,
   HatStyle,
   InventorySlot,
   OutfitStyle,
   PlayerProgress,
 } from '../game/types';
-import { FarmerAvatar } from './FarmerAvatar';
+import { CharacterPreview3D } from './CharacterPreview3D';
 import { ItemIcon } from './ItemIcon';
 
 interface BagStorageModalProps {
@@ -20,6 +21,7 @@ interface BagStorageModalProps {
   onEatItem: (itemId: string) => void;
   onDepositToStorage: (itemId: string, qty: number) => void;
   onWithdrawFromStorage: (itemId: string, qty: number) => void;
+  onChangeCharacter: (characterId: CharacterId) => void;
   onUpdateAppearance: (
     color: string,
     hatStyle: HatStyle,
@@ -46,6 +48,7 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
   onEatItem,
   onDepositToStorage,
   onWithdrawFromStorage,
+  onChangeCharacter,
   onUpdateAppearance,
 }) => {
   const [tab, setTab] = useState<'bag' | 'storage' | 'outfit'>(initialTab);
@@ -53,6 +56,8 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
   const hasLuckyHat =
     player.inventory.some((s) => s.itemId === 'lucky_hat' && s.quantity > 0) ||
     storageSlots.some((s) => s.itemId === 'lucky_hat' && s.quantity > 0);
+  const currentCharacterId: CharacterId =
+    player.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
   const currentHatStyle: HatStyle = player.hatStyle || 'straw';
   const currentOutfitStyle: OutfitStyle = player.outfitStyle || 'overalls';
   const currentAccessory: AccessoryStyle = player.accessory || 'none';
@@ -304,31 +309,68 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
 
           {tab === 'outfit' && (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-              {/* Character Showcase */}
+              {/* Interactive 3D Character Showcase */}
               <div className="md:col-span-5 p-4 rounded-xl bg-[#eedec0] border-2 border-[#8d5b34] flex flex-col items-center justify-center gap-3">
-                <div
-                  className="w-32 h-32 rounded-xl border-2 border-[#5a3820] flex items-center justify-center shadow-inner"
-                  style={{ backgroundColor: `${player.avatarColor}22` }}
-                >
-                  <FarmerAvatar
-                    shirtColor={player.avatarColor}
-                    hatStyle={currentHatStyle === 'none' ? 'bandana' : currentHatStyle}
-                    size={108}
-                  />
-                </div>
+                <CharacterPreview3D
+                  characterId={currentCharacterId}
+                  avatarColor={player.avatarColor}
+                  hatStyle={currentHatStyle}
+                  outfitStyle={currentOutfitStyle}
+                  accessory={currentAccessory}
+                  animState="idle"
+                  className="w-full h-56 rounded-xl border-2 border-[#5a3820] bg-gradient-to-b from-[#dbeafe] via-[#ecfccb] to-[#d9f99d] shadow-inner"
+                />
                 <div className="text-center">
                   <div className="font-display text-lg font-bold text-[#2f1f14]">{player.playerName}</div>
                   <div className="text-xs text-[#6e4c2f]">
                     พลังสูงสุด {player.maxStamina} · บัวรดน้ำ Lv.{player.wateringCanLevel}
                   </div>
                   <div className="text-[11px] text-[#15803d] font-semibold mt-1">
-                    อัปเดตโมเดลตัวละคร 3D แบบเรียลไทม์
+                    ลากบนตัวละครเพื่อหมุนดู 360° · อัปเดตในฟาร์มทันที
                   </div>
                 </div>
               </div>
 
-              {/* Outfit Color, Style, Hat & Accessories */}
+              {/* Character Selector, Outfit Color, Style, Hat & Accessories */}
               <div className="md:col-span-7 space-y-3.5">
+                <div className="p-3.5 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display font-bold text-sm text-[#2f1f14]">เลือกตัวละคร 3D (ชาย / หญิง)</h3>
+                    <span className="text-[10px] font-semibold text-[#15803d]">ไม่รีเซ็ตความคืบหน้าฟาร์ม</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onChangeCharacter('farmer_male')}
+                      className={`p-2 rounded-lg border-2 text-center font-display font-bold text-xs cursor-pointer ${
+                        currentCharacterId === 'farmer_male'
+                          ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
+                          : 'bg-[#f6ebd5] text-[#2f1f14] border-[#bfa074] hover:bg-[#fffdf7]'
+                      }`}
+                    >
+                      ชาวไร่ชาย (Male)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeCharacter('farmer_female')}
+                      className={`p-2 rounded-lg border-2 text-center font-display font-bold text-xs cursor-pointer ${
+                        currentCharacterId === 'farmer_female'
+                          ? 'bg-[#9d174d] text-[#fdf2f8] border-[#500724]'
+                          : 'bg-[#f6ebd5] text-[#2f1f14] border-[#bfa074] hover:bg-[#fdf2f8]'
+                      }`}
+                    >
+                      ชาวไร่หญิง (Female)
+                    </button>
+                  </div>
+                </div>
+
+                {currentCharacterId === 'farmer_female' && (
+                  <div className="p-3 rounded-xl bg-[#fdf2f8] border-2 border-[#f472b6] text-xs text-[#831843]">
+                    ตัวละครชาวไร่หญิงใช้โมเดล 3D ทรงผม และชุดต้นฉบับอย่างสมบูรณ์
+                    (การเปลี่ยนสีเสื้อและหมวกด้านล่างจะใช้สำหรับตัวละครชาวไร่ชาย)
+                  </div>
+                )}
+
                 <div className="p-3.5 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] space-y-2.5">
                   <h3 className="font-display font-bold text-sm text-[#2f1f14]">เปลี่ยนสีเสื้อผ้าชาวไร่</h3>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">

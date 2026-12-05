@@ -70,6 +70,7 @@ import type {
   AccessoryStyle,
   AnimalEntity,
   AnimalKind,
+  CharacterId,
   ChatMessage,
   FarmTile,
   FurnitureKind,
@@ -145,6 +146,7 @@ function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
     hatStyle: 'straw',
     outfitStyle: 'overalls',
     accessory: 'none',
+    characterId: 'farmer_male',
     furniture: [{ id: 'furn_init_1', kind: 'plant_pot', x: 3.6, z: -2.9, rotation: 0 }],
     npcMemories: {},
     hotbarSelection: 0,
@@ -180,6 +182,7 @@ function loadPlayerProgress(): PlayerProgress {
           hatStyle: parsed.hatStyle || 'straw',
           outfitStyle: parsed.outfitStyle || 'overalls',
           accessory: parsed.accessory || 'none',
+          characterId: parsed.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
           furniture: Array.isArray(parsed.furniture)
             ? parsed.furniture
             : [{ id: 'furn_init_1', kind: 'plant_pot', x: 3.6, z: -2.9, rotation: 0 }],
@@ -272,6 +275,8 @@ export default function App() {
   const wsRef = useRef<WebSocket | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fishTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const pendingTileRollbacksRef = useRef<Map<string, FarmTile[]>>(new Map());
+  const actionReqSeqRef = useRef(0);
   const playerRef = useRef(player);
   playerRef.current = player;
   const roomRef = useRef(room);
@@ -301,15 +306,33 @@ export default function App() {
     document.body.dataset.state = screenState;
   }, [screenState]);
 
-  // Persist player progress
+  // Persist player progress (debounced so rapid farm actions don't block main thread)
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(player));
-      setHasSavedGame(true);
-    } catch {
-      // ignore
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(player));
+        setHasSavedGame((prev) => (prev ? prev : true));
+      } catch {
+        // ignore
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
   }, [player]);
+
+  useEffect(() => {
+    const flushSave = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(playerRef.current));
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('beforeunload', flushSave);
+    return () => {
+      window.removeEventListener('beforeunload', flushSave);
+      flushSave();
+    };
+  }, []);
 
   // Keep preview room aligned with selected biome while on title screen before WS responds
   useEffect(() => {
@@ -386,6 +409,7 @@ export default function App() {
             hatStyle: playerRef.current.hatStyle || 'straw',
             outfitStyle: playerRef.current.outfitStyle || 'overalls',
             accessory: playerRef.current.accessory || 'none',
+            characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
           })
         );
       };
@@ -426,6 +450,20 @@ export default function App() {
               };
             });
           } else if (msg.type === 'action_result') {
+            if (msg.requestId && pendingTileRollbacksRef.current.has(msg.requestId)) {
+              const prevTiles = pendingTileRollbacksRef.current.get(msg.requestId);
+              pendingTileRollbacksRef.current.delete(msg.requestId);
+              if (!msg.ok && prevTiles && prevTiles.length > 0) {
+                setRoom((prev) => {
+                  if (!prev) return prev;
+                  const map = new Map<string, FarmTile>(prevTiles.map((t) => [`${t.x},${t.y}`, t]));
+                  return {
+                    ...prev,
+                    tiles: prev.tiles.map((t) => map.get(`${t.x},${t.y}`) || t),
+                  };
+                });
+              }
+            }
             if (!msg.ok && msg.messageTh) {
               showToast(msg.messageTh);
             }
@@ -629,6 +667,8 @@ export default function App() {
     fresh.hatStyle = playerRef.current.hatStyle || 'straw';
     fresh.outfitStyle = playerRef.current.outfitStyle || 'overalls';
     fresh.accessory = playerRef.current.accessory || 'none';
+    fresh.characterId =
+      playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
     setPlayer(fresh);
     setSceneLocation('exterior');
     setTimeOfDay(0.28);
@@ -668,6 +708,7 @@ export default function App() {
         hatStyle: playerRef.current.hatStyle || 'straw',
         outfitStyle: playerRef.current.outfitStyle || 'overalls',
         accessory: playerRef.current.accessory || 'none',
+        characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
       });
     },
     [sendWs]
@@ -781,6 +822,22 @@ export default function App() {
     [sendWs, showToast]
   );
 
+  const handleChangeCharacter = useCallback(
+    (characterId: CharacterId) => {
+      setPlayer((prev) => ({
+        ...prev,
+        characterId,
+      }));
+      sendWs({ type: 'player_move', characterId });
+      showToast(
+        characterId === 'farmer_female'
+          ? 'เปลี่ยนตัวละครเป็นชาวไร่หญิง 3D แล้ว!'
+          : 'เปลี่ยนตัวละครเป็นชาวไร่ชาย 3D แล้ว!'
+      );
+    },
+    [sendWs, showToast]
+  );
+
   // Fishing flow
   const handleFishingAction = useCallback(() => {
     const curState = fishingStateRef.current;
@@ -847,6 +904,26 @@ export default function App() {
     }
   }, [clearFishTimers, addInventoryItem, showToast]);
 
+  const applyOptimisticTiles = useCallback((nextTiles: FarmTile[], previousTiles: FarmTile[]): string => {
+    const requestId = `act_${++actionReqSeqRef.current}`;
+    if (nextTiles.length > 0) {
+      if (pendingTileRollbacksRef.current.size > 20) {
+        const oldestKey = pendingTileRollbacksRef.current.keys().next().value;
+        if (oldestKey) pendingTileRollbacksRef.current.delete(oldestKey);
+      }
+      pendingTileRollbacksRef.current.set(requestId, previousTiles);
+      const map = new Map<string, FarmTile>(nextTiles.map((t) => [`${t.x},${t.y}`, t]));
+      setRoom((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          tiles: prev.tiles.map((t) => map.get(`${t.x},${t.y}`) || t),
+        };
+      });
+    }
+    return requestId;
+  }, []);
+
   const handleTileInteract = useCallback(
     (tx: number, ty: number) => {
       const curRoom = roomRef.current;
@@ -875,8 +952,23 @@ export default function App() {
           showToast('พลังงานไม่พอ! กินอาหาร หรือเข้านอนในบ้านเพื่อฟื้นฟูพลัง');
           return;
         }
+        const cropDef = CROPS[tile.crop.cropId];
+        let nextCrop: FarmTile['crop'] = tile.crop;
+        let canOptimistic = false;
+        if (tile.crop.wilted) {
+          nextCrop = null;
+          canOptimistic = true;
+        } else if (cropDef && tile.crop.stage >= cropDef.maxStage) {
+          nextCrop = cropDef.regrows
+            ? { ...tile.crop, stage: 1, daysGrown: Math.max(1, cropDef.daysToGrow - 2) }
+            : null;
+          canOptimistic = true;
+        }
+        const requestId = canOptimistic
+          ? applyOptimisticTiles([{ ...tile, crop: nextCrop }], [tile])
+          : undefined;
         setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - 2) }));
-        sendWs({ type: 'farm_action', action: 'harvest', tx, ty });
+        sendWs({ type: 'farm_action', requestId, action: 'harvest', tx, ty });
         return;
       }
 
@@ -888,30 +980,132 @@ export default function App() {
           return;
         }
         soundFx.playTill();
+        let requestId: string | undefined;
+        if (tile.kind === 'farmable') {
+          if (tile.weed || tile.rock) {
+            requestId = applyOptimisticTiles([{ ...tile, weed: false, rock: false }], [tile]);
+          } else if (tile.crop?.wilted) {
+            requestId = applyOptimisticTiles([{ ...tile, crop: null }], [tile]);
+          } else if (!tile.tilled && !tile.gadget) {
+            requestId = applyOptimisticTiles([{ ...tile, tilled: true }], [tile]);
+          }
+        }
         setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - 3) }));
-        sendWs({ type: 'farm_action', action: 'till', tx, ty });
+        sendWs({ type: 'farm_action', requestId, action: 'till', tx, ty });
       } else if (itemDef.id === 'watering_can') {
         if (curPlayer.stamina < 2) {
           showToast('พลังงานหมดแล้ว!');
           return;
         }
         soundFx.playWater();
+        const isWide = curPlayer.wateringCanLevel >= 2;
+        const coords = isWide
+          ? [
+              [tx, ty],
+              [tx + 1, ty],
+              [tx - 1, ty],
+            ]
+          : [[tx, ty]];
+        const prevTargets: FarmTile[] = [];
+        const nextTargets: FarmTile[] = [];
+        for (const [cx, cy] of coords) {
+          const target = curRoom.tiles.find((t) => t.x === cx && t.y === cy);
+          if (target && target.tilled && !target.watered) {
+            prevTargets.push(target);
+            nextTargets.push({
+              ...target,
+              watered: true,
+              crop: target.crop ? { ...target.crop, watered: true } : null,
+            });
+          }
+        }
+        const requestId =
+          nextTargets.length > 0 ? applyOptimisticTiles(nextTargets, prevTargets) : undefined;
         setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - 2) }));
         sendWs({
           type: 'farm_action',
-          action: curPlayer.wateringCanLevel >= 2 ? 'water_wide' : 'water',
+          requestId,
+          action: isWide ? 'water_wide' : 'water',
           tx,
           ty,
         });
       } else if (itemDef.category === 'seed') {
         soundFx.playPlant();
-        sendWs({ type: 'farm_action', action: 'plant', tx, ty, itemId: itemDef.id });
+        let requestId: string | undefined;
+        const cropDef = itemDef.cropId ? CROPS[itemDef.cropId] : undefined;
+        const isGreenhouse = tile.gadget === 'greenhouse_bed';
+        if (
+          cropDef &&
+          tile.kind === 'farmable' &&
+          tile.tilled &&
+          !tile.crop &&
+          !tile.weed &&
+          !tile.rock &&
+          (!tile.gadget || isGreenhouse) &&
+          (cropDef.seasons.includes(curRoom.season) || isGreenhouse)
+        ) {
+          requestId = applyOptimisticTiles(
+            [
+              {
+                ...tile,
+                crop: {
+                  cropId: cropDef.id,
+                  stage: 0,
+                  daysGrown: 0,
+                  watered: tile.watered,
+                  fertilized: false,
+                  wilted: false,
+                  qualityBonus: 0,
+                },
+              },
+            ],
+            [tile]
+          );
+        }
+        sendWs({ type: 'farm_action', requestId, action: 'plant', tx, ty, itemId: itemDef.id });
       } else if (itemDef.id === 'fertilizer') {
         soundFx.playPlant();
-        sendWs({ type: 'farm_action', action: 'fertilize', tx, ty, itemId: itemDef.id });
+        let requestId: string | undefined;
+        if (tile.crop && !tile.crop.wilted && !tile.crop.fertilized) {
+          requestId = applyOptimisticTiles(
+            [
+              {
+                ...tile,
+                crop: {
+                  ...tile.crop,
+                  fertilized: true,
+                  qualityBonus: Math.min(2, tile.crop.qualityBonus + 1),
+                },
+              },
+            ],
+            [tile]
+          );
+        }
+        sendWs({ type: 'farm_action', requestId, action: 'fertilize', tx, ty, itemId: itemDef.id });
       } else if (itemDef.gadgetType) {
         soundFx.playTill();
-        sendWs({ type: 'farm_action', action: 'place_gadget', tx, ty, itemId: itemDef.id });
+        const gType = itemDef.gadgetType;
+        const isFarmToolGadget =
+          gType === 'sprinkler' || gType === 'scarecrow' || gType === 'greenhouse_bed';
+        const validSurface = isFarmToolGadget
+          ? tile.kind === 'farmable'
+          : tile.kind === 'grass' ||
+            tile.kind === 'farmable' ||
+            (gType === 'flower_bed' && tile.kind === 'plaza');
+        let requestId: string | undefined;
+        if (validSurface && !tile.weed && !tile.rock && !tile.gadget && (gType === 'greenhouse_bed' || !tile.crop)) {
+          requestId = applyOptimisticTiles(
+            [
+              {
+                ...tile,
+                tilled: gType === 'greenhouse_bed' ? true : tile.tilled,
+                gadget: gType,
+              },
+            ],
+            [tile]
+          );
+        }
+        sendWs({ type: 'farm_action', requestId, action: 'place_gadget', tx, ty, itemId: itemDef.id });
       } else if (itemDef.staminaRestore) {
         consumeInventoryItem(itemDef.id, 1);
         soundFx.playHeart();
@@ -921,10 +1115,26 @@ export default function App() {
         }));
         showToast(`รับประทาน ${itemDef.nameTh} +${itemDef.staminaRestore} พลังงาน!`);
       } else if (itemDef.id === 'hand') {
-        sendWs({ type: 'farm_action', action: 'clear', tx, ty });
+        let requestId: string | undefined;
+        if (tile.weed || tile.rock || tile.crop?.wilted) {
+          requestId = applyOptimisticTiles(
+            [
+              {
+                ...tile,
+                weed: false,
+                rock: false,
+                crop: tile.crop?.wilted ? null : tile.crop,
+              },
+            ],
+            [tile]
+          );
+        } else if (tile.gadget && !tile.crop) {
+          requestId = applyOptimisticTiles([{ ...tile, gadget: null }], [tile]);
+        }
+        sendWs({ type: 'farm_action', requestId, action: 'clear', tx, ty });
       }
     },
-    [sendWs, showToast, consumeInventoryItem, handleFishingAction]
+    [sendWs, showToast, consumeInventoryItem, handleFishingAction, applyOptimisticTiles]
   );
 
   const handleAnimalInteract = useCallback(
@@ -1416,6 +1626,7 @@ export default function App() {
         <TitleScreen
           playerName={player.playerName}
           roomId={roomId}
+          characterId={player.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male'}
           avatarColor={player.avatarColor}
           hatStyle={player.hatStyle || 'straw'}
           outfitStyle={player.outfitStyle || 'overalls'}
@@ -1423,6 +1634,9 @@ export default function App() {
           hasSavedGame={hasSavedGame}
           onChangeName={(name) => setPlayer((p) => ({ ...p, playerName: name }))}
           onChangeRoom={(r) => setRoomId(r)}
+          onChangeCharacter={(characterId) =>
+            setPlayer((p) => ({ ...p, characterId }))
+          }
           onChangeAppearance={(color, hatStyle, outfitStyle, accessory) =>
             setPlayer((p) => ({ ...p, avatarColor: color, hatStyle, outfitStyle, accessory }))
           }
@@ -2261,6 +2475,7 @@ export default function App() {
           }}
           onDepositToStorage={handleDepositToStorage}
           onWithdrawFromStorage={handleWithdrawFromStorage}
+          onChangeCharacter={handleChangeCharacter}
           onUpdateAppearance={handleUpdateAppearance}
         />
       )}
@@ -2344,6 +2559,7 @@ export default function App() {
               hatStyle: playerRef.current.hatStyle || 'straw',
               outfitStyle: playerRef.current.outfitStyle || 'overalls',
               accessory: playerRef.current.accessory || 'none',
+              characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
             });
             showToast(`เปลี่ยนชื่อเป็น ${name} แล้ว`);
           }}
@@ -2351,6 +2567,7 @@ export default function App() {
             setRoomId(nextRoom);
             showToast(`ย้ายไปยังห้อง ${nextRoom}`);
           }}
+          onChangeCharacter={handleChangeCharacter}
           onChangeAppearance={handleUpdateAppearance}
           onBackToTitle={() => {
             setActiveModal(null);

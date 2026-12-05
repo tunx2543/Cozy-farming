@@ -104,6 +104,7 @@ async function startServer() {
         msg.accessory === 'scarf' || msg.accessory === 'backpack' || msg.accessory === 'flower_pin'
           ? msg.accessory
           : 'none';
+      const characterId = msg.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
 
       const player: OnlinePlayer = {
         id: playerId,
@@ -117,6 +118,7 @@ async function startServer() {
         hatStyle,
         outfitStyle,
         accessory,
+        characterId,
       };
 
       const prev = clients.get(ws);
@@ -168,6 +170,9 @@ async function startServer() {
         msg.accessory === 'flower_pin'
       ) {
         session.player.accessory = msg.accessory;
+      }
+      if (msg.characterId === 'farmer_female' || msg.characterId === 'farmer_male') {
+        session.player.characterId = msg.characterId;
       }
       if (msg.lastAction) {
         session.player.lastAction = String(msg.lastAction);

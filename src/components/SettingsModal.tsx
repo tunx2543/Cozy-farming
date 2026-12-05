@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Gamepad2, Settings, Volume2, VolumeX, X } from 'lucide-react';
-import type { AccessoryStyle, HatStyle, OutfitStyle, PlayerProgress, WorldMapId } from '../game/types';
+import type { AccessoryStyle, CharacterId, HatStyle, OutfitStyle, PlayerProgress, WorldMapId } from '../game/types';
 import { WORLD_MAPS } from '../game/worldMaps';
 
 interface SettingsModalProps {
@@ -17,6 +17,7 @@ interface SettingsModalProps {
   onChangeZoom: (zoom: number) => void;
   onChangeName: (name: string) => void;
   onChangeRoom: (nextRoom: string) => void;
+  onChangeCharacter: (characterId: CharacterId) => void;
   onChangeAppearance: (
     color: string,
     hatStyle: HatStyle,
@@ -40,9 +41,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeZoom,
   onChangeName,
   onChangeRoom,
+  onChangeCharacter,
   onChangeAppearance,
   onBackToTitle,
 }) => {
+  const currentCharacterId: CharacterId =
+    player.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
   const [nameInput, setNameInput] = useState(player.playerName);
   const [roomInput, setRoomInput] = useState(roomId);
 
@@ -217,8 +221,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#c89e64]">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-[#4d2c14]">สีชุดด่วน:</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-bold text-[#4d2c14]">ตัวละคร:</span>
+                <button
+                  type="button"
+                  onClick={() => onChangeCharacter('farmer_male')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                    currentCharacterId === 'farmer_male'
+                      ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
+                      : 'bg-[#fffaf0] text-[#5a3820] border-[#8d5b34]'
+                  }`}
+                >
+                  ชาย
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeCharacter('farmer_female')}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                    currentCharacterId === 'farmer_female'
+                      ? 'bg-[#9d174d] text-[#fdf2f8] border-[#500724]'
+                      : 'bg-[#fffaf0] text-[#5a3820] border-[#8d5b34]'
+                  }`}
+                >
+                  หญิง
+                </button>
+                <span className="text-xs font-bold text-[#4d2c14] ml-2">สีชุดด่วน:</span>
                 {['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6'].map((c) => (
                   <button
                     key={c}

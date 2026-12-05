@@ -3,12 +3,14 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   buildHeldToolMesh,
+  createHumanoidRig,
   type CharacterAppearance,
   type HumanoidAnimState,
   type HumanoidRig,
 } from './characterRig';
 
 export const MESHY_FARMER_GLB_URL = '/assets/models/cozy_farmer.glb';
+export const MESHY_FEMALE_FARMER_GLB_URL = '/assets/models/cozy_farmer_female.glb';
 
 export type CharacterModelId = 'farmer_male' | 'farmer_female';
 
@@ -28,10 +30,9 @@ export const CHARACTER_MODEL_PROFILES: Record<CharacterModelId, CharacterModelPr
   },
   farmer_female: {
     id: 'farmer_female',
-    // Uses the supplied farmer GLB until a separate female GLB with the same Mixamo rig is provided
-    url: MESHY_FARMER_GLB_URL,
+    url: MESHY_FEMALE_FARMER_GLB_URL,
     targetHeight: 1.62,
-    armRelaxAngle: 0.34,
+    armRelaxAngle: 0.24,
   },
 };
 
@@ -119,10 +120,10 @@ const ROLE_CANDIDATES: Record<BoneRole, string[]> = {
   hips: ['hips', 'pelvis'],
   spine: ['spine'],
   spine1: ['spine1'],
-  spine2: ['spine2', 'chest'],
+  spine2: ['spine2', 'upperchest', 'chest'],
   neck: ['neck'],
   head: ['head'],
-  headTop: ['headtopend', 'headtop'],
+  headTop: ['headtopend', 'headtop', 'headend'],
   headFront: ['headfront'],
   leftShoulder: ['leftshoulder', 'claviclel', 'shoulderl'],
   leftArm: ['leftarm', 'leftupperarm', 'upperarml'],
@@ -137,16 +138,16 @@ const ROLE_CANDIDATES: Record<BoneRole, string[]> = {
   leftUpLeg: ['leftupleg', 'leftthigh', 'leftupperleg', 'thighl'],
   leftLeg: ['leftleg', 'leftshin', 'leftlowerleg', 'shinl'],
   leftFoot: ['leftfoot', 'footl'],
-  leftToeBase: ['lefttoebase', 'lefttoe'],
-  leftToeEnd: ['lefttoeend'],
+  leftToeBase: ['lefttoebase', 'lefttoes', 'lefttoe'],
+  leftToeEnd: ['lefttoeend', 'lefttoesend'],
   rightUpLeg: ['rightupleg', 'rightthigh', 'rightupperleg', 'thighr'],
   rightLeg: ['rightleg', 'rightshin', 'rightlowerleg', 'shinr'],
   rightFoot: ['rightfoot', 'footr'],
-  rightToeBase: ['righttoebase', 'righttoe'],
-  rightToeEnd: ['righttoeend'],
+  rightToeBase: ['righttoebase', 'righttoes', 'righttoe'],
+  rightToeEnd: ['righttoeend', 'righttoesend'],
 };
 
-const templateCache = new Map<string, Promise<PreparedGlbTemplate>>();
+const templateCache = new Map<string, Promise<PreparedGlbTemplate | null>>();
 
 function normalizeBoneName(name: string): string {
   return name
@@ -178,6 +179,15 @@ function resolveMixamoBoneMap(root: THREE.Object3D): { boneMap: BoneMap; allBone
       }
     }
   });
+
+  // Unity Humanoid rigs (e.g. SmartRigArmature) use Spine -> Chest -> UpperChest.
+  // Map Chest to spine1 and UpperChest to spine2 cleanly without duplicating tracks.
+  const chestBone = byNorm.get('chest');
+  const upperChestBone = byNorm.get('upperchest');
+  if (!boneMap.spine1 && chestBone && upperChestBone) {
+    boneMap.spine1 = chestBone;
+    boneMap.spine2 = upperChestBone;
+  }
 
   return { boneMap, allBones };
 }
@@ -960,13 +970,30 @@ function markTextureShared(tex: THREE.Texture | null | undefined, label: string,
 
 export async function loadGlbCharacterTemplate(
   url = MESHY_FARMER_GLB_URL
-): Promise<PreparedGlbTemplate> {
+): Promise<PreparedGlbTemplate | null> {
   const cached = templateCache.get(url);
   if (cached) return cached;
 
-  const promise = (async () => {
+  const promise = (async (): Promise<PreparedGlbTemplate | null> => {
+    const response = await fetch(url);
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (!response.ok || contentType.includes('text/html')) {
+      return null;
+    }
+
+    const buffer = await response.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    if (bytes.length < 4) {
+      return null;
+    }
+    const isGlb = bytes[0] === 0x67 && bytes[1] === 0x6c && bytes[2] === 0x54 && bytes[3] === 0x46;
+    const firstNonSpace = String.fromCharCode(...bytes.slice(0, Math.min(32, bytes.length))).trimStart();
+    if (!isGlb && !firstNonSpace.startsWith('{')) {
+      return null;
+    }
+
     const loader = new GLTFLoader();
-    const gltf = await loader.loadAsync(url);
+    const gltf = await loader.parseAsync(buffer, url);
 
     let meshCount = 0;
     let vertexCount = 0;
@@ -1063,8 +1090,15 @@ export async function loadGlbCharacterTemplate(
   return promise;
 }
 
-export async function loadMeshyFarmerTemplate(): Promise<PreparedGlbTemplate> {
+export async function loadMeshyFarmerTemplate(): Promise<PreparedGlbTemplate | null> {
   return loadGlbCharacterTemplate(MESHY_FARMER_GLB_URL);
+}
+
+export async function preloadCharacterProfile(
+  profileId: CharacterModelId
+): Promise<PreparedGlbTemplate | null> {
+  const profile = CHARACTER_MODEL_PROFILES[profileId] || CHARACTER_MODEL_PROFILES.farmer_male;
+  return loadGlbCharacterTemplate(profile.url);
 }
 
 export interface CreateGlbPlayerRigOptions {
@@ -1072,7 +1106,30 @@ export interface CreateGlbPlayerRigOptions {
   modelUrl?: string;
   targetHeight?: number;
   armRelaxAngle?: number;
+  fallbackAppearance?: Partial<CharacterAppearance>;
   onReady?: (report: MeshyInspectionReport) => void;
+}
+
+function disposeNonSharedSubtree(node: THREE.Object3D): void {
+  node.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry && !mesh.geometry.userData?.sharedAsset) {
+      mesh.geometry.dispose();
+    }
+    if (mesh.material) {
+      if (Array.isArray(mesh.material)) {
+        mesh.material.forEach((mat) => {
+          if (mat && !mat.userData?.sharedAsset) mat.dispose();
+        });
+      } else if (!mesh.material.userData?.sharedAsset) {
+        mesh.material.dispose();
+      }
+    }
+    const skinned = obj as THREE.SkinnedMesh;
+    if (skinned.isSkinnedMesh && skinned.skeleton) {
+      skinned.skeleton.dispose();
+    }
+  });
 }
 
 export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): HumanoidRig {
@@ -1092,9 +1149,19 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
   let desiredFade = 0.14;
   let currentToolId = '';
   let loaded = false;
+  let useFallback = true;
   let disposed = false;
   let toolSocket: THREE.Group = new THREE.Group();
   let ownedSkeletons: THREE.Skeleton[] = [];
+
+  const fallbackRig: HumanoidRig = createHumanoidRig({
+    shirtColor: options.fallbackAppearance?.shirtColor || '#d97706',
+    hatStyle: options.fallbackAppearance?.hatStyle || 'straw',
+    outfitStyle: options.fallbackAppearance?.outfitStyle || 'overalls',
+    accessory: options.fallbackAppearance?.accessory || 'none',
+    isFemale: options.fallbackAppearance?.isFemale ?? profile.id === 'farmer_female',
+  });
+  root.add(fallbackRig.root);
 
   const clipTimeScale: Partial<Record<HumanoidAnimState, number>> = {
     walk: 1.3,
@@ -1127,6 +1194,11 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
   const playAnimation = (state: HumanoidAnimState, fadeDuration = 0.14) => {
     desiredState = state;
     desiredFade = fadeDuration;
+    if (useFallback) {
+      fallbackRig.playAnimation(state, fadeDuration);
+      currentState = fallbackRig.currentState;
+      return;
+    }
     if (!loaded || !actions[state]) return;
 
     const targetScale = clipTimeScale[state] ?? 1;
@@ -1169,7 +1241,13 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
 
   loadGlbCharacterTemplate(modelUrl)
     .then((tpl) => {
-      if (disposed) return;
+      if (disposed || !tpl) return;
+
+      useFallback = false;
+      root.remove(fallbackRig.root);
+      fallbackRig.mixer.stopAllAction();
+      fallbackRig.mixer.uncacheRoot(fallbackRig.root);
+      disposeNonSharedSubtree(fallbackRig.root);
 
       const cloned = SkeletonUtils.clone(tpl.scene);
       const scaleFactor = Math.abs(tpl.rawHeight - targetHeight) < 0.04 ? 1 : targetHeight / tpl.rawHeight;
@@ -1306,7 +1384,7 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
       options.onReady?.(report);
     })
     .catch((err) => {
-      console.error('[GlbCharacter] Failed to load rigged GLB:', err);
+      console.warn('[GlbCharacter] Using procedural farmer rig fallback:', err);
     });
 
   return {
@@ -1314,16 +1392,19 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
     mixer,
     actions,
     get currentState() {
-      return currentState;
+      return useFallback ? fallbackRig.currentState : currentState;
     },
-    // Preserve original rigged GLB character appearance, clothing, face, and proportions
-    setAppearance(_appearance: CharacterAppearance) {
-      // Intentionally preserved: do not overlay primitive clothing or alter embedded materials
+    setAppearance(appearance: CharacterAppearance) {
+      if (useFallback) {
+        fallbackRig.setAppearance(appearance);
+      }
     },
     setHeldTool(toolId: string) {
       if (toolId === currentToolId) return;
       currentToolId = toolId;
-      if (loaded) {
+      if (useFallback) {
+        fallbackRig.setHeldTool(toolId);
+      } else if (loaded) {
         applyToolToSocket(toolId);
       }
     },
@@ -1331,12 +1412,17 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
       playAnimation(state, fadeDuration);
     },
     update(delta: number) {
-      if (loaded) {
+      if (useFallback) {
+        fallbackRig.update(delta);
+      } else if (loaded) {
         mixer.update(delta);
       }
     },
     dispose() {
       disposed = true;
+      fallbackRig.mixer.stopAllAction();
+      fallbackRig.mixer.uncacheRoot(fallbackRig.root);
+      disposeNonSharedSubtree(fallbackRig.root);
       mixer.stopAllAction();
       mixer.uncacheRoot(root);
       disposeToolChildren();
@@ -1349,7 +1435,8 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
 }
 
 export function createMeshyPlayerRig(
-  onReady?: (report: MeshyInspectionReport) => void
+  onReady?: (report: MeshyInspectionReport) => void,
+  profileId: CharacterModelId = 'farmer_male'
 ): HumanoidRig {
-  return createGlbPlayerRig({ profileId: 'farmer_male', onReady });
+  return createGlbPlayerRig({ profileId, onReady });
 }

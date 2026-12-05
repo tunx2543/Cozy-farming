@@ -27,6 +27,7 @@ export type GadgetType =
 export type HatStyle = 'straw' | 'lucky' | 'bandana' | 'none';
 export type OutfitStyle = 'overalls' | 'tunic' | 'vest';
 export type AccessoryStyle = 'none' | 'scarf' | 'backpack' | 'flower_pin';
+export type CharacterId = 'farmer_male' | 'farmer_female';
 export type FurnitureKind = 'sofa' | 'dining_table' | 'lamp' | 'bookshelf' | 'plant_pot' | 'rug';
 
 export interface PlacedFurniture {
@@ -204,6 +205,7 @@ export interface OnlinePlayer {
   hatStyle?: HatStyle;
   outfitStyle?: OutfitStyle;
   accessory?: AccessoryStyle;
+  characterId?: CharacterId;
   lastAction?: string;
   lastActionAt?: number;
   chatBubble?: string;
@@ -296,6 +298,7 @@ export interface PlayerProgress {
   hatStyle?: HatStyle;
   outfitStyle?: OutfitStyle;
   accessory?: AccessoryStyle;
+  characterId?: CharacterId;
   furniture?: PlacedFurniture[];
   npcMemories?: Record<string, string[]>;
   hotbarSelection: number;

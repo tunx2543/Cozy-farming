@@ -859,12 +859,6 @@ export function createBuildingModel(
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), lightMaterial);
       lamp.position.set(lanternX * side, 1.86, 2.58);
       group.add(lamp);
-      if (!isSoftwareGl) {
-        const glow = new THREE.PointLight('#ffc66d', 0.28, 3.8, 2);
-        glow.position.set(lanternX * side, 1.9, 2.8);
-        lanternLights.push(glow);
-        group.add(glow);
-      }
     });
     // Roof-end decorative timber braces.
     if (buildingId === 'farmhouse' || buildingId === 'barn') {
