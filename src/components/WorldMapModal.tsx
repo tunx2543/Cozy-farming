@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Compass, MapPin, Sprout, X } from 'lucide-react';
 import { VILLAGERS } from '../game/catalog';
-import { WORLD_MAPS } from '../game/worldMaps';
+import { getConnectedWorldMaps, WORLD_MAPS } from '../game/worldMaps';
 import type { OnlinePlayer, RoomState, WorldMapId } from '../game/types';
 
 interface WorldMapModalProps {
@@ -149,6 +149,8 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
   }, [room, playerX, playerY, onlinePlayers, localPlayerId]);
 
   const activeBiomeDef = WORLD_MAPS.find((m) => m.id === currentBiome) || WORLD_MAPS[0];
+  const connectedBiomeIds = getConnectedWorldMaps(currentBiome);
+  const travelBiomes = WORLD_MAPS.filter((biome) => biome.id === currentBiome || connectedBiomeIds.includes(biome.id));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65" role="dialog" aria-label="แผนที่โลกฟาร์ม">
@@ -225,10 +227,10 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           <div>
             <div className="flex items-center gap-1.5 text-xs font-display font-bold text-[#4d2c14] mb-2">
               <MapPin className="w-4 h-4 text-[#b45309]" />
-              <span>ย้ายโซนภูมิประเทศ 3 มิติ (หรือเดินเข้าเสาประตูมิติ 3D สีม่วงในฉาก)</span>
+              <span>เส้นทางที่เชื่อมถึงจากพื้นที่นี้ · เลือกพื้นที่ปัจจุบันหรือพื้นที่ติดกัน</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {WORLD_MAPS.map((biome) => {
+              {travelBiomes.map((biome) => {
                 const isActive = biome.id === currentBiome;
                 return (
                   <button
@@ -251,7 +253,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                         {biome.nameTh}
                       </div>
                       <div className="text-[10px] text-[#6e4c2f] truncate">
-                        {isActive ? 'กำลังอยู่โซนนี้' : biome.taglineTh}
+                        {isActive ? 'กำลังอยู่โซนนี้' : 'เส้นทางเชื่อมต่อ'}
                       </div>
                     </div>
                   </button>
