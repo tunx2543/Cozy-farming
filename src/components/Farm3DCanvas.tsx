@@ -128,11 +128,45 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
     draw(cx,.12,cz+2.48,.55,.08,.24);submit([.72,.48,.22]);
    }else{
    const tiles=r?.tiles||[];for(const t of tiles){const x=t.x,z=t.y;let color:V3=t.kind==='water'?[.24,.55,.69]:t.kind==='path'?[.66,.52,.34]:t.kind==='farmable'?[.43,.29,.17]:t.kind==='plaza'?[.67,.59,.42]:[.35,.57,.29];draw(x+.5,-.12,z+.5,.98,.18,.98);submit(color);
-    if(t.tilled||t.crop){draw(x+.5,.015,z+.5,.72,.04,.72);submit([.28,.18,.1]);}
+    if(t.tilled||t.crop){draw(x+.5,.015,z+.5,.72,.04,.72);submit(t.watered?[.20,.16,.12]:[.34,.22,.13]);}
+    if(t.crop){
+      const stage=Math.max(0,Math.min(3,t.crop.stage)),cropId=t.crop.cropId;
+      const leaf:V3=cropId==='moonflower'?[.25,.62,.42]:cropId==='corn'?[.30,.57,.20]:[.24,.55,.25];
+      const stemH=.20+stage*.18;
+      for(const side of [-1,1]){const d:number[]=[];segment(d,[x+.5,.04,z+.5],[x+.5+side*.10,.04+stemH,z+.5],.075,.075);calls.push({data:d,color:leaf});}
+      draw(x+.5,.08+stemH,z+.5,.09,.10,.09);submit([.35,.66,.29]);
+      if(stage>=2){const fruit=cropId==='tomato'?[.86,.19,.12]:cropId==='strawberry'?[.90,.22,.30]:cropId==='pumpkin'?[.96,.53,.12]:cropId==='corn'?[.94,.76,.22]:cropId==='moonflower'?[.94,.82,.36]:[.91,.89,.78];draw(x+.5,.10+stemH,z+.5,.19,.19,.19);submit(fruit);}
+      if(cropId==='corn'&&stage>=1){draw(x+.5,.10+stemH*.6,z+.5,.11,stemH,.11);submit([.27,.48,.16]);}
+      if(t.crop.wilted){draw(x+.5,.12+stemH,z+.5,.22,.06,.22);submit([.57,.43,.23]);}
+    }
     if(t.buildingId){if(houseModel.current.length)addMesh(houseModel.current,x+.5,0,z+.5,.48,[.77,.61,.39]);else{draw(x+.5,.12,z+.5,.9,.7,.9);submit([.77,.61,.39]);draw(x+.5,.82,z+.5,1.05,.48,1.05);submit([.57,.25,.18]);}}
-    if(t.kind==='tree'){draw(x+.5,.08,z+.5,.24,1.1,.24);submit([.34,.22,.12]);draw(x+.5,1.0,z+.5,.9,.95,.9);submit([.19,.43,.22]);}
+    if(t.kind==='tree'){draw(x+.5,.08,z+.5,.24,1.1,.24);submit([.34,.22,.12]);draw(x+.5,1.0,z+.5,.9,.95,.9);submit([.19,.43,.22]);draw(x+.18,1.22,z+.22,.48,.48,.48);submit([.23,.49,.24]);draw(x+.78,1.18,z+.72,.52,.54,.52);submit([.25,.53,.26]);}
+    if(t.weed){draw(x+.28,.12,z+.28,.08,.25,.08);submit([.28,.48,.20]);draw(x+.68,.10,z+.62,.07,.20,.07);submit([.32,.54,.22]);}
+    if(t.rock){draw(x+.5,.06,z+.5,.26,.13,.22);submit([.48,.49,.46]);}
+    if(t.gadget==='hay_bale'){draw(x+.5,.12,z+.5,.62,.35,.42);submit([.82,.65,.28]);}
+    if(t.gadget==='flower_bed'){for(const [ox,oz,col] of [[-.18,-.15,[.92,.38,.58]],[.16,-.10,[.94,.77,.31]],[0,.18,[.68,.48,.84]]] as [number,number,V3][]){draw(x+.5+ox,.34,z+.5+oz,.12,.12,.12);submit(col);}}
+    if(t.gadget==='fence'||t.gadget==='gate'){draw(x+.5,.36,z+.5,.82,.58,.10);submit([.48,.29,.15]);for(const ox of [-.34,.34]){draw(x+.5+ox,.38,z+.5,.10,.72,.14);submit([.38,.22,.12]);}}
    }
-   if(r)for(const a of r.animals){if(a.kind==='chicken'&&chickenModel.current.length)addMesh(chickenModel.current,a.x+.5,0,a.y+.5,.55,[.94,.84,.68]);else{draw(a.x+.5,.04,a.y+.5,.45,.42,.55);submit([a.kind==='chicken'?.94:.88,.82,.68]);draw(a.x+.5,.35,a.y+.5,.25,.25,.25);submit([.95,.86,.72]);}}
+   if(r)for(const a of r.animals){
+     const ax=a.x+.5,az=a.y+.5,bob=Math.sin(now/260+a.x)*.025;
+     const fur:Record<string,V3>={cow:[.88,.85,.76],sheep:[.91,.88,.79],pig:[.91,.55,.57],duck:[.91,.78,.35],rabbit:[.86,.82,.75],dog:[.62,.39,.23],cat:[.42,.43,.48],chicken:[.91,.84,.68]};
+     const coat=fur[a.kind]||[.78,.72,.62];
+     if(a.kind==='chicken'&&chickenModel.current.length){addMesh(chickenModel.current,ax,0,az,.55,coat);continue;}
+     const large=a.kind==='cow'||a.kind==='sheep'||a.kind==='pig';
+     const bodyW=a.kind==='cow'?.72:a.kind==='sheep'?.58:large?.55:.42;
+     const bodyH=large?.55:.36;
+     draw(ax,.16+bob,az,bodyW,bodyH,.72);submit(coat);
+     draw(ax,.43+bob,az-.31,large?.32:.25,large?.30:.23,.28);submit(coat);
+     draw(ax-.09,.50+bob,az-.45,.045,.05,.025);submit([.12,.10,.09]);
+     draw(ax+.09,.50+bob,az-.45,.045,.05,.025);submit([.12,.10,.09]);
+     if(a.kind==='cow'){draw(ax+.12,.22+bob,az+.02,.22,.34,.16);submit([.20,.18,.15]);draw(ax-.12,.22+bob,az-.08,.18,.30,.15);submit([.91,.88,.80]);}
+     if(a.kind==='pig'){draw(ax,.36+bob,az-.48,.18,.12,.08);submit([.75,.30,.34]);}
+     if(a.kind==='sheep'){for(const ox of [-.2,0,.2]){draw(ax+ox,.43+bob,az+.12,.25,.24,.25);submit([.96,.94,.87]);}}
+     if(a.kind==='duck'){draw(ax,.40+bob,az-.48,.13,.08,.22);submit([.95,.48,.08]);}
+     if(a.kind==='rabbit'){draw(ax-.08,.76+bob,az-.32,.09,.34,.10);submit(coat);draw(ax+.08,.76+bob,az-.32,.09,.34,.10);submit(coat);}
+     if(a.kind==='dog'||a.kind==='cat'){draw(ax+.27,.32+bob,az+.22,.14,.13,.14);submit(coat);}
+     for(const ox of [-.18,.18])for(const oz of [-.22,.22]){draw(ax+ox,.025+bob,az+oz,.10,.24,.11);submit([.32,.25,.20]);}
+   }
    const moving=keys.current.size>0&&!insideHouse;person(px,pz,now/(p.isRunning?88:135),[.30,.55,.78],[.91,.69,.51],[.24,.14,.09],moving);
    if(r){for(const other of p.onlinePlayers){if(other.id===p.player.playerId)continue;person(other.x,other.y,now/155+other.x,[.22,.48,.72],[.88,.69,.51],[.18,.12,.09],false);}
     for(const [index,villager] of Object.values(VILLAGERS).entries()){
