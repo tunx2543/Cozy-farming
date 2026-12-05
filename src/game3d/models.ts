@@ -810,6 +810,70 @@ export function createBuildingModel(
     group.add(chest, lid, strap, strap2);
   }
 
+  // Architectural finishing pass: timber framing, roof ridge caps and warm entry lights.
+  // These details are attached to the existing building meshes, preserving collision bounds.
+  const addTrim = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, rz = 0) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.rotation.z = rz;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  if (buildingId === 'farmhouse' || buildingId === 'barn' || buildingId === 'shop') {
+    const trimMaterial = new THREE.MeshStandardMaterial({ map: tex.getWood('#684326'), roughness: 0.82 });
+    const lightMaterial = new THREE.MeshStandardMaterial({
+      color: '#fff1b8',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.55,
+      roughness: 0.35,
+    });
+    const width = buildingId === 'shop' ? 8.2 : 6.4;
+    const wallHeight = buildingId === 'barn' ? 2.9 : 2.7;
+    // Corner posts and lower/upper facade rails create a readable timber-frame silhouette.
+    [-width / 2 + 0.16, width / 2 - 0.16].forEach((x) => {
+      addTrim(new THREE.BoxGeometry(0.18, wallHeight, 0.16), trimMaterial, x, 1.72, 2.34);
+    });
+    [0.48, wallHeight + 0.32].forEach((y) => {
+      addTrim(new THREE.BoxGeometry(width, 0.13, 0.18), trimMaterial, 0, y, 2.36);
+    });
+    // Roof ridge beam and eave fascia add depth to the existing pitched roofs.
+    if (buildingId !== 'shop') {
+      const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 5.25, 10), trimMaterial);
+      ridge.rotation.x = Math.PI / 2;
+      ridge.position.set(0, 5.24, 0);
+      group.add(ridge);
+      [-3.48, 3.48].forEach((x) => {
+        addTrim(new THREE.BoxGeometry(0.16, 0.18, 5.35), trimMaterial, x, 3.18, 0);
+      });
+    } else {
+      [-4.35, 4.35].forEach((x) => {
+        addTrim(new THREE.BoxGeometry(0.14, 0.16, 5.2), trimMaterial, x, 3.12, 0);
+      });
+    }
+    // Small warm wall lanterns flank the entry and make the facade feel inhabited.
+    const lanternX = buildingId === 'shop' ? 2.65 : 1.28;
+    [-1, 1].forEach((side) => {
+      addTrim(new THREE.BoxGeometry(0.12, 0.34, 0.12), trimMaterial, lanternX * side, 2.0, 2.48);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), lightMaterial);
+      lamp.position.set(lanternX * side, 1.86, 2.58);
+      group.add(lamp);
+      if (!isSoftwareGl) {
+        const glow = new THREE.PointLight('#ffc66d', 0.28, 3.8, 2);
+        glow.position.set(lanternX * side, 1.9, 2.8);
+        lanternLights.push(glow);
+        group.add(glow);
+      }
+    });
+    // Roof-end decorative timber braces.
+    if (buildingId === 'farmhouse' || buildingId === 'barn') {
+      [-2.05, 2.05].forEach((x) => {
+        addTrim(new THREE.BoxGeometry(0.12, 0.82, 0.14), trimMaterial, x, 3.38, 2.38, x < 0 ? -0.48 : 0.48);
+      });
+    }
+  }
+
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;
