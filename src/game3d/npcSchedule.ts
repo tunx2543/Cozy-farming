@@ -7,6 +7,8 @@ export interface NpcScheduleTarget {
   ty: number;
   activity: 'idle' | 'walk' | 'work' | 'sleep';
   activityLabelTh: string;
+  workAnimation?: 'watering' | 'hoeing' | 'planting' | 'harvesting' | 'fishing' | 'petting' | 'work' | 'wave';
+  heldTool?: string;
 }
 
 export function getNpcTargetForTime(
@@ -29,11 +31,11 @@ export function getNpcTargetForTime(
   if (villagerId === 'mina') {
     if (timeOfDay < 0.5) {
       return rainy
-        ? { tx: 21, ty: 6, activity: 'work', activityLabelTh: 'ดูแลดอกไม้หน้าร้าน' }
-        : { tx: 19, ty: 7, activity: 'work', activityLabelTh: 'จัดแปลงดอกไม้' };
+        ? { tx: 21, ty: 6, activity: 'work', activityLabelTh: 'ดูแลดอกไม้หน้าร้าน', workAnimation: 'watering', heldTool: 'watering_can' }
+        : { tx: 19, ty: 7, activity: 'work', activityLabelTh: 'จัดแปลงดอกไม้', workAnimation: 'watering', heldTool: 'watering_can' };
     }
     if (timeOfDay < 0.68) {
-      return { tx: 20, ty: 8, activity: 'work', activityLabelTh: 'เดินตรวจร้านเบเกอรี่' };
+      return { tx: 20, ty: 8, activity: 'work', activityLabelTh: 'เดินตรวจร้านเบเกอรี่', workAnimation: 'wave', heldTool: 'hand' };
     }
     return { tx: 20, ty: 10, activity: 'idle', activityLabelTh: 'เดินเล่นที่ลานน้ำพุ' };
   }
@@ -42,29 +44,29 @@ export function getNpcTargetForTime(
     if (timeOfDay < 0.48) {
       return rainy
         ? { tx: 23, ty: 8, activity: 'work', activityLabelTh: 'จดบันทึกสภาพอากาศ' }
-        : { tx: 17, ty: 6, activity: 'work', activityLabelTh: 'สำรวจพืชริมแม่น้ำ' };
+        : { tx: 17, ty: 6, activity: 'work', activityLabelTh: 'สำรวจพืชริมแม่น้ำ', workAnimation: 'fishing', heldTool: 'fishing_rod' };
     }
     if (timeOfDay < 0.68) {
-      return { tx: 23, ty: 11, activity: 'work', activityLabelTh: 'วิจัยสมุนไพร' };
+      return { tx: 23, ty: 11, activity: 'work', activityLabelTh: 'วิจัยสมุนไพร', workAnimation: 'planting', heldTool: 'hand' };
     }
     return { tx: 22, ty: 11, activity: 'idle', activityLabelTh: 'ชมวิวที่จัตุรัสหมู่บ้าน' };
   }
 
   if (villagerId === 'hana') {
     if (timeOfDay < 0.48) {
-      return { tx: 16, ty: 8, activity: 'work', activityLabelTh: 'ตรวจดูสะพานไม้' };
+      return { tx: 16, ty: 8, activity: 'work', activityLabelTh: 'ตรวจดูสะพานไม้', workAnimation: 'wave', heldTool: 'hand' };
     }
     if (timeOfDay < 0.68) {
-      return { tx: 7, ty: 12, activity: 'work', activityLabelTh: 'แวะมาดูสัตว์เลี้ยงที่ฟาร์ม' };
+      return { tx: 7, ty: 12, activity: 'work', activityLabelTh: 'แวะมาดูสัตว์เลี้ยงที่ฟาร์ม', workAnimation: 'petting', heldTool: 'hand' };
     }
-    return { tx: 19, ty: 12, activity: 'idle', activityLabelTh: 'คุยเล่นที่ตลาดกิลด์' };
+    return { tx: 19, ty: 12, activity: 'work', activityLabelTh: 'คุยเล่นที่ตลาดกิลด์', workAnimation: 'wave', heldTool: 'hand' };
   }
 
   // somchai
   if (timeOfDay < 0.65) {
-    return { tx: 22, ty: 5, activity: 'work', activityLabelTh: 'เปิดร้านค้าหมู่บ้าน' };
+    return { tx: 22, ty: 5, activity: 'work', activityLabelTh: 'เปิดร้านค้าหมู่บ้าน', workAnimation: 'wave', heldTool: 'hand' };
   }
-  return { tx: 20, ty: 9, activity: 'idle', activityLabelTh: 'ตรวจตราความเรียบร้อยลานหมู่บ้าน' };
+  return { tx: 20, ty: 9, activity: 'idle', activityLabelTh: 'ตรวจตราความเรียบร้อยลานหมู่บ้าน', workAnimation: 'idle', heldTool: '' };
 }
 
 export interface NpcRuntimeState {
@@ -77,6 +79,8 @@ export interface NpcRuntimeState {
   pathRetryTimer: number;
   state: 'idle' | 'walk' | 'work' | 'sleep';
   activityLabelTh: string;
+  workAnimation: 'idle' | 'watering' | 'hoeing' | 'planting' | 'harvesting' | 'fishing' | 'petting' | 'work' | 'wave';
+  heldTool: string;
 }
 
 export function createInitialNpcStates(): NpcRuntimeState[] {
@@ -90,6 +94,8 @@ export function createInitialNpcStates(): NpcRuntimeState[] {
     pathRetryTimer: 0,
     state: 'idle',
     activityLabelTh: 'เริ่มต้นวันใหม่',
+    workAnimation: 'idle',
+    heldTool: '',
   }));
 }
 
@@ -105,6 +111,8 @@ export function updateNpcMovement(
   const target = getNpcTargetForTime(npc.id, timeOfDay, weather);
   const key = `${target.tx},${target.ty}`;
   npc.activityLabelTh = target.activityLabelTh;
+  npc.workAnimation = target.workAnimation || 'work';
+  npc.heldTool = target.heldTool || '';
 
   if (npc.lastTargetKey !== key) {
     npc.lastTargetKey = key;
