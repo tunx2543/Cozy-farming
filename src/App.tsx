@@ -6,13 +6,17 @@ import {
   Check,
   CloudRain,
   CloudSnow,
+  Flame,
   Footprints,
   Heart,
+  Home,
   Map as MapIcon,
   MessageSquare,
   Pause,
+  Save,
   Settings,
   Shield,
+  Sofa,
   Sprout,
   Store,
   Sun,
@@ -20,15 +24,20 @@ import {
   Volume2,
   VolumeX,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { AnimalsModal } from './components/AnimalsModal';
 import { BagStorageModal } from './components/BagStorageModal';
-import { FarmCanvas } from './components/FarmCanvas';
+import { CookingModal } from './components/CookingModal';
 import { FarmGuideDecorModal } from './components/FarmGuideDecorModal';
+import { FarmMiniMap } from './components/FarmMiniMap';
 import { FarmerAvatar } from './components/FarmerAvatar';
 import { FestivalCalendarModal } from './components/FestivalCalendarModal';
 import { GuildMarketModal } from './components/GuildMarketModal';
+import { HouseDecorModal } from './components/HouseDecorModal';
 import { ItemIcon } from './components/ItemIcon';
+import { MobileControls } from './components/MobileControls';
 import { RomanceQuestModal } from './components/RomanceQuestModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopModal } from './components/ShopModal';
@@ -36,7 +45,9 @@ import { TitleScreen } from './components/TitleScreen';
 import { WorldMapModal } from './components/WorldMapModal';
 import {
   ANIMAL_PRICES,
+  COOKING_RECIPES,
   CROPS,
+  FURNITURE_CATALOG,
   ITEMS,
   SEASON_INFO,
   SIDE_QUESTS,
@@ -47,29 +58,42 @@ import {
   calculateSellPrice,
   canProposeMarriage,
   canUpgradeShop,
+  createInitialAnimals,
+  createInitialFarmGrid,
   getFestivalForDay,
   getGiftAffectionGain,
   getGuildBuffs,
+  pickWeatherForSeason,
 } from './game/rules';
 import { soundFx } from './game/soundFx';
 import type {
+  AccessoryStyle,
   AnimalEntity,
   AnimalKind,
   ChatMessage,
   FarmTile,
+  FurnitureKind,
   GameScreenState,
   GlobalMultiplayerState,
   HatStyle,
   MarketListing,
   OnlinePlayer,
+  OutfitStyle,
   PlayerProgress,
   RoomState,
   Season,
+  WorldMapId,
 } from './game/types';
+import { WORLD_MAPS } from './game/worldMaps';
+import {
+  type ContextPrompt,
+  Farm3DViewport,
+  type Farm3DViewportHandle,
+} from './game3d/Farm3DViewport';
 
 type ActiveModal =
   | null
-  | { type: 'romance'; villagerId?: string; tab?: 'villagers' | 'quests' }
+  | { type: 'romance'; villagerId?: string; tab?: 'villagers' | 'quests'; scheduleHint?: string }
   | { type: 'shop' }
   | { type: 'guild_market'; tab?: 'guild' | 'market' }
   | { type: 'festival' }
@@ -77,7 +101,9 @@ type ActiveModal =
   | { type: 'bag'; tab?: 'bag' | 'storage' | 'outfit' }
   | { type: 'planting'; tab?: 'planting' | 'decor' }
   | { type: 'map' }
-  | { type: 'settings' };
+  | { type: 'settings' }
+  | { type: 'cooking' }
+  | { type: 'house_decor' };
 
 const STORAGE_KEY = 'sunvale_harvest_player_v1';
 const AVATAR_COLORS = ['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6'];
@@ -106,6 +132,7 @@ function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
       { itemId: 'hoe', quantity: 1 },
       { itemId: 'watering_can', quantity: 1 },
       { itemId: 'hand', quantity: 1 },
+      { itemId: 'fishing_rod', quantity: 1 },
       { itemId: 'seed_turnip', quantity: 5 },
       { itemId: 'seed_strawberry', quantity: 2 },
       { itemId: 'energy_bento', quantity: 1 },
@@ -116,8 +143,20 @@ function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
       { itemId: 'flower_bed', quantity: 2 },
     ],
     hatStyle: 'straw',
+    outfitStyle: 'overalls',
+    accessory: 'none',
+    furniture: [{ id: 'furn_init_1', kind: 'plant_pot', x: 3.6, z: -2.9, rotation: 0 }],
+    npcMemories: {},
     hotbarSelection: 0,
   };
+}
+
+function hasExistingSave(): boolean {
+  try {
+    return Boolean(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return false;
+  }
 }
 
 function loadPlayerProgress(): PlayerProgress {
@@ -126,10 +165,25 @@ function loadPlayerProgress(): PlayerProgress {
     if (raw) {
       const parsed = JSON.parse(raw) as PlayerProgress;
       if (parsed && parsed.playerId && Array.isArray(parsed.inventory)) {
+        const hasRod = parsed.inventory.some((s) => s.itemId === 'fishing_rod');
+        const nextInv = hasRod
+          ? parsed.inventory
+          : [
+              ...parsed.inventory.slice(0, 3),
+              { itemId: 'fishing_rod', quantity: 1 },
+              ...parsed.inventory.slice(3),
+            ];
         return {
           ...parsed,
+          inventory: nextInv,
           storage: Array.isArray(parsed.storage) ? parsed.storage : [],
           hatStyle: parsed.hatStyle || 'straw',
+          outfitStyle: parsed.outfitStyle || 'overalls',
+          accessory: parsed.accessory || 'none',
+          furniture: Array.isArray(parsed.furniture)
+            ? parsed.furniture
+            : [{ id: 'furn_init_1', kind: 'plant_pot', x: 3.6, z: -2.9, rotation: 0 }],
+          npcMemories: parsed.npcMemories || {},
         };
       }
     }
@@ -139,17 +193,56 @@ function loadPlayerProgress(): PlayerProgress {
   return createDefaultPlayer();
 }
 
+function createPreviewRoom(roomId: string): RoomState {
+  const requestedMapId = roomId.includes('::') ? roomId.split('::')[0] : 'meadow';
+  const validIds: WorldMapId[] = [
+    'meadow',
+    'whisperwood',
+    'moonlake',
+    'goldenfield',
+    'frostpeak',
+    'suncoast',
+  ];
+  const mapId: WorldMapId = validIds.includes(requestedMapId as WorldMapId)
+    ? (requestedMapId as WorldMapId)
+    : 'meadow';
+  const season: Season =
+    mapId === 'frostpeak'
+      ? 'winter'
+      : mapId === 'goldenfield'
+        ? 'autumn'
+        : mapId === 'suncoast' || mapId === 'moonlake'
+          ? 'summer'
+          : 'spring';
+  return {
+    roomId,
+    mapId,
+    width: 28,
+    height: 18,
+    year: 1,
+    season,
+    day: 1,
+    weather: mapId === 'frostpeak' ? 'snow' : 'sunny',
+    tomorrowWeather: pickWeatherForSeason(season),
+    tiles: createInitialFarmGrid(),
+    animals: createInitialAnimals(),
+    festivalAttendees: [],
+    lastUpdated: Date.now(),
+  };
+}
+
 export default function App() {
   const initialAutostart =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('autostart') === '1';
 
+  const [hasSavedGame, setHasSavedGame] = useState<boolean>(hasExistingSave);
   const [screenState, setScreenState] = useState<GameScreenState>(
     initialAutostart ? 'playing' : 'title'
   );
   const [player, setPlayer] = useState<PlayerProgress>(loadPlayerProgress);
   const [roomId, setRoomId] = useState<string>('sunvale-1');
-  const [room, setRoom] = useState<RoomState | null>(null);
+  const [room, setRoom] = useState<RoomState | null>(() => createPreviewRoom('sunvale-1'));
   const [onlinePlayers, setOnlinePlayers] = useState<OnlinePlayer[]>([]);
   const [globalState, setGlobalState] = useState<GlobalMultiplayerState>({
     guilds: [],
@@ -167,21 +260,41 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [timeOfDay, setTimeOfDay] = useState(0.28);
   const [playerTilePos, setPlayerTilePos] = useState({ x: 7, y: 8 });
+  const [sceneLocation, setSceneLocation] = useState<'exterior' | 'interior'>('exterior');
+  const [contextPrompt, setContextPrompt] = useState<ContextPrompt | null>(null);
+  const [fishingState, setFishingState] = useState<'idle' | 'casting' | 'waiting' | 'bite'>('idle');
+  const [showMobileControls, setShowMobileControls] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768;
+  });
 
+  const viewportRef = useRef<Farm3DViewportHandle | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fishTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const playerRef = useRef(player);
   playerRef.current = player;
   const roomRef = useRef(room);
   roomRef.current = room;
   const globalRef = useRef(globalState);
   globalRef.current = globalState;
+  const fishingStateRef = useRef(fishingState);
+  fishingStateRef.current = fishingState;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToast(null), 3400);
   }, []);
+
+  const clearFishTimers = useCallback(() => {
+    fishTimersRef.current.forEach((t) => clearTimeout(t));
+    fishTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => clearFishTimers();
+  }, [clearFishTimers]);
 
   // Sync body state attribute
   useEffect(() => {
@@ -192,10 +305,24 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(player));
+      setHasSavedGame(true);
     } catch {
       // ignore
     }
   }, [player]);
+
+  // Keep preview room aligned with selected biome while on title screen before WS responds
+  useEffect(() => {
+    if (screenState === 'title') {
+      setRoom((prev) => {
+        const expectedMapId = roomId.includes('::') ? roomId.split('::')[0] : 'meadow';
+        if (!prev || prev.roomId !== roomId || prev.mapId !== expectedMapId) {
+          return createPreviewRoom(roomId);
+        }
+        return prev;
+      });
+    }
+  }, [roomId, screenState]);
 
   // Gentle in-game clock progression while playing
   useEffect(() => {
@@ -224,7 +351,11 @@ export default function App() {
       const nextInv = prev.inventory
         .map((s) => (s.itemId === itemId ? { ...s, quantity: s.quantity - qty } : s))
         .filter((s) => s.quantity > 0 || ITEMS[s.itemId]?.category === 'tool');
-      return { ...prev, inventory: nextInv };
+      return {
+        ...prev,
+        inventory: nextInv,
+        hotbarSelection: Math.min(prev.hotbarSelection, Math.max(0, nextInv.length - 1)),
+      };
     });
   }, []);
 
@@ -233,9 +364,8 @@ export default function App() {
     [globalState.guilds, player.guildId]
   );
 
-  // WebSocket Multiplayer Connection
+  // WebSocket Multiplayer Connection (connects in both title & playing for live 3D state)
   useEffect(() => {
-    if (screenState === 'title') return;
     let closedByCleanup = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -254,6 +384,8 @@ export default function App() {
             color: playerRef.current.avatarColor,
             hatColor: '#f59e0b',
             hatStyle: playerRef.current.hatStyle || 'straw',
+            outfitStyle: playerRef.current.outfitStyle || 'overalls',
+            accessory: playerRef.current.accessory || 'none',
           })
         );
       };
@@ -322,6 +454,15 @@ export default function App() {
               return { ...prev, animals: [...prev.animals, msg.animal] };
             });
             showToast(`มีสมาชิกใหม่ในฟาร์ม: ${msg.animal.nameTh}!`);
+          } else if (msg.type === 'animal_removed') {
+            setRoom((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    animals: prev.animals.filter((a) => a.id !== msg.animalId),
+                  }
+                : prev
+            );
           } else if (msg.type === 'animal_action_result') {
             if (msg.messageTh) showToast(msg.messageTh);
             if (msg.ok && msg.collectedItemId) {
@@ -418,7 +559,7 @@ export default function App() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [screenState, roomId, addInventoryItem, consumeInventoryItem, showToast]);
+  }, [roomId, addInventoryItem, consumeInventoryItem, showToast]);
 
   const sendWs = useCallback((payload: unknown) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -472,7 +613,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [screenState, activeModal, consumeInventoryItem, showToast]);
 
-  const handleStartGame = useCallback(() => {
+  const handleContinueGame = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     setPlayer((prev) => ({
       ...prev,
@@ -480,6 +621,38 @@ export default function App() {
     }));
     setScreenState('playing');
   }, []);
+
+  const handleNewGame = useCallback(() => {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const fresh = createDefaultPlayer(playerRef.current.playerName.trim() || 'ต้นกล้า');
+    fresh.avatarColor = playerRef.current.avatarColor;
+    fresh.hatStyle = playerRef.current.hatStyle || 'straw';
+    fresh.outfitStyle = playerRef.current.outfitStyle || 'overalls';
+    fresh.accessory = playerRef.current.accessory || 'none';
+    setPlayer(fresh);
+    setSceneLocation('exterior');
+    setTimeOfDay(0.28);
+    setFishingState('idle');
+    clearFishTimers();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    } catch {
+      // ignore
+    }
+    setScreenState('playing');
+    showToast('เริ่มต้นชีวิตชาวไร่ใหม่ ณ หุบเขาแสงตะวัน 3D!');
+  }, [clearFishTimers, showToast]);
+
+  const handleSaveManual = useCallback(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(playerRef.current));
+      setHasSavedGame(true);
+      soundFx.playCoin();
+      showToast('บันทึกข้อมูลฟาร์มและกระเป๋าเรียบร้อยแล้ว!');
+    } catch {
+      showToast('ไม่สามารถบันทึกข้อมูลได้');
+    }
+  }, [showToast]);
 
   const handlePlayerMove = useCallback(
     (x: number, y: number, dir: 'down' | 'up' | 'left' | 'right') => {
@@ -493,9 +666,23 @@ export default function App() {
         dir,
         color: playerRef.current.avatarColor,
         hatStyle: playerRef.current.hatStyle || 'straw',
+        outfitStyle: playerRef.current.outfitStyle || 'overalls',
+        accessory: playerRef.current.accessory || 'none',
       });
     },
     [sendWs]
+  );
+
+  const handleSceneLocationChange = useCallback(
+    (loc: 'exterior' | 'interior') => {
+      soundFx.playDoor();
+      setSceneLocation(loc);
+      setContextPrompt(null);
+      if (loc === 'interior') {
+        showToast('เข้ามาภายในบ้านไร่แล้ว · เดินไปที่เตียงเพื่อนอน หรือเตาไฟเพื่อทำอาหาร');
+      }
+    },
+    [showToast]
   );
 
   const handleEquipToHotbar = useCallback((itemId: string) => {
@@ -580,13 +767,85 @@ export default function App() {
   );
 
   const handleUpdateAppearance = useCallback(
-    (color: string, hatStyle: HatStyle) => {
-      setPlayer((prev) => ({ ...prev, avatarColor: color, hatStyle }));
-      sendWs({ type: 'player_move', color, hatStyle });
-      showToast('เปลี่ยนชุดชาวไร่เรียบร้อย!');
+    (color: string, hatStyle: HatStyle, outfitStyle: OutfitStyle, accessory: AccessoryStyle) => {
+      setPlayer((prev) => ({
+        ...prev,
+        avatarColor: color,
+        hatStyle,
+        outfitStyle,
+        accessory,
+      }));
+      sendWs({ type: 'player_move', color, hatStyle, outfitStyle, accessory });
+      showToast('อัปเดตชุดและเครื่องประดับตัวละคร 3D เรียบร้อย!');
     },
     [sendWs, showToast]
   );
+
+  // Fishing flow
+  const handleFishingAction = useCallback(() => {
+    const curState = fishingStateRef.current;
+    const curPlayer = playerRef.current;
+
+    if (curState === 'idle') {
+      const hasRod = curPlayer.inventory.some((s) => s.itemId === 'fishing_rod');
+      if (!hasRod) {
+        showToast('ต้องมีเบ็ดตกปลาก่อน ซื้อได้ที่ร้านลุงสมชาย!');
+        return;
+      }
+      if (curPlayer.stamina < 3) {
+        showToast('พลังงานไม่พอสำหรับตกปลา!');
+        return;
+      }
+      clearFishTimers();
+      soundFx.playWater();
+      setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - 3) }));
+      setFishingState('casting');
+      showToast('เหวี่ยงเบ็ดตกปลาลงน้ำ... รอสักครู่');
+
+      const t1 = setTimeout(() => {
+        setFishingState('waiting');
+      }, 350);
+
+      const biteDelay = 1600 + Math.floor(Math.random() * 1800);
+      const t2 = setTimeout(() => {
+        setFishingState('bite');
+        soundFx.playCoin();
+        showToast('ปลากินเบ็ดแล้ว! กด [E] หรือคลิกเพื่อดึงปลาขึ้นมา!');
+
+        const t3 = setTimeout(() => {
+          if (fishingStateRef.current === 'bite') {
+            setFishingState('idle');
+            showToast('ปลาหลุดไปเสียแล้ว... ลองเหวี่ยงเบ็ดใหม่อีกครั้ง');
+          }
+        }, 2800);
+        fishTimersRef.current.push(t3);
+      }, biteDelay);
+
+      fishTimersRef.current.push(t1, t2);
+      return;
+    }
+
+    if (curState === 'casting' || curState === 'waiting') {
+      clearFishTimers();
+      setFishingState('idle');
+      showToast('เก็บเบ็ดขึ้นจากน้ำแล้ว');
+      return;
+    }
+
+    if (curState === 'bite') {
+      clearFishTimers();
+      setFishingState('idle');
+      const curRoom = roomRef.current;
+      const mapId = curRoom?.mapId || 'meadow';
+      const roll = Math.random();
+      const koiChance = mapId === 'moonlake' || mapId === 'suncoast' ? 0.22 : 0.1;
+      const fishId =
+        roll < koiChance ? 'golden_koi' : roll < 0.45 ? 'river_trout' : 'crucian_carp';
+      soundFx.playHarvest();
+      addInventoryItem(fishId, 1);
+      showToast(`ตกปลาสำเร็จ! ได้รับ ${ITEMS[fishId]?.nameTh || fishId} x1!`);
+    }
+  }, [clearFishTimers, addInventoryItem, showToast]);
 
   const handleTileInteract = useCallback(
     (tx: number, ty: number) => {
@@ -597,20 +856,23 @@ export default function App() {
       const tile = curRoom.tiles.find((t) => t.x === tx && t.y === ty);
       if (!tile) return;
 
-      // Refill stamina/water cue near pond
+      const slot = curPlayer.inventory[curPlayer.hotbarSelection];
+      const itemDef = slot ? ITEMS[slot.itemId] : undefined;
+
       if (tile.kind === 'water') {
+        if (itemDef?.id === 'fishing_rod') {
+          handleFishingAction();
+          return;
+        }
         showToast('ตักน้ำใส่บัวรดน้ำเต็มแล้ว!');
         soundFx.playWater();
         return;
       }
 
-      const slot = curPlayer.inventory[curPlayer.hotbarSelection];
-      const itemDef = slot ? ITEMS[slot.itemId] : undefined;
-
-      // Smart harvest if mature or wilted crop is on tile when using basket/hand or clicking crop
-      if (tile.crop && (itemDef?.id === 'hand' || (tile.crop.stage >= (CROPS[tile.crop.cropId]?.maxStage || 3)))) {
+      // Smart harvest if mature or wilted crop is on tile when using basket/hand or clicking mature crop
+      if (tile.crop && (itemDef?.id === 'hand' || tile.crop.stage >= (CROPS[tile.crop.cropId]?.maxStage || 3))) {
         if (curPlayer.stamina < 2) {
-          showToast('พลังงานไม่พอ! กินอาหาร หรือเข้านอนเพื่อฟื้นฟูพลัง');
+          showToast('พลังงานไม่พอ! กินอาหาร หรือเข้านอนในบ้านเพื่อฟื้นฟูพลัง');
           return;
         }
         setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - 2) }));
@@ -662,7 +924,7 @@ export default function App() {
         sendWs({ type: 'farm_action', action: 'clear', tx, ty });
       }
     },
-    [sendWs, showToast, consumeInventoryItem]
+    [sendWs, showToast, consumeInventoryItem, handleFishingAction]
   );
 
   const handleAnimalInteract = useCallback(
@@ -677,10 +939,25 @@ export default function App() {
     [sendWs]
   );
 
+  const handleSellAnimal = useCallback(
+    (animalId: string) => {
+      const curRoom = roomRef.current;
+      const target = curRoom?.animals.find((a) => a.id === animalId);
+      if (!target) return;
+      const info = ANIMAL_PRICES[target.kind];
+      const payout = Math.round(info.price * 0.65);
+      soundFx.playCoin();
+      setPlayer((p) => ({ ...p, gold: p.gold + payout }));
+      sendWs({ type: 'sell_animal', animalId });
+      showToast(`ขาย ${target.nameTh} ได้รับเงิน +${payout}G!`);
+    },
+    [sendWs, showToast]
+  );
+
   const handleBuildingInteract = useCallback(
     (buildingId: string) => {
       if (buildingId === 'farmhouse') {
-        sendWs({ type: 'advance_day' });
+        viewportRef.current?.enterHouse();
       } else if (buildingId === 'shop') {
         setActiveModal({ type: 'shop' });
       } else if (buildingId === 'barn') {
@@ -714,24 +991,142 @@ export default function App() {
         }
       }
     },
-    [sendWs, activeGuild, consumeInventoryItem, showToast]
+    [activeGuild, consumeInventoryItem, showToast]
   );
 
-  // Romance & Quest handlers
+  const handleInteriorInteract = useCallback(
+    (id: 'bed' | 'stove' | 'storage_chest' | 'exit_door') => {
+      if (id === 'bed') {
+        sendWs({ type: 'advance_day' });
+      } else if (id === 'stove') {
+        setActiveModal({ type: 'cooking' });
+      } else if (id === 'storage_chest') {
+        setActiveModal({ type: 'bag', tab: 'storage' });
+      } else if (id === 'exit_door') {
+        viewportRef.current?.exitHouse();
+      }
+    },
+    [sendWs]
+  );
+
+  const handlePortalTravel = useCallback(
+    (targetMapId: WorldMapId) => {
+      soundFx.playDoor();
+      const baseRoom = roomId.includes('::') ? roomId.split('::').slice(1).join('::') : roomId;
+      const nextRoom = targetMapId === 'meadow' ? baseRoom : `${targetMapId}::${baseRoom}`;
+      setRoomId(nextRoom);
+      const meta = WORLD_MAPS.find((m) => m.id === targetMapId);
+      showToast(`เดินทางผ่านประตูมิติไปยัง ${meta?.nameTh || targetMapId}!`);
+    },
+    [roomId, showToast]
+  );
+
+  // Cooking handler
+  const handleCookRecipe = useCallback(
+    (recipeId: string) => {
+      const recipe = COOKING_RECIPES.find((r) => r.id === recipeId);
+      if (!recipe) return;
+      const curInv = playerRef.current.inventory;
+      const canCook = recipe.ingredients.every(
+        (ing) => (curInv.find((s) => s.itemId === ing.itemId)?.quantity || 0) >= ing.qty
+      );
+      if (!canCook) {
+        showToast('วัตถุดิบยังไม่ครบสำหรับเมนูนี้');
+        return;
+      }
+      recipe.ingredients.forEach((ing) => consumeInventoryItem(ing.itemId, ing.qty));
+      soundFx.playCook();
+      addInventoryItem(recipe.resultItemId, 1);
+      showToast(`ปรุง ${recipe.nameTh} เสร็จหอมกรุ่นแล้ว!`);
+    },
+    [consumeInventoryItem, addInventoryItem, showToast]
+  );
+
+  // House Furniture handlers
+  const handlePlaceFurniture = useCallback(
+    (kind: FurnitureKind, itemId: string) => {
+      consumeInventoryItem(itemId, 1);
+      soundFx.playTill();
+      setPlayer((prev) => ({
+        ...prev,
+        furniture: [
+          ...(prev.furniture || []),
+          {
+            id: `furn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            kind,
+            x: (Math.random() - 0.5) * 2.2,
+            z: (Math.random() - 0.5) * 1.6,
+            rotation: 0,
+          },
+        ],
+      }));
+      showToast(`จัดวาง ${FURNITURE_CATALOG[kind]?.nameTh || 'เฟอร์นิเจอร์'} ในบ้านแล้ว!`);
+    },
+    [consumeInventoryItem, showToast]
+  );
+
+  const handleMoveFurniture = useCallback((id: string, dx: number, dz: number) => {
+    setPlayer((prev) => ({
+      ...prev,
+      furniture: (prev.furniture || []).map((f) =>
+        f.id === id
+          ? {
+              ...f,
+              x: Math.max(-4.8, Math.min(4.8, Number((f.x + dx).toFixed(2)))),
+              z: Math.max(-3.5, Math.min(3.5, Number((f.z + dz).toFixed(2)))),
+            }
+          : f
+      ),
+    }));
+  }, []);
+
+  const handleRotateFurniture = useCallback((id: string) => {
+    setPlayer((prev) => ({
+      ...prev,
+      furniture: (prev.furniture || []).map((f) =>
+        f.id === id ? { ...f, rotation: (f.rotation + Math.PI / 2) % (Math.PI * 2) } : f
+      ),
+    }));
+  }, []);
+
+  const handleRemoveFurniture = useCallback(
+    (id: string) => {
+      const target = (playerRef.current.furniture || []).find((f) => f.id === id);
+      if (!target) return;
+      const meta = FURNITURE_CATALOG[target.kind];
+      setPlayer((prev) => ({
+        ...prev,
+        furniture: (prev.furniture || []).filter((f) => f.id !== id),
+      }));
+      if (meta?.itemId) addInventoryItem(meta.itemId, 1);
+      showToast(`เก็บ ${meta?.nameTh || 'เฟอร์นิเจอร์'} กลับเข้ากระเป๋าแล้ว`);
+    },
+    [addInventoryItem, showToast]
+  );
+
+  // Romance & Quest handlers (with memory tracking)
   const handleTalkVillager = useCallback((villagerId: string): string => {
     const v = VILLAGERS[villagerId];
     if (!v) return '';
     const already = playerRef.current.talkedToday[villagerId];
+    const dayLabel = `วันที่ ${roomRef.current?.day || 1}`;
     if (!already) {
       soundFx.playHeart();
-      setPlayer((prev) => ({
-        ...prev,
-        talkedToday: { ...prev.talkedToday, [villagerId]: true },
-        hearts: {
-          ...prev.hearts,
-          [villagerId]: Math.min(10, (prev.hearts[villagerId] || 0) + 0.25),
-        },
-      }));
+      setPlayer((prev) => {
+        const oldMem = prev.npcMemories?.[villagerId] || [];
+        return {
+          ...prev,
+          talkedToday: { ...prev.talkedToday, [villagerId]: true },
+          hearts: {
+            ...prev.hearts,
+            [villagerId]: Math.min(10, (prev.hearts[villagerId] || 0) + 0.25),
+          },
+          npcMemories: {
+            ...prev.npcMemories,
+            [villagerId]: [...oldMem.slice(-8), `${dayLabel}: พูดคุยทักทายกันอย่างอบอุ่น`],
+          },
+        };
+      });
     }
     if (playerRef.current.marriedTo === villagerId) {
       return v.marriedDialogues[Math.floor(Math.random() * v.marriedDialogues.length)];
@@ -748,16 +1143,27 @@ export default function App() {
         return 'วันนี้มอบของขวัญให้ไปแล้ว พรุ่งนี้ค่อยนำมาให้ใหม่นะ!';
       }
       const res = getGiftAffectionGain(villagerId, itemId);
+      const dayLabel = `วันที่ ${roomRef.current?.day || 1}`;
       consumeInventoryItem(itemId, 1);
       soundFx.playHeart();
-      setPlayer((prev) => ({
-        ...prev,
-        giftedToday: { ...prev.giftedToday, [villagerId]: true },
-        hearts: {
-          ...prev.hearts,
-          [villagerId]: Math.min(10, (prev.hearts[villagerId] || 0) + res.heartsGain),
-        },
-      }));
+      setPlayer((prev) => {
+        const oldMem = prev.npcMemories?.[villagerId] || [];
+        return {
+          ...prev,
+          giftedToday: { ...prev.giftedToday, [villagerId]: true },
+          hearts: {
+            ...prev.hearts,
+            [villagerId]: Math.min(10, (prev.hearts[villagerId] || 0) + res.heartsGain),
+          },
+          npcMemories: {
+            ...prev.npcMemories,
+            [villagerId]: [
+              ...oldMem.slice(-8),
+              `${dayLabel}: มอบ ${ITEMS[itemId]?.nameTh || itemId} (+${res.heartsGain}♥)`,
+            ],
+          },
+        };
+      });
       showToast(`ความสัมพันธ์ +${res.heartsGain} ดวงใจ!`);
       return res.replyTh;
     },
@@ -781,11 +1187,19 @@ export default function App() {
       consumeInventoryItem('blue_feather', 1);
       soundFx.playFanfare();
       const v = VILLAGERS[villagerId];
-      setPlayer((prev) => ({
-        ...prev,
-        marriedTo: villagerId,
-        hearts: { ...prev.hearts, [villagerId]: 10 },
-      }));
+      const dayLabel = `วันที่ ${roomRef.current?.day || 1}`;
+      setPlayer((prev) => {
+        const oldMem = prev.npcMemories?.[villagerId] || [];
+        return {
+          ...prev,
+          marriedTo: villagerId,
+          hearts: { ...prev.hearts, [villagerId]: 10 },
+          npcMemories: {
+            ...prev.npcMemories,
+            [villagerId]: [...oldMem.slice(-8), `${dayLabel}: ขอแต่งงานด้วยขนนกสีฟ้า ♥`],
+          },
+        };
+      });
       showToast(`ยินดีด้วย! คุณแต่งงานกับ${v.nameTh}แล้ว!`);
       return {
         ok: true,
@@ -937,23 +1351,6 @@ export default function App() {
     [sendWs, addInventoryItem, showToast]
   );
 
-  if (screenState === 'title') {
-    return (
-      <TitleScreen
-        playerName={player.playerName}
-        roomId={roomId}
-        avatarColor={player.avatarColor}
-        hatStyle={player.hatStyle || 'straw'}
-        onChangeName={(name) => setPlayer((p) => ({ ...p, playerName: name }))}
-        onChangeRoom={(r) => setRoomId(r)}
-        onChangeAppearance={(color, hatStyle) =>
-          setPlayer((p) => ({ ...p, avatarColor: color, hatStyle }))
-        }
-        onStart={handleStartGame}
-      />
-    );
-  }
-
   const seasonInfo = room ? SEASON_INFO[room.season] : SEASON_INFO.spring;
   const weatherInfo = room ? WEATHER_CATALOG[room.weather] : WEATHER_CATALOG.sunny;
   const tomorrowInfo = room
@@ -962,6 +1359,7 @@ export default function App() {
   const todayFestival = room ? getFestivalForDay(room.season, room.day) : null;
   const selectedSlot = player.inventory[player.hotbarSelection];
   const selectedItem = selectedSlot ? ITEMS[selectedSlot.itemId] : null;
+  const currentBiomeMeta = WORLD_MAPS.find((m) => m.id === (room?.mapId || 'meadow')) || WORLD_MAPS[0];
 
   const gameClockLabel = (() => {
     const totalMins = Math.floor(timeOfDay * 24 * 60);
@@ -985,577 +1383,775 @@ export default function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#1e2b18]">
-      {/* Isolated Full-Bleed 2D Pixel Art World Canvas */}
-      <FarmCanvas
+      {/* Real-time 3D Three.js World Canvas (always live, powers both Title & Gameplay) */}
+      <Farm3DViewport
+        ref={viewportRef}
+        mode={screenState === 'title' ? 'title' : 'playing'}
+        sceneLocation={sceneLocation}
         room={room}
         player={player}
         onlinePlayers={onlinePlayers}
-        paused={screenState === 'paused' || Boolean(activeModal)}
+        paused={screenState !== 'playing' || Boolean(activeModal)}
         timeOfDay={timeOfDay}
         isRunning={isRunning}
         cameraZoom={cameraZoom}
+        fishingState={fishingState}
+        onSceneLocationChange={handleSceneLocationChange}
         onPlayerMove={handlePlayerMove}
         onTileInteract={handleTileInteract}
         onAnimalInteract={handleAnimalInteract}
-        onVillagerInteract={(vid) => setActiveModal({ type: 'romance', villagerId: vid, tab: 'villagers' })}
+        onVillagerInteract={(vid, scheduleLabel) =>
+          setActiveModal({ type: 'romance', villagerId: vid, tab: 'villagers', scheduleHint: scheduleLabel })
+        }
         onBuildingInteract={handleBuildingInteract}
+        onInteriorInteract={handleInteriorInteract}
+        onFishingAction={handleFishingAction}
+        onPortalTravel={handlePortalTravel}
+        onPromptChange={setContextPrompt}
+        onCameraZoomChange={setCameraZoom}
       />
 
-      {/* Wooden Cozy-Farming RPG HUD (exact match to reference) */}
-      <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-2.5 sm:p-4">
-        {/* TOP ROW */}
-        <div className="flex items-start justify-between gap-2">
-          {/* TOP-LEFT: Circular Gold-Wooden Portrait + Vitality/Stamina/Day Bars + Quest Card */}
-          <div className="flex flex-col items-start gap-2">
-            <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5">
-              {/* Circular Portrait Frame with Lv. Badge */}
+      {/* Live 3D Title Overlay */}
+      {screenState === 'title' && (
+        <TitleScreen
+          playerName={player.playerName}
+          roomId={roomId}
+          avatarColor={player.avatarColor}
+          hatStyle={player.hatStyle || 'straw'}
+          outfitStyle={player.outfitStyle || 'overalls'}
+          accessory={player.accessory || 'none'}
+          hasSavedGame={hasSavedGame}
+          onChangeName={(name) => setPlayer((p) => ({ ...p, playerName: name }))}
+          onChangeRoom={(r) => setRoomId(r)}
+          onChangeAppearance={(color, hatStyle, outfitStyle, accessory) =>
+            setPlayer((p) => ({ ...p, avatarColor: color, hatStyle, outfitStyle, accessory }))
+          }
+          onContinueGame={handleContinueGame}
+          onNewGame={handleNewGame}
+        />
+      )}
+
+      {/* Gameplay HUD */}
+      {screenState !== 'title' && (
+        <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-2.5 sm:p-4">
+          {/* TOP ROW */}
+          <div className="flex items-start justify-between gap-2">
+            {/* TOP-LEFT: Portrait + Stamina/Season Bars + Location Badge + Quest Card */}
+            <div className="flex flex-col items-start gap-2">
+              <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5">
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="เปิดหน้าต่างชุดและกระเป๋า"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setActiveModal({ type: 'bag', tab: 'outfit' });
+                  }}
+                  className="relative w-14 h-14 sm:w-[68px] sm:h-[68px] rounded-full bg-[#e6f3ff] border-[3px] border-[#6b3e1b] ring-2 ring-[#f4c55b] shadow-[0_4px_0_rgba(42,24,12,0.55)] flex items-center justify-center shrink-0 cursor-pointer hover:brightness-105"
+                >
+                  <FarmerAvatar
+                    shirtColor={player.avatarColor}
+                    hatStyle={player.hatStyle === 'none' || !player.hatStyle ? 'bandana' : player.hatStyle}
+                    portraitOnly
+                    size={56}
+                    className="rounded-full"
+                  />
+                  <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#6b3e1b] border border-[#f5d08a] text-[10px] font-mono-num font-bold text-[#fff8e1] leading-none whitespace-nowrap shadow">
+                    Lv. {player.shopLevel}
+                  </span>
+                </button>
+
+                <div className="flex flex-col gap-1 min-w-[138px] sm:min-w-[172px]">
+                  <div className="relative flex items-center">
+                    <span className="z-10 w-6 h-6 -mr-2.5 rounded-full bg-[#ef4444] border-2 border-[#6b3e1b] shadow flex items-center justify-center shrink-0">
+                      <Heart className="w-3.5 h-3.5 text-white fill-white" />
+                    </span>
+                    <div className="relative flex-1 h-5 bg-[#4a260e] border-2 border-[#6b3e1b] rounded-full overflow-hidden shadow-[inset_0_2px_3px_rgba(0,0,0,0.5)]">
+                      <div
+                        className="h-full bg-gradient-to-b from-[#f87171] via-[#ef4444] to-[#b91c1c] rounded-full transition-all duration-200"
+                        style={{ width: '100%' }}
+                      />
+                      <span className="absolute inset-0 flex items-center justify-center pl-2 font-mono-num text-[11px] font-bold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+                        100 / 100
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="relative flex items-center">
+                    <span className="z-10 w-6 h-6 -mr-2.5 rounded-full bg-[#38bdf8] border-2 border-[#6b3e1b] shadow flex items-center justify-center shrink-0">
+                      <Zap className="w-3.5 h-3.5 text-white fill-white" />
+                    </span>
+                    <div className="relative flex-1 h-5 bg-[#24150b] border-2 border-[#6b3e1b] rounded-full overflow-hidden shadow-[inset_0_2px_3px_rgba(0,0,0,0.5)]">
+                      <div
+                        className="h-full bg-gradient-to-b from-[#7dd3fc] via-[#0ea5e9] to-[#0369a1] rounded-full transition-all duration-150"
+                        style={{
+                          width: `${Math.min(100, Math.round((player.stamina / player.maxStamina) * 100))}%`,
+                        }}
+                      />
+                      <span className="absolute inset-0 flex items-center justify-center pl-2 font-mono-num text-[11px] font-bold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+                        {Math.round(player.stamina)} / {player.maxStamina}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-1 pl-0.5"
+                    title={`${weatherInfo.labelTh}: ${weatherInfo.effectSummaryTh} (พรุ่งนี้: ${tomorrowInfo.labelTh})`}
+                  >
+                    <span className="w-4 h-4 rounded-full bg-[#e6a52f] border border-[#6b3e1b] flex items-center justify-center shrink-0">
+                      <Sprout className="w-2.5 h-2.5 text-[#3b200d]" />
+                    </span>
+                    <div className="w-24 sm:w-28 h-2.5 bg-[#2a1b0e]/85 border border-[#6b3e1b] rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#84cc16] to-[#22c55e] rounded-full transition-all"
+                        style={{ width: `${Math.min(100, ((room?.day || 1) / 10) * 100)}%` }}
+                      />
+                    </div>
+                    <span className="text-[10px] font-semibold text-[#fff8e1] [text-shadow:0_1px_2px_rgba(0,0,0,0.9)] hidden sm:inline">
+                      {weatherInfo.labelTh}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Location & Interior Quick Actions */}
+              <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+                <span className="px-2.5 py-1 rounded-lg bg-[#221912]/85 border border-[#a97843] text-[11px] font-bold text-[#fde68a] flex items-center gap-1 shadow">
+                  <Home className="w-3.5 h-3.5" />
+                  <span>{sceneLocation === 'interior' ? 'ภายในบ้านไร่ 3D' : currentBiomeMeta.nameTh}</span>
+                </span>
+
+                {sceneLocation === 'interior' && (
+                  <>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        setActiveModal({ type: 'cooking' });
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#ea580c] border border-[#7c2d12] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer shadow"
+                    >
+                      <Flame className="w-3.5 h-3.5" />
+                      <span>ทำอาหาร</span>
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        setActiveModal({ type: 'house_decor' });
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#f4dbb0] border border-[#6b3e1b] text-[#3b200d] text-[11px] font-bold flex items-center gap-1 cursor-pointer shadow"
+                    >
+                      <Sofa className="w-3.5 h-3.5" />
+                      <span>แต่งบ้าน</span>
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        viewportRef.current?.exitHouse();
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#eedec0] border border-[#6b3e1b] text-[#3b200d] text-[11px] font-bold cursor-pointer shadow"
+                    >
+                      ออกนอกบ้าน
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {/* Active Quest Card */}
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label="เปิดหน้าต่างชุดและกระเป๋า"
                 onClick={(e) => {
                   e.currentTarget.blur();
-                  setActiveModal({ type: 'bag', tab: 'outfit' });
+                  setActiveModal({ type: 'romance', tab: 'quests' });
                 }}
-                className="relative w-14 h-14 sm:w-[68px] sm:h-[68px] rounded-full bg-[#e6f3ff] border-[3px] border-[#6b3e1b] ring-2 ring-[#f4c55b] shadow-[0_4px_0_rgba(42,24,12,0.55)] flex items-center justify-center shrink-0 cursor-pointer hover:brightness-105"
+                className="pointer-events-auto text-left rounded-xl px-3 py-2 bg-[#221912]/78 border border-[#a97843]/80 text-[#fff8e6] shadow-lg max-w-[215px] sm:max-w-[250px] hover:bg-[#322216]/88 cursor-pointer transition-colors"
               >
-                <FarmerAvatar
-                  shirtColor={player.avatarColor}
-                  hatStyle={player.hatStyle || 'straw'}
-                  portraitOnly
-                  size={56}
-                  className="rounded-full"
-                />
-                <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#6b3e1b] border border-[#f5d08a] text-[10px] font-mono-num font-bold text-[#fff8e1] leading-none whitespace-nowrap shadow">
-                  Lv. {player.shopLevel}
-                </span>
-              </button>
-
-              {/* Stacked Red Heart Bar + Blue Stamina Bar + Green Progress Bar */}
-              <div className="flex flex-col gap-1 min-w-[138px] sm:min-w-[172px]">
-                {/* Red Vitality / Farm Wellness Bar */}
-                <div className="relative flex items-center">
-                  <span className="z-10 w-6 h-6 -mr-2.5 rounded-full bg-[#ef4444] border-2 border-[#6b3e1b] shadow flex items-center justify-center shrink-0">
-                    <Heart className="w-3.5 h-3.5 text-white fill-white" />
+                <div className="flex items-center gap-1.5 text-xs font-display font-bold text-[#fbbf24]">
+                  <span className="w-4 h-4 rounded-full bg-[#f59e0b] border border-[#3b200d] text-[#2c1708] text-[10px] font-bold inline-flex items-center justify-center shrink-0">
+                    !
                   </span>
-                  <div className="relative flex-1 h-5 bg-[#4a260e] border-2 border-[#6b3e1b] rounded-full overflow-hidden shadow-[inset_0_2px_3px_rgba(0,0,0,0.5)]">
-                    <div
-                      className="h-full bg-gradient-to-b from-[#f87171] via-[#ef4444] to-[#b91c1c] rounded-full transition-all duration-200"
-                      style={{ width: '100%' }}
-                    />
-                    <span className="absolute inset-0 flex items-center justify-center pl-2 font-mono-num text-[11px] font-bold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
-                      100 / 100
-                    </span>
-                  </div>
-                </div>
-
-                {/* Blue Stamina Bar */}
-                <div className="relative flex items-center">
-                  <span className="z-10 w-6 h-6 -mr-2.5 rounded-full bg-[#38bdf8] border-2 border-[#6b3e1b] shadow flex items-center justify-center shrink-0">
-                    <Zap className="w-3.5 h-3.5 text-white fill-white" />
-                  </span>
-                  <div className="relative flex-1 h-5 bg-[#24150b] border-2 border-[#6b3e1b] rounded-full overflow-hidden shadow-[inset_0_2px_3px_rgba(0,0,0,0.5)]">
-                    <div
-                      className="h-full bg-gradient-to-b from-[#7dd3fc] via-[#0ea5e9] to-[#0369a1] rounded-full transition-all duration-150"
-                      style={{
-                        width: `${Math.min(100, Math.round((player.stamina / player.maxStamina) * 100))}%`,
-                      }}
-                    />
-                    <span className="absolute inset-0 flex items-center justify-center pl-2 font-mono-num text-[11px] font-bold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
-                      {Math.round(player.stamina)} / {player.maxStamina}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Compact Green Season-Day Progress Bar */}
-                <div
-                  className="flex items-center gap-1 pl-0.5"
-                  title={`${weatherInfo.labelTh}: ${weatherInfo.effectSummaryTh} (พรุ่งนี้: ${tomorrowInfo.labelTh})`}
-                >
-                  <span className="w-4 h-4 rounded-full bg-[#e6a52f] border border-[#6b3e1b] flex items-center justify-center shrink-0">
-                    <Sprout className="w-2.5 h-2.5 text-[#3b200d]" />
-                  </span>
-                  <div className="w-24 sm:w-28 h-2.5 bg-[#2a1b0e]/85 border border-[#6b3e1b] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-[#84cc16] to-[#22c55e] rounded-full transition-all"
-                      style={{ width: `${Math.min(100, ((room?.day || 1) / 10) * 100)}%` }}
-                    />
-                  </div>
-                  <span className="text-[10px] font-semibold text-[#fff8e1] [text-shadow:0_1px_2px_rgba(0,0,0,0.9)] hidden sm:inline">
-                    {weatherInfo.labelTh}
+                  <span className="truncate">
+                    {activeQuest ? activeQuest.titleTh : 'เริ่มต้นชีวิตฟาร์ม'}
                   </span>
                 </div>
-              </div>
-            </div>
-
-            {/* Active Quest Card beneath Portrait */}
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setActiveModal({ type: 'romance', tab: 'quests' });
-              }}
-              className="pointer-events-auto text-left rounded-xl px-3 py-2 bg-[#221912]/74 border border-[#a97843]/75 text-[#fff8e6] shadow-lg max-w-[215px] sm:max-w-[250px] hover:bg-[#322216]/88 cursor-pointer transition-colors"
-            >
-              <div className="flex items-center gap-1.5 text-xs font-display font-bold text-[#fbbf24]">
-                <span className="w-4 h-4 rounded-full bg-[#f59e0b] border border-[#3b200d] text-[#2c1708] text-[10px] font-bold inline-flex items-center justify-center shrink-0">
-                  !
-                </span>
-                <span className="truncate">
-                  {activeQuest ? activeQuest.titleTh : 'เริ่มต้นชีวิตฟาร์ม'}
-                </span>
-              </div>
-              <div className="mt-1.5 space-y-1 text-[11px] leading-snug">
-                {activeQuest ? (
+                <div className="mt-1.5 space-y-1 text-[11px] leading-snug">
+                  {activeQuest ? (
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`w-3.5 h-3.5 rounded-[3px] border inline-flex items-center justify-center shrink-0 ${
+                          activeQuestOwned >= activeQuest.requiredQty
+                            ? 'bg-[#22c55e] border-[#bbf7d0] text-white'
+                            : 'bg-[#24180e]/70 border-[#a3e635]'
+                        }`}
+                      >
+                        {activeQuestOwned >= activeQuest.requiredQty && <Check className="w-2.5 h-2.5" />}
+                      </span>
+                      <span className="truncate text-[#fff8e6]">
+                        ส่ง {ITEMS[activeQuest.requiredItemId]?.nameTh} ({Math.min(activeQuestOwned, activeQuest.requiredQty)}/{activeQuest.requiredQty})
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-[#86efac]">
+                      <span className="w-3.5 h-3.5 rounded-[3px] bg-[#22c55e] border border-[#bbf7d0] text-white inline-flex items-center justify-center shrink-0">
+                        <Check className="w-2.5 h-2.5" />
+                      </span>
+                      <span>ส่งเควสครบทั้งหมดแล้ว!</span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-1.5">
                     <span
                       className={`w-3.5 h-3.5 rounded-[3px] border inline-flex items-center justify-center shrink-0 ${
-                        activeQuestOwned >= activeQuest.requiredQty
+                        (room?.animals.filter((a) => a.pettedToday || a.fedToday).length || 0) >=
+                          (room?.animals.length || 1)
                           ? 'bg-[#22c55e] border-[#bbf7d0] text-white'
                           : 'bg-[#24180e]/70 border-[#a3e635]'
                       }`}
                     >
-                      {activeQuestOwned >= activeQuest.requiredQty && <Check className="w-2.5 h-2.5" />}
+                      {(room?.animals.filter((a) => a.pettedToday || a.fedToday).length || 0) >=
+                        (room?.animals.length || 1) && <Check className="w-2.5 h-2.5" />}
                     </span>
-                    <span className="truncate text-[#fff8e6]">
-                      ส่ง {ITEMS[activeQuest.requiredItemId]?.nameTh} ({Math.min(activeQuestOwned, activeQuest.requiredQty)}/{activeQuest.requiredQty})
+                    <span className="truncate text-[#f3e6cb]">
+                      ดูแลสัตว์เลี้ยง ({room?.animals.filter((a) => a.pettedToday || a.fedToday).length || 0}/
+                      {room?.animals.length || 0})
                     </span>
                   </div>
-                ) : (
-                  <div className="flex items-center gap-1.5 text-[#86efac]">
-                    <span className="w-3.5 h-3.5 rounded-[3px] bg-[#22c55e] border border-[#bbf7d0] text-white inline-flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5" />
-                    </span>
-                    <span>ส่งเควสครบทั้งหมดแล้ว!</span>
-                  </div>
-                )}
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className={`w-3.5 h-3.5 rounded-[3px] border inline-flex items-center justify-center shrink-0 ${
-                      (room?.animals.filter((a) => a.pettedToday || a.fedToday).length || 0) >=
-                        (room?.animals.length || 1)
-                        ? 'bg-[#22c55e] border-[#bbf7d0] text-white'
-                        : 'bg-[#24180e]/70 border-[#a3e635]'
-                    }`}
-                  >
-                    {(room?.animals.filter((a) => a.pettedToday || a.fedToday).length || 0) >=
-                      (room?.animals.length || 1) && <Check className="w-2.5 h-2.5" />}
-                  </span>
-                  <span className="truncate text-[#f3e6cb]">
-                    ดูแลสัตว์เลี้ยง ({room?.animals.filter((a) => a.pettedToday || a.fedToday).length || 0}/
-                    {room?.animals.length || 0})
-                  </span>
                 </div>
-              </div>
-            </button>
-          </div>
+              </button>
+            </div>
 
-          {/* TOP-RIGHT: Season/Day/Clock Plaque + Gold Coin Pill & Gear */}
-          <div className="flex flex-col items-end gap-1.5">
-            {/* Season, Day & Time Plaque */}
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setActiveModal({ type: 'festival' });
-              }}
-              className={`pointer-events-auto bg-[#f6deb1] border-[3px] border-[#6b3e1b] rounded-2xl shadow-[inset_0_0_0_2px_#fff1ce,0_4px_0_rgba(42,24,12,0.52)] px-3 sm:px-3.5 py-1.5 flex items-center gap-2.5 cursor-pointer hover:brightness-105 ${
-                todayFestival ? 'ring-2 ring-[#fb7185]' : ''
-              }`}
-            >
-              <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#fde047] to-[#f59e0b] border-2 border-[#b45309] flex items-center justify-center shrink-0 shadow-sm">
-                {room?.weather === 'rainy' || room?.weather === 'storm' ? (
-                  <CloudRain className="w-4 h-4 text-[#1e3a8a]" />
-                ) : room?.weather === 'snow' ? (
-                  <CloudSnow className="w-4 h-4 text-[#0369a1]" />
-                ) : (
-                  <Sun className="w-5 h-5 text-[#92400e]" />
-                )}
-              </span>
-              <div className="text-center leading-tight min-w-[92px] sm:min-w-[110px]">
-                <div className="font-display font-bold text-xs sm:text-sm text-[#4a260e] whitespace-nowrap">
-                  {seasonInfo.nameTh} วันที่ {room?.day || 1}
-                </div>
-                <div className="font-mono-num text-sm sm:text-base font-bold text-[#5a3214]">
-                  {todayFestival ? `${gameClockLabel} · งานเทศกาล` : gameClockLabel}
-                </div>
-              </div>
-            </button>
-
-            {/* Gold Coin Pill & Square Gear Button */}
-            <div className="pointer-events-auto flex items-center gap-1.5">
-              <div className="bg-[#f6deb1] border-[3px] border-[#6b3e1b] rounded-full shadow-[inset_0_0_0_2px_#fff1ce,0_3px_0_rgba(42,24,12,0.48)] pl-1.5 pr-3.5 py-1 flex items-center gap-2 min-w-[108px] justify-between">
-                <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#fde047] to-[#d97706] border-2 border-[#78350f] text-[#78350f] text-[10px] font-bold inline-flex items-center justify-center shrink-0 shadow-sm">
-                  G
-                </span>
-                <span
-                  data-testid="hud-gold"
-                  className="font-mono-num font-bold text-sm sm:text-base text-[#3f220d]"
-                >
-                  {player.gold.toLocaleString()}
-                </span>
-              </div>
-
+            {/* TOP-RIGHT: Season/Day/Clock Plaque + Gold Pill + Mini-Map + Zoom + Gear */}
+            <div className="flex flex-col items-end gap-1.5">
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label="ตั้งค่าเกม"
                 onClick={(e) => {
                   e.currentTarget.blur();
-                  setActiveModal({ type: 'settings' });
+                  setActiveModal({ type: 'festival' });
                 }}
-                className="w-9 h-9 bg-[#f6deb1] border-[3px] border-[#6b3e1b] rounded-xl shadow-[inset_0_0_0_2px_#fff1ce,0_3px_0_rgba(42,24,12,0.48)] flex items-center justify-center hover:bg-[#fff3d6] cursor-pointer"
+                className={`pointer-events-auto bg-[#f6deb1] border-[3px] border-[#6b3e1b] rounded-2xl shadow-[inset_0_0_0_2px_#fff1ce,0_4px_0_rgba(42,24,12,0.52)] px-3 sm:px-3.5 py-1.5 flex items-center gap-2.5 cursor-pointer hover:brightness-105 ${
+                  todayFestival ? 'ring-2 ring-[#fb7185]' : ''
+                }`}
               >
-                <Settings className="w-5 h-5 text-[#4d2c14]" />
+                <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#fde047] to-[#f59e0b] border-2 border-[#b45309] flex items-center justify-center shrink-0 shadow-sm">
+                  {room?.weather === 'rainy' || room?.weather === 'storm' ? (
+                    <CloudRain className="w-4 h-4 text-[#1e3a8a]" />
+                  ) : room?.weather === 'snow' ? (
+                    <CloudSnow className="w-4 h-4 text-[#0369a1]" />
+                  ) : (
+                    <Sun className="w-5 h-5 text-[#92400e]" />
+                  )}
+                </span>
+                <div className="text-center leading-tight min-w-[92px] sm:min-w-[110px]">
+                  <div className="font-display font-bold text-xs sm:text-sm text-[#4a260e] whitespace-nowrap">
+                    {seasonInfo.nameTh} วันที่ {room?.day || 1}
+                  </div>
+                  <div className="font-mono-num text-sm sm:text-base font-bold text-[#5a3214]">
+                    {todayFestival ? `${gameClockLabel} · งานเทศกาล` : gameClockLabel}
+                  </div>
+                </div>
               </button>
+
+              {/* Gold Pill + Save + Zoom + Settings */}
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                <div className="bg-[#f6deb1] border-[3px] border-[#6b3e1b] rounded-full shadow-[inset_0_0_0_2px_#fff1ce,0_3px_0_rgba(42,24,12,0.48)] pl-1.5 pr-3.5 py-1 flex items-center gap-2 min-w-[100px] justify-between">
+                  <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#fde047] to-[#d97706] border-2 border-[#78350f] text-[#78350f] text-[10px] font-bold inline-flex items-center justify-center shrink-0 shadow-sm">
+                    G
+                  </span>
+                  <span
+                    data-testid="hud-gold"
+                    className="font-mono-num font-bold text-sm sm:text-base text-[#3f220d]"
+                  >
+                    {player.gold.toLocaleString()}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="ซูมออก"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setCameraZoom((z) => Math.max(0.65, Number((z - 0.15).toFixed(2))));
+                  }}
+                  className="hidden sm:flex w-8 h-9 bg-[#f6deb1] border-[3px] border-[#6b3e1b] rounded-xl items-center justify-center hover:bg-[#fff3d6] cursor-pointer"
+                >
+                  <ZoomOut className="w-4 h-4 text-[#4d2c14]" />
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="ซูมเข้า"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setCameraZoom((z) => Math.min(1.65, Number((z + 0.15).toFixed(2))));
+                  }}
+                  className="hidden sm:flex w-8 h-9 bg-[#f6deb1] border-[3px] border-[#6b3e1b] rounded-xl items-center justify-center hover:bg-[#fff3d6] cursor-pointer"
+                >
+                  <ZoomIn className="w-4 h-4 text-[#4d2c14]" />
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="บันทึกเกม"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleSaveManual();
+                  }}
+                  className="w-9 h-9 bg-[#f6deb1] border-[3px] border-[#6b3e1b] rounded-xl shadow-[inset_0_0_0_2px_#fff1ce,0_3px_0_rgba(42,24,12,0.48)] flex items-center justify-center hover:bg-[#fff3d6] cursor-pointer"
+                >
+                  <Save className="w-4 h-4 text-[#15803d]" />
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="ตั้งค่าเกม"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setActiveModal({ type: 'settings' });
+                  }}
+                  className="w-9 h-9 bg-[#f6deb1] border-[3px] border-[#6b3e1b] rounded-xl shadow-[inset_0_0_0_2px_#fff1ce,0_3px_0_rgba(42,24,12,0.48)] flex items-center justify-center hover:bg-[#fff3d6] cursor-pointer"
+                >
+                  <Settings className="w-5 h-5 text-[#4d2c14]" />
+                </button>
+              </div>
+
+              {/* Compact Minimap */}
+              {sceneLocation === 'exterior' && (
+                <div
+                  className="pointer-events-auto hidden sm:block cursor-pointer"
+                  onClick={() => setActiveModal({ type: 'map' })}
+                  title="คลิกเพื่อเปิดแผนที่ใหญ่"
+                >
+                  <FarmMiniMap
+                    room={room}
+                    playerX={playerTilePos.x}
+                    playerY={playerTilePos.y}
+                    onlinePlayers={onlinePlayers}
+                    localPlayerId={player.playerId}
+                  />
+                </div>
+              )}
             </div>
           </div>
-        </div>
 
-        {/* Center Toast Banner */}
-        {toast && (
-          <div className="mx-auto pointer-events-none px-4 py-1.5 rounded-xl bg-[#2c1708]/95 border-2 border-[#e89b3c] text-[#fdf3dc] text-xs sm:text-sm font-semibold shadow-lg text-center max-w-[90vw]">
-            {toast}
-          </div>
-        )}
+          {/* Center Toast Banner */}
+          {toast && (
+            <div className="mx-auto pointer-events-none px-4 py-1.5 rounded-xl bg-[#2c1708]/95 border-2 border-[#e89b3c] text-[#fdf3dc] text-xs sm:text-sm font-semibold shadow-lg text-center max-w-[90vw]">
+              {toast}
+            </div>
+          )}
 
-        {/* BOTTOM ROW: Chat Ticker (Left) + Single-Row Hotbar (Center) + Vertical 4-Button Wooden Dock (Right) */}
-        <div className="flex items-end justify-between gap-2">
-          {/* Bottom-Left Co-op Chat Pill & Drawer */}
-          <div className="pointer-events-auto relative shrink-0">
-            {chatOpen && (
-              <div className="wood-panel rounded-xl w-68 sm:w-72 p-3 mb-2 space-y-2 shadow-2xl">
-                <div className="flex items-center justify-between text-xs font-bold text-[#4d2c14]">
-                  <span className="flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5 text-[#0369a1]" />
-                    <span>ห้อง {roomId} ({onlinePlayers.length || 1} คน)</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setChatOpen(false)}
-                    className="text-[#754f2f] hover:text-[#2f1f14] cursor-pointer"
-                  >
-                    ซ่อน
-                  </button>
-                </div>
-                <div className="text-[11px] text-[#6e4c2f] truncate">
-                  ออนไลน์: {onlinePlayers.map((p) => p.name).join(', ') || player.playerName}
-                </div>
-                <div className="h-28 overflow-y-auto bg-[#fffdf7] border border-[#bfa074] rounded-lg p-2 space-y-1 text-xs pixel-scroll">
-                  {roomChats.length === 0 ? (
-                    <div className="text-[#785334]">พิมพ์ทักทายเพื่อนในฟาร์มได้เลย!</div>
-                  ) : (
-                    roomChats.map((c) => (
-                      <div key={c.id}>
-                        <span className="font-bold text-[#8d4b18]">{c.senderName}: </span>
-                        <span>{c.text}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-                <form
-                  className="flex gap-1.5"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!chatInput.trim()) return;
-                    sendWs({ type: 'chat_message', channel: 'room', text: chatInput });
-                    setChatInput('');
+          {/* BOTTOM SECTION */}
+          <div className="flex flex-col gap-1.5">
+            {/* Context Interaction Prompt */}
+            {(contextPrompt || fishingState !== 'idle') && !activeModal && (
+              <div className="mx-auto pointer-events-auto">
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    viewportRef.current?.triggerAction();
                   }}
+                  className={`px-3.5 py-1 rounded-full border-2 text-xs font-display font-bold shadow-lg flex items-center gap-2 cursor-pointer ${
+                    fishingState === 'bite'
+                      ? 'bg-[#ef4444] border-[#fef08a] text-white animate-bounce'
+                      : 'bg-[#2c1708]/90 border-[#f4c55b] text-[#fff8e1] hover:bg-[#4d2c14]'
+                  }`}
                 >
-                  <input
-                    type="text"
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="พิมพ์ข้อความ..."
-                    className="flex-1 px-2.5 py-1 rounded-md bg-white border border-[#8d5b34] text-xs"
-                  />
-                  <button type="submit" className="wood-btn px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">
-                    ส่ง
-                  </button>
-                </form>
+                  <span className="px-1.5 py-0.5 rounded bg-[#f59e0b] text-[#2c1708] font-mono-num text-[10px] font-bold">
+                    E
+                  </span>
+                  <span>
+                    {fishingState === 'bite'
+                      ? 'ปลากินเบ็ด! กด [E] ดึงปลา!'
+                      : fishingState !== 'idle'
+                        ? 'กำลังรอปลากินเบ็ด... (กด E ยกเลิก)'
+                        : contextPrompt?.labelTh}
+                  </span>
+                </button>
               </div>
             )}
 
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label="แชทและผู้เล่นออนไลน์"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setChatOpen((v) => !v);
-              }}
-              className="bg-[#1e1610]/78 border border-[#8d5b34]/75 px-3 py-1.5 rounded-full text-xs flex items-center gap-2 hover:bg-[#342317] cursor-pointer max-w-[44px] sm:max-w-[260px] shadow-md"
-            >
-              <span className="w-5 h-5 rounded-full bg-[#f59e0b] text-[#3b200d] inline-flex items-center justify-center shrink-0">
-                <MessageSquare className="w-3 h-3" />
-              </span>
-              <span className="hidden sm:inline truncate text-[#fff8e6] font-medium">
-                {latestChat
-                  ? `${latestChat.senderName}: ${latestChat.text}`
-                  : 'ยินดีต้อนรับสู่ Sunvale Harvest!'}
-              </span>
-            </button>
-          </div>
+            {/* BOTTOM ROW: Chat Ticker (Left) + Single-Row Hotbar (Center) + 4-Button Dock (Right) */}
+            <div className="flex items-end justify-between gap-2">
+              {/* Bottom-Left Co-op Chat Pill & Drawer */}
+              <div className="pointer-events-auto relative shrink-0">
+                {chatOpen && (
+                  <div className="wood-panel rounded-xl w-68 sm:w-72 p-3 mb-2 space-y-2 shadow-2xl">
+                    <div className="flex items-center justify-between text-xs font-bold text-[#4d2c14]">
+                      <span className="flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5 text-[#0369a1]" />
+                        <span>ห้อง {roomId} ({onlinePlayers.length || 1} คน)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setChatOpen(false)}
+                        className="text-[#754f2f] hover:text-[#2f1f14] cursor-pointer"
+                      >
+                        ซ่อน
+                      </button>
+                    </div>
+                    <div className="text-[11px] text-[#6e4c2f] truncate">
+                      ออนไลน์: {onlinePlayers.map((p) => p.name).join(', ') || player.playerName}
+                    </div>
+                    <div className="h-28 overflow-y-auto bg-[#fffdf7] border border-[#bfa074] rounded-lg p-2 space-y-1 text-xs pixel-scroll">
+                      {roomChats.length === 0 ? (
+                        <div className="text-[#785334]">พิมพ์ทักทายเพื่อนในฟาร์มได้เลย!</div>
+                      ) : (
+                        roomChats.map((c) => (
+                          <div key={c.id}>
+                            <span className="font-bold text-[#8d4b18]">{c.senderName}: </span>
+                            <span>{c.text}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                    <form
+                      className="flex gap-1.5"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!chatInput.trim()) return;
+                        sendWs({ type: 'chat_message', channel: 'room', text: chatInput });
+                        setChatInput('');
+                      }}
+                    >
+                      <input
+                        type="text"
+                        value={chatInput}
+                        onChange={(e) => setChatInput(e.target.value)}
+                        placeholder="พิมพ์ข้อความ..."
+                        className="flex-1 px-2.5 py-1 rounded-md bg-white border border-[#8d5b34] text-xs"
+                      />
+                      <button type="submit" className="wood-btn px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">
+                        ส่ง
+                      </button>
+                    </form>
+                  </div>
+                )}
 
-          {/* Bottom-Center Single-Row Wooden Hotbar */}
-          <div className="pointer-events-auto flex-1 min-w-0 flex flex-col items-center gap-1">
-            {selectedItem && (
-              <div className="px-2.5 py-0.5 rounded-full bg-[#24160c]/80 border border-[#a97843] text-[#fff8e6] text-[11px] flex items-center gap-2 max-w-full shadow">
-                <span className="font-bold truncate">{selectedItem.nameTh}</span>
-                {selectedItem.staminaRestore && selectedSlot && selectedSlot.quantity > 0 && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label="แชทและผู้เล่นออนไลน์"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setChatOpen((v) => !v);
+                  }}
+                  className="bg-[#1e1610]/78 border border-[#8d5b34]/75 px-3 py-1.5 rounded-full text-xs flex items-center gap-2 hover:bg-[#342317] cursor-pointer max-w-[44px] sm:max-w-[260px] shadow-md"
+                >
+                  <span className="w-5 h-5 rounded-full bg-[#f59e0b] text-[#3b200d] inline-flex items-center justify-center shrink-0">
+                    <MessageSquare className="w-3 h-3" />
+                  </span>
+                  <span className="hidden sm:inline truncate text-[#fff8e6] font-medium">
+                    {latestChat
+                      ? `${latestChat.senderName}: ${latestChat.text}`
+                      : 'ยินดีต้อนรับสู่ Sunvale Harvest 3D!'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Bottom-Center Single-Row Wooden Hotbar */}
+              <div className="pointer-events-auto flex-1 min-w-0 flex flex-col items-center gap-1">
+                {selectedItem && (
+                  <div className="px-2.5 py-0.5 rounded-full bg-[#24160c]/80 border border-[#a97843] text-[#fff8e6] text-[11px] flex items-center gap-2 max-w-full shadow">
+                    <span className="font-bold truncate">{selectedItem.nameTh}</span>
+                    {selectedItem.staminaRestore && selectedSlot && selectedSlot.quantity > 0 && (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          consumeInventoryItem(selectedItem.id, 1);
+                          soundFx.playHeart();
+                          setPlayer((p) => ({
+                            ...p,
+                            stamina: Math.min(p.maxStamina, p.stamina + selectedItem.staminaRestore!),
+                          }));
+                          showToast(`รับประทาน ${selectedItem.nameTh} +${selectedItem.staminaRestore} พลังงาน`);
+                        }}
+                        className="px-2 py-0.5 rounded-full bg-[#22c55e] text-white text-[10px] font-bold cursor-pointer shrink-0"
+                      >
+                        กิน +{selectedItem.staminaRestore}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="bg-[#ebd2a4] border-[3px] border-[#6b3e1b] rounded-2xl shadow-[inset_0_0_0_2px_#fff3d4,0_5px_0_rgba(42,24,12,0.58)] px-1.5 sm:px-2 py-1.5 max-w-full overflow-x-auto pixel-scroll">
+                  <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap">
+                    {player.inventory.slice(0, 9).map((slot, idx) => {
+                      const def = ITEMS[slot.itemId];
+                      if (!def) return null;
+                      const active = player.hotbarSelection === idx;
+                      return (
+                        <button
+                          key={slot.itemId}
+                          type="button"
+                          tabIndex={-1}
+                          aria-label={`${def.nameTh} ช่อง ${idx + 1}`}
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            setPlayer((p) => ({ ...p, hotbarSelection: idx }));
+                          }}
+                          className={`relative w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex flex-col items-center justify-center border-2 transition-transform shrink-0 cursor-pointer ${
+                            active
+                              ? 'bg-[#fffaf0] border-[#f59e0b] -translate-y-0.5 shadow-md ring-2 ring-[#fde047]'
+                              : 'bg-[#f6e4be] border-[#a87543] hover:bg-[#fff6dc]'
+                          }`}
+                        >
+                          <span className="absolute top-0.5 left-1 text-[8px] sm:text-[9px] font-mono-num font-bold text-[#754f2f]">
+                            {idx + 1}
+                          </span>
+                          <ItemIcon
+                            itemId={slot.itemId}
+                            size={26}
+                            wateringCanLevel={player.wateringCanLevel}
+                          />
+                          {def.category !== 'tool' && (
+                            <span className="absolute bottom-0 right-1 text-[9px] sm:text-[10px] font-mono-num font-bold text-[#2f1f14]">
+                              {slot.quantity}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom-Right 4-Button Wooden Dock */}
+              <div className="pointer-events-auto relative shrink-0">
+                {moreMenuOpen && (
+                  <div className="wood-panel rounded-xl p-2 w-52 space-y-1 shadow-2xl absolute right-full mr-2 bottom-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setActiveModal({ type: 'romance', tab: 'villagers' });
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Heart className="w-4 h-4 text-[#e11d48]" />
+                      <span>ชาวบ้าน & เควสความรัก</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setActiveModal({ type: 'animals' });
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Users className="w-4 h-4 text-[#d97706]" />
+                      <span>สัตว์เลี้ยง ({room?.animals.length || 0})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setActiveModal({ type: 'guild_market', tab: 'guild' });
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Shield className="w-4 h-4 text-[#15803d]" />
+                      <span>กิลด์ & ตลาดกลาง</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setActiveModal({ type: 'festival' });
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Calendar className="w-4 h-4 text-[#b45309]" />
+                      <span>{todayFestival ? 'เทศกาลวันนี้!' : 'ปฏิทินเทศกาล'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setActiveModal({ type: 'cooking' });
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Flame className="w-4 h-4 text-[#ea580c]" />
+                      <span>ทำอาหาร (สูตรครัวบ้านไร่)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setActiveModal({ type: 'planting', tab: 'planting' });
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
+                    >
+                      <Sprout className="w-4 h-4 text-[#16a34a]" />
+                      <span>คู่มือปลูกผัก & ของแต่ง</span>
+                    </button>
+                    <div className="border-t border-[#bfa074] my-1" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        sendWs({ type: 'advance_day' });
+                      }}
+                      className="wood-btn w-full px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer"
+                    >
+                      <BedDouble className="w-4 h-4" />
+                      <span>นอนพัก (วันถัดไป)</span>
+                    </button>
+                    <div className="grid grid-cols-3 gap-1 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setIsRunning((v) => !v)}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer border ${
+                          isRunning
+                            ? 'bg-[#15803d] text-white border-[#14532d]'
+                            : 'bg-[#eedec0] text-[#2f1f14] border-[#8d5b34]'
+                        }`}
+                      >
+                        <Footprints className="w-3.5 h-3.5" />
+                        <span>{isRunning ? 'วิ่ง' : 'เดิน'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={muted ? 'เปิดเสียง' : 'ปิดเสียง'}
+                        onClick={() => {
+                          const next = !muted;
+                          soundFx.muted = next;
+                          setMuted(next);
+                        }}
+                        className="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#eedec0] text-[#2f1f14] border border-[#8d5b34] flex items-center justify-center cursor-pointer"
+                      >
+                        {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="หยุดเกม"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setScreenState('paused');
+                        }}
+                        className="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#eedec0] text-[#2f1f14] border border-[#8d5b34] flex items-center justify-center cursor-pointer"
+                      >
+                        <Pause className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     tabIndex={-1}
                     onClick={(e) => {
                       e.currentTarget.blur();
-                      consumeInventoryItem(selectedItem.id, 1);
-                      soundFx.playHeart();
-                      setPlayer((p) => ({
-                        ...p,
-                        stamina: Math.min(p.maxStamina, p.stamina + selectedItem.staminaRestore!),
-                      }));
-                      showToast(`รับประทาน ${selectedItem.nameTh} +${selectedItem.staminaRestore} พลังงาน`);
+                      setMoreMenuOpen(false);
+                      setActiveModal({ type: 'bag', tab: 'bag' });
                     }}
-                    className="px-2 py-0.5 rounded-full bg-[#22c55e] text-white text-[10px] font-bold cursor-pointer shrink-0"
+                    className="w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-2xl bg-[#f4dbb0] border-[3px] border-[#6b3e1b] shadow-[inset_0_0_0_2px_#fff4d8,0_4px_0_rgba(42,24,12,0.55)] flex flex-col items-center justify-center gap-0.5 hover:bg-[#fff3d2] cursor-pointer"
                   >
-                    กิน +{selectedItem.staminaRestore}
+                    <Backpack className="w-5 h-5 sm:w-6 sm:h-6 text-[#9a4d12]" />
+                    <span className="text-[10px] sm:text-[11px] font-display font-bold text-[#3b200d] leading-none">
+                      กระเป๋า
+                    </span>
                   </button>
-                )}
-              </div>
-            )}
 
-            <div className="bg-[#ebd2a4] border-[3px] border-[#6b3e1b] rounded-2xl shadow-[inset_0_0_0_2px_#fff3d4,0_5px_0_rgba(42,24,12,0.58)] px-1.5 sm:px-2 py-1.5 max-w-full overflow-x-auto pixel-scroll">
-              <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap">
-                {player.inventory.slice(0, 9).map((slot, idx) => {
-                  const def = ITEMS[slot.itemId];
-                  if (!def) return null;
-                  const active = player.hotbarSelection === idx;
-                  return (
-                    <button
-                      key={slot.itemId}
-                      type="button"
-                      tabIndex={-1}
-                      aria-label={`${def.nameTh} ช่อง ${idx + 1}`}
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        setPlayer((p) => ({ ...p, hotbarSelection: idx }));
-                      }}
-                      className={`relative w-10 h-10 sm:w-12 sm:h-12 rounded-xl flex flex-col items-center justify-center border-2 transition-transform shrink-0 cursor-pointer ${
-                        active
-                          ? 'bg-[#fffaf0] border-[#f59e0b] -translate-y-0.5 shadow-md ring-2 ring-[#fde047]'
-                          : 'bg-[#f6e4be] border-[#a87543] hover:bg-[#fff6dc]'
-                      }`}
-                    >
-                      <span className="absolute top-0.5 left-1 text-[8px] sm:text-[9px] font-mono-num font-bold text-[#754f2f]">
-                        {idx + 1}
-                      </span>
-                      <ItemIcon
-                        itemId={slot.itemId}
-                        size={26}
-                        wateringCanLevel={player.wateringCanLevel}
-                      />
-                      {def.category !== 'tool' && (
-                        <span className="absolute bottom-0 right-1 text-[9px] sm:text-[10px] font-mono-num font-bold text-[#2f1f14]">
-                          {slot.quantity}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Bottom-Right Vertical 4-Button Wooden RPG Dock (Bag, Map, Shop, Friends) */}
-          <div className="pointer-events-auto relative shrink-0">
-            {moreMenuOpen && (
-              <div className="wood-panel rounded-xl p-2 w-52 space-y-1 shadow-2xl absolute right-full mr-2 bottom-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setActiveModal({ type: 'romance', tab: 'villagers' });
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
-                >
-                  <Heart className="w-4 h-4 text-[#e11d48]" />
-                  <span>ชาวบ้าน & เควสความรัก</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setActiveModal({ type: 'animals' });
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
-                >
-                  <Users className="w-4 h-4 text-[#d97706]" />
-                  <span>สัตว์เลี้ยง ({room?.animals.length || 0})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setActiveModal({ type: 'guild_market', tab: 'guild' });
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
-                >
-                  <Shield className="w-4 h-4 text-[#15803d]" />
-                  <span>กิลด์ & ตลาดกลาง</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setActiveModal({ type: 'festival' });
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
-                >
-                  <Calendar className="w-4 h-4 text-[#b45309]" />
-                  <span>{todayFestival ? 'เทศกาลวันนี้!' : 'ปฏิทินเทศกาล'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    setActiveModal({ type: 'planting', tab: 'planting' });
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
-                >
-                  <Sprout className="w-4 h-4 text-[#16a34a]" />
-                  <span>คู่มือปลูกผัก & ของแต่ง</span>
-                </button>
-                <div className="border-t border-[#bfa074] my-1" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    sendWs({ type: 'advance_day' });
-                  }}
-                  className="wood-btn w-full px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer"
-                >
-                  <BedDouble className="w-4 h-4" />
-                  <span>นอนพัก (วันถัดไป)</span>
-                </button>
-                <div className="grid grid-cols-3 gap-1 pt-1">
                   <button
                     type="button"
-                    onClick={() => setIsRunning((v) => !v)}
-                    className={`px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer border ${
-                      isRunning
-                        ? 'bg-[#15803d] text-white border-[#14532d]'
-                        : 'bg-[#eedec0] text-[#2f1f14] border-[#8d5b34]'
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      setMoreMenuOpen(false);
+                      setActiveModal({ type: 'map' });
+                    }}
+                    className="w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-2xl bg-[#f4dbb0] border-[3px] border-[#6b3e1b] shadow-[inset_0_0_0_2px_#fff4d8,0_4px_0_rgba(42,24,12,0.55)] flex flex-col items-center justify-center gap-0.5 hover:bg-[#fff3d2] cursor-pointer"
+                  >
+                    <MapIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#0284c7]" />
+                    <span className="text-[10px] sm:text-[11px] font-display font-bold text-[#3b200d] leading-none">
+                      แผนที่
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      setMoreMenuOpen(false);
+                      setActiveModal({ type: 'shop' });
+                    }}
+                    className="w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-2xl bg-[#f4dbb0] border-[3px] border-[#6b3e1b] shadow-[inset_0_0_0_2px_#fff4d8,0_4px_0_rgba(42,24,12,0.55)] flex flex-col items-center justify-center gap-0.5 hover:bg-[#fff3d2] cursor-pointer"
+                  >
+                    <Store className="w-5 h-5 sm:w-6 sm:h-6 text-[#b91c1c]" />
+                    <span className="text-[10px] sm:text-[11px] font-display font-bold text-[#3b200d] leading-none">
+                      ร้านค้า
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      setMoreMenuOpen((v) => !v);
+                    }}
+                    className={`w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-2xl border-[3px] border-[#6b3e1b] shadow-[inset_0_0_0_2px_#fff4d8,0_4px_0_rgba(42,24,12,0.55)] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                      moreMenuOpen || todayFestival
+                        ? 'bg-[#fde68a] ring-2 ring-[#f59e0b]'
+                        : 'bg-[#f4dbb0] hover:bg-[#fff3d2]'
                     }`}
                   >
-                    <Footprints className="w-3.5 h-3.5" />
-                    <span>{isRunning ? 'วิ่ง' : 'เดิน'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={muted ? 'เปิดเสียง' : 'ปิดเสียง'}
-                    onClick={() => {
-                      const next = !muted;
-                      soundFx.muted = next;
-                      setMuted(next);
-                    }}
-                    className="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#eedec0] text-[#2f1f14] border border-[#8d5b34] flex items-center justify-center cursor-pointer"
-                  >
-                    {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="หยุดเกม"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setScreenState('paused');
-                    }}
-                    className="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-[#eedec0] text-[#2f1f14] border border-[#8d5b34] flex items-center justify-center cursor-pointer"
-                  >
-                    <Pause className="w-3.5 h-3.5" />
+                    <Users className="w-5 h-5 sm:w-6 sm:h-6 text-[#6b3e1b]" />
+                    <span className="text-[10px] sm:text-[11px] font-display font-bold text-[#3b200d] leading-none">
+                      เพื่อน
+                    </span>
                   </button>
                 </div>
               </div>
-            )}
-
-            <div className="flex flex-col gap-1.5 sm:gap-2">
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  setMoreMenuOpen(false);
-                  setActiveModal({ type: 'bag', tab: 'bag' });
-                }}
-                className="w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-2xl bg-[#f4dbb0] border-[3px] border-[#6b3e1b] shadow-[inset_0_0_0_2px_#fff4d8,0_4px_0_rgba(42,24,12,0.55)] flex flex-col items-center justify-center gap-0.5 hover:bg-[#fff3d2] cursor-pointer"
-              >
-                <Backpack className="w-5 h-5 sm:w-6 sm:h-6 text-[#9a4d12]" />
-                <span className="text-[10px] sm:text-[11px] font-display font-bold text-[#3b200d] leading-none">
-                  กระเป๋า
-                </span>
-              </button>
-
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  setMoreMenuOpen(false);
-                  setActiveModal({ type: 'map' });
-                }}
-                className="w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-2xl bg-[#f4dbb0] border-[3px] border-[#6b3e1b] shadow-[inset_0_0_0_2px_#fff4d8,0_4px_0_rgba(42,24,12,0.55)] flex flex-col items-center justify-center gap-0.5 hover:bg-[#fff3d2] cursor-pointer"
-              >
-                <MapIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#0284c7]" />
-                <span className="text-[10px] sm:text-[11px] font-display font-bold text-[#3b200d] leading-none">
-                  แผนที่
-                </span>
-              </button>
-
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  setMoreMenuOpen(false);
-                  setActiveModal({ type: 'shop' });
-                }}
-                className="w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-2xl bg-[#f4dbb0] border-[3px] border-[#6b3e1b] shadow-[inset_0_0_0_2px_#fff4d8,0_4px_0_rgba(42,24,12,0.55)] flex flex-col items-center justify-center gap-0.5 hover:bg-[#fff3d2] cursor-pointer"
-              >
-                <Store className="w-5 h-5 sm:w-6 sm:h-6 text-[#b91c1c]" />
-                <span className="text-[10px] sm:text-[11px] font-display font-bold text-[#3b200d] leading-none">
-                  ร้านค้า
-                </span>
-              </button>
-
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  setMoreMenuOpen((v) => !v);
-                }}
-                className={`w-12 h-12 sm:w-[60px] sm:h-[60px] rounded-2xl border-[3px] border-[#6b3e1b] shadow-[inset_0_0_0_2px_#fff4d8,0_4px_0_rgba(42,24,12,0.55)] flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-                  moreMenuOpen || todayFestival
-                    ? 'bg-[#fde68a] ring-2 ring-[#f59e0b]'
-                    : 'bg-[#f4dbb0] hover:bg-[#fff3d2]'
-                }`}
-              >
-                <Users className="w-5 h-5 sm:w-6 sm:h-6 text-[#6b3e1b]" />
-                <span className="text-[10px] sm:text-[11px] font-display font-bold text-[#3b200d] leading-none">
-                  เพื่อน
-                </span>
-              </button>
             </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Mobile Touch Virtual Joystick & Action Buttons */}
+      {screenState === 'playing' && showMobileControls && !activeModal && (
+        <MobileControls
+          isRunning={isRunning}
+          actionLabel={
+            fishingState === 'bite'
+              ? 'ดึงปลา!'
+              : contextPrompt?.kind === 'villager'
+                ? 'คุย'
+                : contextPrompt?.kind === 'door_enter'
+                  ? 'เข้าบ้าน'
+                  : contextPrompt?.kind === 'door_exit'
+                    ? 'ออกบ้าน'
+                    : 'ใช้งาน'
+          }
+          onJoystickMove={(x, y) => viewportRef.current?.setJoystickVector(x, y)}
+          onAction={() => viewportRef.current?.triggerAction()}
+          onJump={() => viewportRef.current?.triggerJump()}
+          onToggleRun={() => setIsRunning((v) => !v)}
+          onOpenBag={() => setActiveModal({ type: 'bag', tab: 'bag' })}
+          onRotateCamera={(delta) => viewportRef.current?.rotateCameraBy(delta)}
+        />
+      )}
 
       {/* Modals */}
       {activeModal?.type === 'romance' && (
         <RomanceQuestModal
           initialVillagerId={activeModal.villagerId}
           initialTab={activeModal.tab}
+          scheduleHint={activeModal.scheduleHint}
           player={player}
           season={room?.season || 'spring'}
           onClose={() => setActiveModal(null)}
@@ -1641,6 +2237,7 @@ export default function App() {
             soundFx.playHeart();
             sendWs({ type: 'animal_action', animalId, action });
           }}
+          onSellAnimal={handleSellAnimal}
         />
       )}
 
@@ -1668,6 +2265,25 @@ export default function App() {
         />
       )}
 
+      {activeModal?.type === 'cooking' && (
+        <CookingModal
+          player={player}
+          onClose={() => setActiveModal(null)}
+          onCookRecipe={handleCookRecipe}
+        />
+      )}
+
+      {activeModal?.type === 'house_decor' && (
+        <HouseDecorModal
+          player={player}
+          onClose={() => setActiveModal(null)}
+          onPlaceFurniture={handlePlaceFurniture}
+          onMoveFurniture={handleMoveFurniture}
+          onRotateFurniture={handleRotateFurniture}
+          onRemoveFurniture={handleRemoveFurniture}
+        />
+      )}
+
       {activeModal?.type === 'planting' && (
         <FarmGuideDecorModal
           initialTab={activeModal.tab}
@@ -1690,7 +2306,7 @@ export default function App() {
           onClose={() => setActiveModal(null)}
           onSwitchBiome={(mapId) => {
             const baseRoom = roomId.includes('::') ? roomId.split('::').slice(1).join('::') : roomId;
-            const nextRoom = `${mapId}::${baseRoom}`;
+            const nextRoom = mapId === 'meadow' ? baseRoom : `${mapId}::${baseRoom}`;
             setRoomId(nextRoom);
             setActiveModal(null);
             showToast(`เดินทางไปยังโซนใหม่เรียบร้อย!`);
@@ -1706,6 +2322,7 @@ export default function App() {
           muted={muted}
           isRunning={isRunning}
           cameraZoom={cameraZoom}
+          showMobileControls={showMobileControls}
           onClose={() => setActiveModal(null)}
           onToggleMute={() => {
             const next = !muted;
@@ -1713,6 +2330,7 @@ export default function App() {
             setMuted(next);
           }}
           onToggleRun={() => setIsRunning((v) => !v)}
+          onToggleMobileControls={() => setShowMobileControls((v) => !v)}
           onChangeZoom={(z) => setCameraZoom(z)}
           onChangeName={(name) => {
             setPlayer((p) => ({ ...p, playerName: name }));
@@ -1724,6 +2342,8 @@ export default function App() {
               color: playerRef.current.avatarColor,
               hatColor: '#f59e0b',
               hatStyle: playerRef.current.hatStyle || 'straw',
+              outfitStyle: playerRef.current.outfitStyle || 'overalls',
+              accessory: playerRef.current.accessory || 'none',
             });
             showToast(`เปลี่ยนชื่อเป็น ${name} แล้ว`);
           }}
@@ -1734,6 +2354,7 @@ export default function App() {
           onChangeAppearance={handleUpdateAppearance}
           onBackToTitle={() => {
             setActiveModal(null);
+            setSceneLocation('exterior');
             setScreenState('title');
           }}
         />
@@ -1770,17 +2391,27 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={handleSaveManual}
+                className="w-full py-2.5 rounded-lg font-display font-bold bg-[#dcfce7] border-2 border-[#15803d] text-[#14532d] hover:bg-[#bbf7d0] cursor-pointer"
+              >
+                บันทึกความคืบหน้าฟาร์ม
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setScreenState('playing');
                   setActiveModal({ type: 'settings' });
                 }}
                 className="w-full py-2.5 rounded-lg font-display font-bold bg-[#fffaf0] border-2 border-[#8d5b34] text-[#2f1f14] hover:bg-[#f6ebd5] cursor-pointer"
               >
-                ตั้งค่าเกม
+                ตั้งค่าเกม 3D
               </button>
               <button
                 type="button"
-                onClick={() => setScreenState('title')}
+                onClick={() => {
+                  setSceneLocation('exterior');
+                  setScreenState('title');
+                }}
                 className="w-full py-2.5 rounded-lg font-display font-bold bg-[#eedec0] border-2 border-[#8d5b34] text-[#2f1f14] hover:bg-[#e5cfa4] cursor-pointer"
               >
                 กลับหน้าหลัก

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Settings, Volume2, VolumeX, X } from 'lucide-react';
-import type { HatStyle, PlayerProgress, WorldMapId } from '../game/types';
+import { Gamepad2, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import type { AccessoryStyle, HatStyle, OutfitStyle, PlayerProgress, WorldMapId } from '../game/types';
 import { WORLD_MAPS } from '../game/worldMaps';
 
 interface SettingsModalProps {
@@ -9,13 +9,20 @@ interface SettingsModalProps {
   muted: boolean;
   isRunning: boolean;
   cameraZoom: number;
+  showMobileControls: boolean;
   onClose: () => void;
   onToggleMute: () => void;
   onToggleRun: () => void;
+  onToggleMobileControls: () => void;
   onChangeZoom: (zoom: number) => void;
   onChangeName: (name: string) => void;
   onChangeRoom: (nextRoom: string) => void;
-  onChangeAppearance: (color: string, hatStyle: HatStyle) => void;
+  onChangeAppearance: (
+    color: string,
+    hatStyle: HatStyle,
+    outfitStyle: OutfitStyle,
+    accessory: AccessoryStyle
+  ) => void;
   onBackToTitle: () => void;
 }
 
@@ -25,9 +32,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   muted,
   isRunning,
   cameraZoom,
+  showMobileControls,
   onClose,
   onToggleMute,
   onToggleRun,
+  onToggleMobileControls,
   onChangeZoom,
   onChangeName,
   onChangeRoom,
@@ -54,7 +63,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex items-center justify-between px-5 py-3 bg-[#4d2c14] text-[#fdf3dc] border-b-2 border-[#8d5b34]">
           <div className="flex items-center gap-2">
             <Settings className="w-5 h-5 text-[#fde047]" />
-            <h2 className="font-display text-lg font-bold">ตั้งค่าฟาร์ม การแสดงผล และเสียง</h2>
+            <h2 className="font-display text-lg font-bold">ตั้งค่าฟาร์ม 3D กล้อง และการควบคุม</h2>
           </div>
           <button
             type="button"
@@ -67,38 +76,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-5 overflow-y-auto pixel-scroll space-y-4">
-          {/* Audio & Movement */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] flex items-center justify-between gap-3">
+          {/* Audio, Run & Mobile Controls */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="p-3 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] flex items-center justify-between gap-2">
               <div>
-                <div className="font-display font-bold text-sm text-[#2f1f14]">เสียงประกอบเกม</div>
-                <div className="text-xs text-[#6e4c2f]">เปิด/ปิดเสียงเอฟเฟกต์ทั้งหมด</div>
+                <div className="font-display font-bold text-xs text-[#2f1f14]">เสียงเอฟเฟกต์</div>
+                <div className="text-[11px] text-[#6e4c2f]">เปิด/ปิดเสียง</div>
               </div>
               <button
                 type="button"
                 onClick={onToggleMute}
-                className="wood-btn px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="wood-btn px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer"
               >
                 {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                <span>{muted ? 'ปิดเสียงอยู่' : 'เปิดเสียง'}</span>
+                <span>{muted ? 'ปิด' : 'เปิด'}</span>
               </button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] flex items-center justify-between gap-3">
+            <div className="p-3 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] flex items-center justify-between gap-2">
               <div>
-                <div className="font-display font-bold text-sm text-[#2f1f14]">โหมดวิ่งอัตโนมัติ</div>
-                <div className="text-xs text-[#6e4c2f]">หรือกด Shift ค้างเพื่อวิ่ง</div>
+                <div className="font-display font-bold text-xs text-[#2f1f14]">วิ่งอัตโนมัติ</div>
+                <div className="text-[11px] text-[#6e4c2f]">หรือกด Shift</div>
               </div>
               <button
                 type="button"
                 onClick={onToggleRun}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border-2 cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 cursor-pointer ${
                   isRunning
                     ? 'bg-[#15803d] text-white border-[#14532d]'
                     : 'bg-[#eedec0] text-[#2f1f14] border-[#8d5b34]'
                 }`}
               >
-                {isRunning ? 'กำลังวิ่ง' : 'เดินปกติ'}
+                {isRunning ? 'วิ่งอยู่' : 'เดิน'}
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] flex items-center justify-between gap-2">
+              <div>
+                <div className="font-display font-bold text-xs text-[#2f1f14]">จอยมือถือบนจอ</div>
+                <div className="text-[11px] text-[#6e4c2f]">Virtual Pad</div>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleMobileControls}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 inline-flex items-center gap-1 cursor-pointer ${
+                  showMobileControls
+                    ? 'bg-[#0284c7] text-white border-[#0c4a6e]'
+                    : 'bg-[#eedec0] text-[#2f1f14] border-[#8d5b34]'
+                }`}
+              >
+                <Gamepad2 className="w-3.5 h-3.5" />
+                <span>{showMobileControls ? 'แสดง' : 'ซ่อน'}</span>
               </button>
             </div>
           </div>
@@ -106,17 +134,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Camera Zoom */}
           <div className="p-3.5 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="font-display font-bold text-sm text-[#2f1f14]">ระยะกล้องแผนที่ฟาร์ม</div>
-              <div className="text-xs text-[#6e4c2f]">ปรับซูมเข้า-ออกให้เหมาะกับหน้าจอมือถือหรือคอมพิวเตอร์</div>
+              <div className="font-display font-bold text-sm text-[#2f1f14]">ระยะกล้องบุคคลที่ 3 (3D Follow Cam)</div>
+              <div className="text-xs text-[#6e4c2f]">ปรับซูมใกล้-ไกล หรือใช้ล้อเมาส์ / ปุ่ม Q, R เพื่อหมุนกล้อง</div>
             </div>
             <div className="flex gap-1.5">
-              {[0.85, 1, 1.2].map((z) => (
+              {[0.75, 1, 1.3].map((z) => (
                 <button
                   key={z}
                   type="button"
                   onClick={() => onChangeZoom(z)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-mono-num font-bold border-2 cursor-pointer ${
-                    cameraZoom === z
+                    Math.abs(cameraZoom - z) < 0.08
                       ? 'bg-[#e89b3c] text-[#2c1708] border-[#5a3820]'
                       : 'bg-[#eedec0] text-[#4d2c14] border-[#b58b57]'
                   }`}
@@ -196,7 +224,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     key={c}
                     type="button"
                     aria-label={`เปลี่ยนสีชุด ${c}`}
-                    onClick={() => onChangeAppearance(c, player.hatStyle || 'straw')}
+                    onClick={() =>
+                      onChangeAppearance(
+                        c,
+                        player.hatStyle || 'straw',
+                        player.outfitStyle || 'overalls',
+                        player.accessory || 'none'
+                      )
+                    }
                     className="w-5 h-5 rounded border border-[#2c1708] cursor-pointer"
                     style={{ backgroundColor: c }}
                   />
@@ -215,9 +250,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Controls Summary */}
           <div className="p-3.5 rounded-xl bg-[#fffdf7] border border-[#bfa074] text-xs text-[#4d2c14] space-y-1">
-            <div className="font-display font-bold text-sm">วิธีควบคุมเกม</div>
-            <div>• เดิน: W A S D / ลูกศร / แตะหน้าจอเพื่อเดินอัตโนมัติ (กด Shift ค้างเพื่อวิ่ง)</div>
-            <div>• ใช้งานอุปกรณ์ / เก็บเกี่ยว / คุย / เข้าอาคาร: Space, E หรือแตะบนหน้าจอ</div>
+            <div className="font-display font-bold text-sm">วิธีควบคุมเกม 3 มิติ</div>
+            <div>• เดิน: W A S D / ลูกศร / จอยสติ๊กมือถือ (กด Shift ค้างเพื่อวิ่ง) · กระโดด: Space</div>
+            <div>• หมุนกล้อง: Q / R หรือลากเมาส์ขวาบนฉาก · ซูมกล้อง: สกอลล์เมาส์</div>
+            <div>• ใช้งานอุปกรณ์ / เก็บเกี่ยว / เข้า-ออกบ้าน / คุย / ตกปลา: กด E หรือคลิกเป้าหมาย</div>
             <div>• แถบลัดกระเป๋า: กดเลข 1-9 · กินอาหารฟื้นพลัง: กด F · หยุดเกม: Esc</div>
           </div>
         </div>

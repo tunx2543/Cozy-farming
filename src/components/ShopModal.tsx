@@ -19,7 +19,7 @@ interface ShopModalProps {
   onBuyAnimal: (kind: AnimalKind) => void;
 }
 
-type BuyCategory = 'all' | 'seed' | 'decor' | 'consumable';
+type BuyCategory = 'all' | 'seed' | 'decor' | 'furniture' | 'consumable';
 
 export const ShopModal: React.FC<ShopModalProps> = ({
   player,
@@ -42,7 +42,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const buyableItems = Object.values(ITEMS).filter((item) => {
     if (typeof item.buyPrice !== 'number' || item.buyPrice <= 0) return false;
     if (buyCategory === 'seed') return item.category === 'seed';
-    if (buyCategory === 'decor') return item.category === 'gadget';
+    if (buyCategory === 'decor') return item.category === 'gadget' || item.id === 'fishing_rod';
+    if (buyCategory === 'furniture') return item.category === 'furniture';
     if (buyCategory === 'consumable') {
       return item.category === 'food' || item.category === 'gift' || item.category === 'special';
     }
@@ -90,7 +91,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   tab === 'buy' ? 'bg-[#e89b3c] text-[#2c1708]' : 'text-[#e5d2ad]'
                 }`}
               >
-                ซื้อเมล็ดและอุปกรณ์
+                ซื้อของและเฟอร์นิเจอร์
               </button>
               <button
                 type="button"
@@ -192,7 +193,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   [
                     { id: 'all', label: 'ทั้งหมด' },
                     { id: 'seed', label: 'เมล็ดพันธุ์' },
-                    { id: 'decor', label: 'อุปกรณ์และตกแต่ง' },
+                    { id: 'decor', label: 'เครื่องมือและแต่งสวน' },
+                    { id: 'furniture', label: 'เฟอร์นิเจอร์ในบ้าน' },
                     { id: 'consumable', label: 'อาหารและของขวัญ' },
                   ] as const
                 ).map((cat) => (
@@ -295,13 +297,17 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-16 h-16 rounded-lg bg-[#eedec0] border border-[#b58b57] flex items-center justify-center shrink-0">
-                        {spriteUrl && (
+                        {spriteUrl ? (
                           <img
                             src={spriteUrl}
                             alt={info.nameTh}
                             referrerPolicy="no-referrer"
                             className="w-14 h-14 object-contain pixelated"
                           />
+                        ) : (
+                          <span className="font-display font-bold text-sm text-[#5a3820]">
+                            {kind === 'horse' ? 'ม้า' : info.nameTh.slice(0, 4)}
+                          </span>
                         )}
                       </div>
                       <div className="min-w-0">
@@ -309,7 +315,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                           {info.nameTh}
                         </h4>
                         <p className="text-xs text-[#6e4c2f] flex flex-wrap items-center gap-1">
-                          {isPet ? (
+                          {kind === 'horse' ? (
+                            <span>ม้าแสนรู้ประจำฟาร์ม ช่วยสร้างชีวิตชีวาและวิ่งเล่นในทุ่งหญ้า</span>
+                          ) : isPet ? (
                             <span>สัตว์เลี้ยงคู่ใจ วิ่งเล่นในฟาร์มและเพิ่มความสุขทุกวัน</span>
                           ) : (
                             <>
@@ -346,7 +354,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               </p>
               {sellableSlots.length === 0 ? (
                 <div className="p-8 text-center text-sm text-[#754f2f] bg-[#fffaf0] rounded-lg border border-[#c89e64]">
-                  ยังไม่มีผลผลิตในกระเป๋า ลองเก็บเกี่ยวผัก ไข่ หรือนมสดมาขายที่นี่ หรือส่งลงกล่องหน้าบ้านได้เลย
+                  ยังไม่มีผลผลิตในกระเป๋า ลองเก็บเกี่ยวผัก ตกปลา ทำอาหาร ไข่ หรือนมสดมาขายที่นี่ได้เลย
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

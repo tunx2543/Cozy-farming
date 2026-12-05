@@ -81,10 +81,25 @@ class SoundEngine {
     } else if (kind === 'rabbit') {
       this.tone(720, 0.06, 'sine', 0.04);
       this.tone(860, 0.07, 'sine', 0.04, 0.05);
+    } else if (kind === 'horse') {
+      this.tone(310, 0.08, 'sawtooth', 0.04);
+      this.tone(420, 0.11, 'sawtooth', 0.04, 0.07);
+      this.tone(240, 0.14, 'triangle', 0.04, 0.14);
     } else {
       this.tone(520, 0.06, 'triangle', 0.05);
       this.tone(600, 0.07, 'triangle', 0.05, 0.06);
     }
+  }
+
+  playDoor() {
+    this.tone(220, 0.07, 'triangle', 0.05);
+    this.tone(280, 0.09, 'triangle', 0.04, 0.06);
+  }
+
+  playCook() {
+    this.tone(440, 0.07, 'sine', 0.06);
+    this.tone(554, 0.08, 'sine', 0.06, 0.07);
+    this.tone(659, 0.12, 'triangle', 0.07, 0.14);
   }
 
   playFanfare() {

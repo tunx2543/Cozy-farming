@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { ArrowRightLeft, Backpack, Box, Shirt, X } from 'lucide-react';
 import { ITEMS } from '../game/catalog';
-import type { HatStyle, InventorySlot, PlayerProgress } from '../game/types';
+import type {
+  AccessoryStyle,
+  HatStyle,
+  InventorySlot,
+  OutfitStyle,
+  PlayerProgress,
+} from '../game/types';
 import { FarmerAvatar } from './FarmerAvatar';
 import { ItemIcon } from './ItemIcon';
 
@@ -14,7 +20,12 @@ interface BagStorageModalProps {
   onEatItem: (itemId: string) => void;
   onDepositToStorage: (itemId: string, qty: number) => void;
   onWithdrawFromStorage: (itemId: string, qty: number) => void;
-  onUpdateAppearance: (color: string, hatStyle: HatStyle) => void;
+  onUpdateAppearance: (
+    color: string,
+    hatStyle: HatStyle,
+    outfitStyle: OutfitStyle,
+    accessory: AccessoryStyle
+  ) => void;
 }
 
 const OUTFIT_COLORS = [
@@ -39,9 +50,12 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'bag' | 'storage' | 'outfit'>(initialTab);
   const storageSlots: InventorySlot[] = player.storage || [];
-  const hasLuckyHat = player.inventory.some((s) => s.itemId === 'lucky_hat' && s.quantity > 0) ||
+  const hasLuckyHat =
+    player.inventory.some((s) => s.itemId === 'lucky_hat' && s.quantity > 0) ||
     storageSlots.some((s) => s.itemId === 'lucky_hat' && s.quantity > 0);
   const currentHatStyle: HatStyle = player.hatStyle || 'straw';
+  const currentOutfitStyle: OutfitStyle = player.outfitStyle || 'overalls';
+  const currentAccessory: AccessoryStyle = player.accessory || 'none';
 
   return (
     <div
@@ -52,7 +66,7 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
       <div className="wood-panel w-full max-w-4xl max-h-[88vh] rounded-xl flex flex-col overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 bg-[#4d2c14] text-[#fdf3dc] border-b-2 border-[#8d5b34]">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="font-display text-lg font-bold">กระเป๋า คลังเก็บของ และชุดชาวไร่</h2>
+            <h2 className="font-display text-lg font-bold">กระเป๋า คลังเก็บของ และชุดชาวไร่ 3D</h2>
             <div className="flex items-center gap-1 p-0.5 bg-[#2d180a] rounded-lg">
               <button
                 type="button"
@@ -82,7 +96,7 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
                 }`}
               >
                 <Shirt className="w-3.5 h-3.5" />
-                <span>ชุดและอุปกรณ์</span>
+                <span>แต่งตัว 3D</span>
               </button>
             </div>
           </div>
@@ -290,7 +304,7 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
 
           {tab === 'outfit' && (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-              {/* Live Character Showcase */}
+              {/* Character Showcase */}
               <div className="md:col-span-5 p-4 rounded-xl bg-[#eedec0] border-2 border-[#8d5b34] flex flex-col items-center justify-center gap-3">
                 <div
                   className="w-32 h-32 rounded-xl border-2 border-[#5a3820] flex items-center justify-center shadow-inner"
@@ -298,7 +312,7 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
                 >
                   <FarmerAvatar
                     shirtColor={player.avatarColor}
-                    hatStyle={currentHatStyle}
+                    hatStyle={currentHatStyle === 'none' ? 'bandana' : currentHatStyle}
                     size={108}
                   />
                 </div>
@@ -307,12 +321,15 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
                   <div className="text-xs text-[#6e4c2f]">
                     พลังสูงสุด {player.maxStamina} · บัวรดน้ำ Lv.{player.wateringCanLevel}
                   </div>
+                  <div className="text-[11px] text-[#15803d] font-semibold mt-1">
+                    อัปเดตโมเดลตัวละคร 3D แบบเรียลไทม์
+                  </div>
                 </div>
               </div>
 
-              {/* Outfit Color, Hat Style & Active Tools */}
-              <div className="md:col-span-7 space-y-4">
-                <div className="p-4 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] space-y-3">
+              {/* Outfit Color, Style, Hat & Accessories */}
+              <div className="md:col-span-7 space-y-3.5">
+                <div className="p-3.5 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] space-y-2.5">
                   <h3 className="font-display font-bold text-sm text-[#2f1f14]">เปลี่ยนสีเสื้อผ้าชาวไร่</h3>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {OUTFIT_COLORS.map((c) => {
@@ -321,7 +338,9 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
                         <button
                           key={c.hex}
                           type="button"
-                          onClick={() => onUpdateAppearance(c.hex, currentHatStyle)}
+                          onClick={() =>
+                            onUpdateAppearance(c.hex, currentHatStyle, currentOutfitStyle, currentAccessory)
+                          }
                           className={`flex items-center gap-2 p-2 rounded-lg border-2 text-xs font-semibold cursor-pointer ${
                             active
                               ? 'bg-[#fff7d6] border-[#d97706]'
@@ -339,71 +358,93 @@ export const BagStorageModal: React.FC<BagStorageModalProps> = ({
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] space-y-3">
-                  <h3 className="font-display font-bold text-sm text-[#2f1f14]">เลือกหมวกและเครื่องประดับ</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onUpdateAppearance(player.avatarColor, 'straw')}
-                      className={`p-2.5 rounded-lg border-2 text-left cursor-pointer ${
-                        currentHatStyle === 'straw'
-                          ? 'bg-[#fff7d6] border-[#d97706]'
-                          : 'bg-[#f6ebd5] border-[#bfa074]'
-                      }`}
-                    >
-                      <div className="font-bold text-xs text-[#2f1f14]">หมวกฟางคลาสสิก</div>
-                      <div className="text-[11px] text-[#6e4c2f]">ชุดมาตรฐานหุบเขาแสงตะวัน</div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onUpdateAppearance(player.avatarColor, 'bandana')}
-                      className={`p-2.5 rounded-lg border-2 text-left cursor-pointer ${
-                        currentHatStyle === 'bandana'
-                          ? 'bg-[#fff7d6] border-[#d97706]'
-                          : 'bg-[#f6ebd5] border-[#bfa074]'
-                      }`}
-                    >
-                      <div className="font-bold text-xs text-[#2f1f14]">หมวกสีเข้าชุด</div>
-                      <div className="text-[11px] text-[#6e4c2f]">ย้อมสีหมวกเข้ากับสีเสื้อ</div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onUpdateAppearance(player.avatarColor, 'lucky')}
-                      className={`p-2.5 rounded-lg border-2 text-left cursor-pointer ${
-                        currentHatStyle === 'lucky'
-                          ? 'bg-[#fff7d6] border-[#d97706]'
-                          : 'bg-[#f6ebd5] border-[#bfa074]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <ItemIcon itemId="lucky_hat" size={18} />
-                        <span className="font-bold text-xs text-[#2f1f14]">หมวกนำโชค</span>
-                      </div>
-                      <div className="text-[11px] text-[#15803d]">
-                        {hasLuckyHat ? 'ปลดล็อกแล้ว' : 'สวมใส่ลุคสีเขียวมงคล'}
-                      </div>
-                    </button>
+                {/* Outfit Style */}
+                <div className="p-3.5 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] space-y-2.5">
+                  <h3 className="font-display font-bold text-sm text-[#2f1f14]">สไตล์ชุดแต่งกาย</h3>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'overalls', label: 'ชุดเอี๊ยมฟาร์ม', desc: 'เอี๊ยมยีนส์คลาสสิก' },
+                        { id: 'tunic', label: 'เสื้อลินินยาว', desc: 'สบายๆ สไตล์ชาวสวน' },
+                        { id: 'vest', label: 'เสื้อกั๊กนักผจญภัย', desc: 'คล่องตัวกระฉับกระเฉง' },
+                      ] as const
+                    ).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateAppearance(player.avatarColor, currentHatStyle, st.id, currentAccessory)
+                        }
+                        className={`p-2 rounded-lg border-2 text-left cursor-pointer ${
+                          currentOutfitStyle === st.id
+                            ? 'bg-[#fff7d6] border-[#d97706]'
+                            : 'bg-[#f6ebd5] border-[#bfa074]'
+                        }`}
+                      >
+                        <div className="font-bold text-xs text-[#2f1f14]">{st.label}</div>
+                        <div className="text-[10px] text-[#6e4c2f]">{st.desc}</div>
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34]">
-                  <h3 className="font-display font-bold text-sm text-[#2f1f14] mb-2">เครื่องมือทำฟาร์มที่สวมใส่</h3>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="p-2.5 rounded-lg bg-[#eedec0] border border-[#b58b57] flex items-center gap-2">
-                      <ItemIcon itemId="hoe" size={26} />
-                      <div className="text-xs font-bold text-[#2f1f14]">จอบ Lv.1</div>
+                {/* Hat & Accessory */}
+                <div className="p-3.5 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] space-y-3">
+                  <div>
+                    <h3 className="font-display font-bold text-sm text-[#2f1f14] mb-2">เลือกหมวก</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(
+                        [
+                          { id: 'straw', label: 'หมวกฟาง' },
+                          { id: 'bandana', label: 'หมวกเข้าชุด' },
+                          { id: 'lucky', label: hasLuckyHat ? 'นำโชค ♥' : 'หมวกนำโชค' },
+                          { id: 'none', label: 'ไม่ใส่หมวก' },
+                        ] as const
+                      ).map((h) => (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateAppearance(player.avatarColor, h.id, currentOutfitStyle, currentAccessory)
+                          }
+                          className={`p-2 rounded-lg border-2 text-center font-bold text-xs cursor-pointer ${
+                            currentHatStyle === h.id
+                              ? 'bg-[#fff7d6] border-[#d97706]'
+                              : 'bg-[#f6ebd5] border-[#bfa074]'
+                          }`}
+                        >
+                          {h.label}
+                        </button>
+                      ))}
                     </div>
-                    <div className="p-2.5 rounded-lg bg-[#eedec0] border border-[#b58b57] flex items-center gap-2">
-                      <ItemIcon itemId="watering_can" size={26} wateringCanLevel={player.wateringCanLevel} />
-                      <div className="text-xs font-bold text-[#2f1f14]">
-                        บัวรดน้ำ Lv.{player.wateringCanLevel}
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-lg bg-[#eedec0] border border-[#b58b57] flex items-center gap-2">
-                      <ItemIcon itemId="hand" size={26} />
-                      <div className="text-xs font-bold text-[#2f1f14]">ตะกร้าเก็บเกี่ยว</div>
+                  </div>
+
+                  <div>
+                    <h3 className="font-display font-bold text-sm text-[#2f1f14] mb-2">เครื่องประดับ</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(
+                        [
+                          { id: 'none', label: 'ไม่ใส่' },
+                          { id: 'scarf', label: 'ผ้าพันคอ' },
+                          { id: 'backpack', label: 'กระเป๋าเป้' },
+                          { id: 'flower_pin', label: 'ดอกไม้ประดับ' },
+                        ] as const
+                      ).map((acc) => (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateAppearance(player.avatarColor, currentHatStyle, currentOutfitStyle, acc.id)
+                          }
+                          className={`p-2 rounded-lg border-2 text-center font-bold text-xs cursor-pointer ${
+                            currentAccessory === acc.id
+                              ? 'bg-[#fff7d6] border-[#d97706]'
+                              : 'bg-[#f6ebd5] border-[#bfa074]'
+                          }`}
+                        >
+                          {acc.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>

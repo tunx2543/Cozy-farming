@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, Sparkles, X } from 'lucide-react';
+import { BookHeart, Heart, Sparkles, X } from 'lucide-react';
 import { GENERATED_ART } from '../game/assets';
 import { ITEMS, SIDE_QUESTS, VILLAGERS } from '../game/catalog';
 import { canProposeMarriage } from '../game/rules';
@@ -9,6 +9,7 @@ import { ItemIcon } from './ItemIcon';
 interface RomanceQuestModalProps {
   initialVillagerId?: string;
   initialTab?: 'villagers' | 'quests';
+  scheduleHint?: string;
   player: PlayerProgress;
   season: Season;
   onClose: () => void;
@@ -22,6 +23,7 @@ interface RomanceQuestModalProps {
 export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
   initialVillagerId = 'mina',
   initialTab = 'villagers',
+  scheduleHint,
   player,
   onClose,
   onTalk,
@@ -40,6 +42,7 @@ export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
 
   const villager = VILLAGERS[selectedId] || VILLAGERS.mina;
   const hearts = player.hearts[villager.id] || 0;
+  const memories = player.npcMemories?.[villager.id] || [];
   const hasBlueFeather = player.inventory.some((s) => s.itemId === 'blue_feather' && s.quantity > 0);
   const marriageCheck = canProposeMarriage(villager.id, player.hearts, hasBlueFeather, player.marriedTo);
 
@@ -51,7 +54,8 @@ export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
       (def.category === 'produce' ||
         def.category === 'animal_product' ||
         def.category === 'gift' ||
-        def.category === 'food')
+        def.category === 'food' ||
+        def.category === 'fish')
     );
   });
 
@@ -190,6 +194,11 @@ export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
                       <p className="text-xs font-medium text-[#754f2f]">
                         {villager.roleTh} · {villager.personalityTh}
                       </p>
+                      {scheduleHint && selectedId === initialVillagerId && (
+                        <p className="text-[11px] font-semibold text-[#15803d] mt-0.5">
+                          กิจกรรมตอนนี้: {scheduleHint}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-1" aria-label={`หัวใจ ${hearts} ดวง`}>
                       {Array.from({ length: 10 }).map((_, idx) => (
@@ -251,6 +260,21 @@ export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
 
               {villager.isBachelorette && !marriageCheck.ok && player.marriedTo !== villager.id && (
                 <p className="text-xs text-[#7c2d12]">{marriageCheck.reasonTh}</p>
+              )}
+
+              {/* Player Memory Timeline */}
+              {memories.length > 0 && (
+                <div className="p-3 rounded-lg bg-[#f6ebd5] border border-[#c89e64] space-y-1">
+                  <div className="flex items-center gap-1.5 text-xs font-display font-bold text-[#4d2c14]">
+                    <BookHeart className="w-3.5 h-3.5 text-[#be123c]" />
+                    <span>บันทึกความทรงจำร่วมกับ{villager.nameTh}</span>
+                  </div>
+                  <div className="space-y-0.5 text-[11px] text-[#5a3820]">
+                    {memories.slice(-3).reverse().map((mem, idx) => (
+                      <div key={idx}>• {mem}</div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {/* Give Gift Section */}

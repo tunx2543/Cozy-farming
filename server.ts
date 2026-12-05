@@ -94,7 +94,16 @@ async function startServer() {
       const playerName = String(msg.playerName || 'ชาวไร่').trim().slice(0, 24) || 'ชาวไร่';
       const color = String(msg.color || '#d97706');
       const hatColor = String(msg.hatColor || '#f59e0b');
-      const hatStyle = msg.hatStyle === 'lucky' || msg.hatStyle === 'bandana' ? msg.hatStyle : 'straw';
+      const hatStyle =
+        msg.hatStyle === 'lucky' || msg.hatStyle === 'bandana' || msg.hatStyle === 'none'
+          ? msg.hatStyle
+          : 'straw';
+      const outfitStyle =
+        msg.outfitStyle === 'tunic' || msg.outfitStyle === 'vest' ? msg.outfitStyle : 'overalls';
+      const accessory =
+        msg.accessory === 'scarf' || msg.accessory === 'backpack' || msg.accessory === 'flower_pin'
+          ? msg.accessory
+          : 'none';
 
       const player: OnlinePlayer = {
         id: playerId,
@@ -106,6 +115,8 @@ async function startServer() {
         color,
         hatColor,
         hatStyle,
+        outfitStyle,
+        accessory,
       };
 
       const prev = clients.get(ws);
@@ -139,8 +150,24 @@ async function startServer() {
       session.player.y = Number(msg.y ?? session.player.y);
       session.player.dir = msg.dir || session.player.dir;
       if (typeof msg.color === 'string') session.player.color = msg.color;
-      if (msg.hatStyle === 'straw' || msg.hatStyle === 'lucky' || msg.hatStyle === 'bandana') {
+      if (
+        msg.hatStyle === 'straw' ||
+        msg.hatStyle === 'lucky' ||
+        msg.hatStyle === 'bandana' ||
+        msg.hatStyle === 'none'
+      ) {
         session.player.hatStyle = msg.hatStyle;
+      }
+      if (msg.outfitStyle === 'overalls' || msg.outfitStyle === 'tunic' || msg.outfitStyle === 'vest') {
+        session.player.outfitStyle = msg.outfitStyle;
+      }
+      if (
+        msg.accessory === 'none' ||
+        msg.accessory === 'scarf' ||
+        msg.accessory === 'backpack' ||
+        msg.accessory === 'flower_pin'
+      ) {
+        session.player.accessory = msg.accessory;
       }
       if (msg.lastAction) {
         session.player.lastAction = String(msg.lastAction);
@@ -205,6 +232,18 @@ async function startServer() {
         animal,
         ownerName: session.playerName,
       });
+      return;
+    }
+
+    if (msg.type === 'sell_animal') {
+      const removed = store.removeAnimal(session.roomId, String(msg.animalId));
+      if (removed) {
+        broadcastToRoom(session.roomId, {
+          type: 'animal_removed',
+          animalId: removed.id,
+          animalName: removed.nameTh,
+        });
+      }
       return;
     }
 

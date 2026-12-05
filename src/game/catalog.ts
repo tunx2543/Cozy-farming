@@ -1,6 +1,8 @@
 import type {
+  CookingRecipe,
   CropDef,
   FestivalDef,
+  FurnitureKind,
   ItemDef,
   QuestDef,
   Season,
@@ -190,6 +192,7 @@ export const ITEMS: Record<string, ItemDef> = {
   hoe: { id: 'hoe', nameTh: 'จอบพรวนดิน', category: 'tool', descriptionTh: 'พรวนดินและกำจัดวัชพืช/หิน' },
   watering_can: { id: 'watering_can', nameTh: 'บัวรดน้ำ', category: 'tool', descriptionTh: 'รดน้ำพืชผัก (กดข้างบ่อน้ำเพื่อเติม)' },
   hand: { id: 'hand', nameTh: 'ตะกร้าเก็บเกี่ยว', category: 'tool', descriptionTh: 'เก็บเกี่ยวผลผลิตและดูแลสัตว์เลี้ยง' },
+  fishing_rod: { id: 'fishing_rod', nameTh: 'เบ็ดตกปลา', category: 'tool', buyPrice: 120, shopLevelRequired: 1, descriptionTh: 'ใช้ตกปลาที่ริมแม่น้ำ สระน้ำ หรือท่าเรือ' },
 
   // Seeds
   seed_turnip: { id: 'seed_turnip', nameTh: 'เมล็ดหัวผักกาด', category: 'seed', buyPrice: 20, shopLevelRequired: 1, cropId: 'turnip', descriptionTh: 'ปลูกฤดูใบไม้ผลิ/ร่วง (2 วัน)' },
@@ -210,6 +213,12 @@ export const ITEMS: Record<string, ItemDef> = {
   sweet_potato: { id: 'sweet_potato', nameTh: 'มันหวานญี่ปุ่น', category: 'produce', sellPrice: 95, staminaRestore: 24, descriptionTh: 'เนื้อหวานนุ่ม อุ่นท้อง' },
   winter_radish: { id: 'winter_radish', nameTh: 'หัวไชเท้าหิมะ', category: 'produce', sellPrice: 155, staminaRestore: 25, descriptionTh: 'กรุบกรอบ เก็บเกี่ยวกลางหิมะ' },
   moonflower: { id: 'moonflower', nameTh: 'ดอกจันทราทองคำ', category: 'produce', sellPrice: 380, staminaRestore: 45, descriptionTh: 'ดอกไม้เรืองแสงในตำนาน' },
+  apple: { id: 'apple', nameTh: 'แอปเปิลแดงสด', category: 'produce', sellPrice: 75, staminaRestore: 20, descriptionTh: 'เก็บจากต้นผลไม้ในสวนฟาร์ม' },
+
+  // Fish
+  crucian_carp: { id: 'crucian_carp', nameTh: 'ปลาตะเพียนเงิน', category: 'fish', sellPrice: 70, staminaRestore: 15, descriptionTh: 'ปลาน้ำจืดจากแม่น้ำซันเวล' },
+  river_trout: { id: 'river_trout', nameTh: 'ปลาเทราต์สายรุ้ง', category: 'fish', sellPrice: 125, staminaRestore: 25, descriptionTh: 'ปลาเนื้อนุ่มจากทะเลสาบใส' },
+  golden_koi: { id: 'golden_koi', nameTh: 'ปลาคาร์ปทองคำ', category: 'fish', sellPrice: 280, staminaRestore: 35, descriptionTh: 'ปลาหายากนำโชคแห่งหุบเขา' },
 
   // Animal products
   egg: { id: 'egg', nameTh: 'ไข่ไก่สด', category: 'animal_product', sellPrice: 65, staminaRestore: 18, descriptionTh: 'ไข่ไก่ฟาร์มสดใหม่ทุกเช้า' },
@@ -229,8 +238,20 @@ export const ITEMS: Record<string, ItemDef> = {
   flower_bed: { id: 'flower_bed', nameTh: 'แปลงดอกไม้ประดับ', category: 'gadget', buyPrice: 55, sellPrice: 25, shopLevelRequired: 1, gadgetType: 'flower_bed', descriptionTh: 'ดอกไม้ป่าหลากสี เพิ่มความสดใสให้ฟาร์ม' },
   stone_well: { id: 'stone_well', nameTh: 'บ่อน้ำหินโบราณ', category: 'gadget', buyPrice: 220, sellPrice: 110, shopLevelRequired: 2, gadgetType: 'stone_well', descriptionTh: 'บ่อน้ำหินหลังคาไม้ สำหรับตกแต่งฟาร์ม' },
 
-  // Food & Gifts & Special
+  // Furniture for House Interior
+  furniture_sofa: { id: 'furniture_sofa', nameTh: 'โซฟาไม้อบอุ่น', category: 'furniture', buyPrice: 160, sellPrice: 80, shopLevelRequired: 1, furnitureKind: 'sofa', descriptionTh: 'วางตกแต่งห้องนั่งเล่นในบ้านไร่' },
+  furniture_table: { id: 'furniture_table', nameTh: 'โต๊ะอาหารไม้โอ๊ค', category: 'furniture', buyPrice: 130, sellPrice: 65, shopLevelRequired: 1, furnitureKind: 'dining_table', descriptionTh: 'โต๊ะไม้สำหรับจัดวางในบ้าน' },
+  furniture_lamp: { id: 'furniture_lamp', nameTh: 'โคมไฟตั้งพื้น', category: 'furniture', buyPrice: 95, sellPrice: 45, shopLevelRequired: 1, furnitureKind: 'lamp', descriptionTh: 'เพิ่มแสงอบอุ่นภายในบ้านยามค่ำ' },
+  furniture_bookshelf: { id: 'furniture_bookshelf', nameTh: 'ตู้หนังสือไม้สน', category: 'furniture', buyPrice: 180, sellPrice: 90, shopLevelRequired: 1, furnitureKind: 'bookshelf', descriptionTh: 'ชั้นวางหนังสือและตำราปลูกผัก' },
+  furniture_plant: { id: 'furniture_plant', nameTh: 'กระถางไม้ประดับ', category: 'furniture', buyPrice: 75, sellPrice: 35, shopLevelRequired: 1, furnitureKind: 'plant_pot', descriptionTh: 'ต้นไม้ในร่มเพิ่มความสดชื่นให้ห้อง' },
+
+  // Food, Cooked Dishes & Gifts & Special
   energy_bento: { id: 'energy_bento', nameTh: 'ข้าวกล่องชาวไร่', category: 'food', buyPrice: 65, sellPrice: 30, shopLevelRequired: 1, staminaRestore: 55, descriptionTh: 'ฟื้นฟูพลังงาน +55 หน่วยทันที' },
+  grilled_fish: { id: 'grilled_fish', nameTh: 'ปลาย่างสมุนไพร', category: 'food', sellPrice: 150, staminaRestore: 65, descriptionTh: 'อาหารปรุงเองจากปลาน้ำจืด หอมกรุ่น' },
+  strawberry_pie: { id: 'strawberry_pie', nameTh: 'พายสตรอว์เบอร์รี', category: 'food', sellPrice: 280, staminaRestore: 85, descriptionTh: 'ขนมอบหอมหวาน มีนาหลงรักเมนูนี้!' },
+  corn_soup: { id: 'corn_soup', nameTh: 'ซุปข้าวโพดครีมสด', category: 'food', sellPrice: 260, staminaRestore: 80, descriptionTh: 'ซุปอุ่นๆ จากข้าวโพดและนมโคสด' },
+  herb_omelet: { id: 'herb_omelet', nameTh: 'ไข่เจียวฟาร์มทรงเครื่อง', category: 'food', sellPrice: 210, staminaRestore: 75, descriptionTh: 'ไข่ไก่สดผัดกับมะเขือเทศเชอร์รี' },
+  moonflower_tea: { id: 'moonflower_tea', nameTh: 'ชาดอกจันทรา', category: 'food', sellPrice: 480, staminaRestore: 100, descriptionTh: 'ชาสมุนไพรระดับตำนาน ฟื้นฟูพลังเต็ม!' },
   flower_bouquet: { id: 'flower_bouquet', nameTh: 'ช่อดอกไม้แห่งรัก', category: 'gift', buyPrice: 90, sellPrice: 45, shopLevelRequired: 1, descriptionTh: 'ของขวัญถูกใจสาวๆ ทุกนาง (+1.5 ดวงใจ)' },
   blue_feather: { id: 'blue_feather', nameTh: 'ขนนกสีฟ้าแห่งคำสัญญา', category: 'special', buyPrice: 500, shopLevelRequired: 3, descriptionTh: 'ใช้ขอแต่งงานกับคนรักที่มี 6 ดวงใจขึ้นไป!' },
   lucky_hat: { id: 'lucky_hat', nameTh: 'หมวกฟางนำโชค', category: 'special', sellPrice: 250, descriptionTh: 'ไอเทมพิเศษจากเควสลุงสมชาย เพิ่มโชคการปลูกผัก' },
@@ -475,7 +496,10 @@ export const SHOP_UPGRADE_REQUIREMENTS: Record<number, { nextLevel: number; gold
   },
 };
 
-export const ANIMAL_PRICES: Record<'dog' | 'cat' | 'chicken' | 'duck' | 'rabbit' | 'cow' | 'sheep' | 'pig', { nameTh: string; price: number; shopLevel: number; productId?: string }> = {
+export const ANIMAL_PRICES: Record<
+  'dog' | 'cat' | 'chicken' | 'duck' | 'rabbit' | 'cow' | 'sheep' | 'pig' | 'horse',
+  { nameTh: string; price: number; shopLevel: number; productId?: string }
+> = {
   dog: { nameTh: 'เจ้าโบ้ (สุนัขชิบะ)', price: 220, shopLevel: 1 },
   cat: { nameTh: 'เจ้าเหมียว (แมวสามสี)', price: 220, shopLevel: 1 },
   chicken: { nameTh: 'แม่ไก่อารมณ์ดี', price: 150, shopLevel: 1, productId: 'egg' },
@@ -484,4 +508,74 @@ export const ANIMAL_PRICES: Record<'dog' | 'cat' | 'chicken' | 'duck' | 'rabbit'
   cow: { nameTh: 'แม่โคนม', price: 380, shopLevel: 2, productId: 'milk' },
   sheep: { nameTh: 'แกะขนปุย', price: 420, shopLevel: 2, productId: 'wool' },
   pig: { nameTh: 'หมูอู๊ดอ้วน', price: 340, shopLevel: 2, productId: 'truffle' },
+  horse: { nameTh: 'ม้าแสนรู้ประจำฟาร์ม', price: 650, shopLevel: 2 },
+};
+
+export const COOKING_RECIPES: CookingRecipe[] = [
+  {
+    id: 'recipe_grilled_fish',
+    resultItemId: 'grilled_fish',
+    nameTh: 'ปลาย่างสมุนไพร',
+    ingredients: [{ itemId: 'crucian_carp', qty: 1 }],
+    staminaRestore: 65,
+    sellPrice: 150,
+    descriptionTh: 'ย่างปลาสดบนเตาถ่าน เพิ่มพลังงาน +65',
+  },
+  {
+    id: 'recipe_herb_omelet',
+    resultItemId: 'herb_omelet',
+    nameTh: 'ไข่เจียวฟาร์มทรงเครื่อง',
+    ingredients: [
+      { itemId: 'egg', qty: 1 },
+      { itemId: 'tomato', qty: 1 },
+    ],
+    staminaRestore: 75,
+    sellPrice: 210,
+    descriptionTh: 'ไข่ไก่สดกับมะเขือเทศเชอร์รี เพิ่มพลังงาน +75',
+  },
+  {
+    id: 'recipe_corn_soup',
+    resultItemId: 'corn_soup',
+    nameTh: 'ซุปข้าวโพดครีมสด',
+    ingredients: [
+      { itemId: 'corn', qty: 1 },
+      { itemId: 'milk', qty: 1 },
+    ],
+    staminaRestore: 80,
+    sellPrice: 260,
+    descriptionTh: 'เคี่ยวข้าวโพดหวานกับนมโคสด เพิ่มพลังงาน +80',
+  },
+  {
+    id: 'recipe_strawberry_pie',
+    resultItemId: 'strawberry_pie',
+    nameTh: 'พายสตรอว์เบอร์รี',
+    ingredients: [
+      { itemId: 'strawberry', qty: 2 },
+      { itemId: 'egg', qty: 1 },
+    ],
+    staminaRestore: 85,
+    sellPrice: 280,
+    descriptionTh: 'อบพายสตรอว์เบอร์รีหอมกรุ่น เพิ่มพลังงาน +85',
+  },
+  {
+    id: 'recipe_moonflower_tea',
+    resultItemId: 'moonflower_tea',
+    nameTh: 'ชาดอกจันทรา',
+    ingredients: [{ itemId: 'moonflower', qty: 1 }],
+    staminaRestore: 100,
+    sellPrice: 480,
+    descriptionTh: 'ต้มน้ำชาจากดอกจันทราทองคำ ฟื้นฟูพลังเต็ม 100!',
+  },
+];
+
+export const FURNITURE_CATALOG: Record<
+  FurnitureKind,
+  { nameTh: string; itemId: string; defaultRotation: number }
+> = {
+  sofa: { nameTh: 'โซฟาไม้อบอุ่น', itemId: 'furniture_sofa', defaultRotation: 0 },
+  dining_table: { nameTh: 'โต๊ะอาหารไม้โอ๊ค', itemId: 'furniture_table', defaultRotation: 0 },
+  lamp: { nameTh: 'โคมไฟตั้งพื้น', itemId: 'furniture_lamp', defaultRotation: 0 },
+  bookshelf: { nameTh: 'ตู้หนังสือไม้สน', itemId: 'furniture_bookshelf', defaultRotation: 0 },
+  plant_pot: { nameTh: 'กระถางไม้ประดับ', itemId: 'furniture_plant', defaultRotation: 0 },
+  rug: { nameTh: 'พรมทออบอุ่น', itemId: 'furniture_sofa', defaultRotation: 0 },
 };

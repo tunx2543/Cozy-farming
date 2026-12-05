@@ -24,7 +24,28 @@ export type GadgetType =
   | 'flower_bed'
   | 'stone_well';
 
-export type HatStyle = 'straw' | 'lucky' | 'bandana';
+export type HatStyle = 'straw' | 'lucky' | 'bandana' | 'none';
+export type OutfitStyle = 'overalls' | 'tunic' | 'vest';
+export type AccessoryStyle = 'none' | 'scarf' | 'backpack' | 'flower_pin';
+export type FurnitureKind = 'sofa' | 'dining_table' | 'lamp' | 'bookshelf' | 'plant_pot' | 'rug';
+
+export interface PlacedFurniture {
+  id: string;
+  kind: FurnitureKind;
+  x: number;
+  z: number;
+  rotation: number;
+}
+
+export interface CookingRecipe {
+  id: string;
+  resultItemId: string;
+  nameTh: string;
+  ingredients: Array<{ itemId: string; qty: number }>;
+  staminaRestore: number;
+  sellPrice: number;
+  descriptionTh: string;
+}
 
 export interface PlantedCrop {
   cropId: string;
@@ -47,6 +68,7 @@ export interface FarmTile {
   gadget: GadgetType | null;
   crop: PlantedCrop | null;
   buildingId?: string;
+  fruitReady?: boolean;
 }
 
 export interface CropDef {
@@ -69,17 +91,37 @@ export interface CropDef {
 export interface ItemDef {
   id: string;
   nameTh: string;
-  category: 'tool' | 'seed' | 'produce' | 'animal_product' | 'gadget' | 'gift' | 'food' | 'special';
+  category:
+    | 'tool'
+    | 'seed'
+    | 'produce'
+    | 'animal_product'
+    | 'gadget'
+    | 'gift'
+    | 'food'
+    | 'special'
+    | 'fish'
+    | 'furniture';
   buyPrice?: number;
   sellPrice?: number;
   shopLevelRequired?: number;
   staminaRestore?: number;
   cropId?: string;
   gadgetType?: GadgetType;
+  furnitureKind?: FurnitureKind;
   descriptionTh: string;
 }
 
-export type AnimalKind = 'dog' | 'cat' | 'chicken' | 'cow' | 'sheep' | 'pig' | 'duck' | 'rabbit';
+export type AnimalKind =
+  | 'dog'
+  | 'cat'
+  | 'chicken'
+  | 'cow'
+  | 'sheep'
+  | 'pig'
+  | 'duck'
+  | 'rabbit'
+  | 'horse';
 
 export interface AnimalEntity {
   id: string;
@@ -92,6 +134,8 @@ export interface AnimalEntity {
   fedToday: boolean;
   productReady: boolean;
   isPet: boolean;
+  health?: number;
+  happiness?: number;
 }
 
 export interface VillagerDef {
@@ -158,6 +202,8 @@ export interface OnlinePlayer {
   color: string;
   hatColor: string;
   hatStyle?: HatStyle;
+  outfitStyle?: OutfitStyle;
+  accessory?: AccessoryStyle;
   lastAction?: string;
   lastActionAt?: number;
   chatBubble?: string;
@@ -248,5 +294,9 @@ export interface PlayerProgress {
   inventory: InventorySlot[];
   storage?: InventorySlot[];
   hatStyle?: HatStyle;
+  outfitStyle?: OutfitStyle;
+  accessory?: AccessoryStyle;
+  furniture?: PlacedFurniture[];
+  npcMemories?: Record<string, string[]>;
   hotbarSelection: number;
 }

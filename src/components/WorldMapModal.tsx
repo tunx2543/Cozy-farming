@@ -68,6 +68,22 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
       ctx.fillRect(t.x * scale, t.y * scale, scale, scale);
     }
 
+    // Connected Biome Portals
+    const portals = [
+      { tx: 13, ty: 1, label: 'ประตูเหนือ' },
+      { tx: 26, ty: 9, label: 'ประตูตะวันออก' },
+      { tx: 13, ty: 16, label: 'ประตูใต้' },
+    ];
+    for (const p of portals) {
+      ctx.fillStyle = '#a855f7';
+      ctx.beginPath();
+      ctx.arc(p.tx * scale + scale / 2, p.ty * scale + scale / 2, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
     // Villager markers
     for (const v of Object.values(VILLAGERS)) {
       const vx = v.homeX * scale + scale / 2;
@@ -119,7 +135,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
       ctx.fillText(lm.name, lx, ly + 3);
     }
 
-    // Local Player Pin (pulsing crisp golden arrow/dot)
+    // Local Player Pin
     const px = Math.max(8, Math.min(canvas.width - 8, playerX * scale));
     const py = Math.max(8, Math.min(canvas.height - 8, playerY * scale));
     ctx.fillStyle = '#2c1708';
@@ -143,7 +159,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
             <Compass className="w-5 h-5 text-[#92400e]" />
             <div>
               <h2 className="font-display font-bold text-base sm:text-lg text-[#3b200d] leading-tight">
-                แผนที่หุบเขาแสงตะวัน · {activeBiomeDef.nameTh}
+                แผนที่หุบเขาแสงตะวัน 3D · {activeBiomeDef.nameTh}
               </h2>
               <p className="text-[11px] text-[#6e4c2f]">
                 ตำแหน่งของคุณ: ({playerX}, {playerY}) · ออนไลน์ {onlinePlayers.length || 1} คน
@@ -193,12 +209,12 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
                   ชาวบ้าน
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#22c55e]" />
-                  แปลงพืช
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#a855f7] border border-white" />
+                  ประตูวาร์ป 3D
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#d9534f]" />
-                  สิ่งปลูกสร้าง
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#22c55e]" />
+                  แปลงพืช
                 </span>
               </div>
               <span className="text-[#f5d08a] font-semibold">{activeBiomeDef.taglineTh}</span>
@@ -209,7 +225,7 @@ export const WorldMapModal: React.FC<WorldMapModalProps> = ({
           <div>
             <div className="flex items-center gap-1.5 text-xs font-display font-bold text-[#4d2c14] mb-2">
               <MapPin className="w-4 h-4 text-[#b45309]" />
-              <span>ย้ายแผนที่ภูมิภาค (แต่ละโซนมีบรรยากาศและฤดูกาลเฉพาะตัว)</span>
+              <span>ย้ายโซนภูมิประเทศ 3 มิติ (หรือเดินเข้าเสาประตูมิติ 3D สีม่วงในฉาก)</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {WORLD_MAPS.map((biome) => {

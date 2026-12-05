@@ -107,7 +107,7 @@ function createFreshRoom(roomId: string): RoomState {
     [[8, 1], [9, 1], [10, 1], [11, 1], [24, 5], [25, 5], [8, 15], [9, 15], [10, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
   } else if (mapId === 'suncoast') {
     [[8, 1], [9, 1], [10, 1], [24, 5], [25, 5], [8, 15], [9, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
-    [[25, 8], [26, 8], [25, 9], [26, 9]].forEach(([x, y]) => addWater(x, y));
+    [[25, 11], [26, 11], [25, 12], [26, 12]].forEach(([x, y]) => addWater(x, y));
   }
   return {
     roomId,
@@ -493,6 +493,8 @@ export class WorldStore {
         animal.pettedToday = true;
         animal.affection = Math.min(10, animal.affection + 1);
       }
+      animal.happiness = Math.min(100, (animal.happiness ?? 80) + 15);
+      animal.health = Math.min(100, (animal.health ?? 95) + 5);
       this.scheduleSave();
       return { ok: true, animal, messageTh: `ลูบหัว ${animal.nameTh} อย่างเอ็นดู ♥` };
     }
@@ -502,6 +504,8 @@ export class WorldStore {
         animal.fedToday = true;
         animal.affection = Math.min(10, animal.affection + 0.5);
       }
+      animal.health = 100;
+      animal.happiness = Math.min(100, (animal.happiness ?? 80) + 12);
       this.scheduleSave();
       return { ok: true, animal, messageTh: `ให้อาหาร ${animal.nameTh} เรียบร้อย` };
     }
@@ -535,12 +539,23 @@ export class WorldStore {
       affection: 1,
       pettedToday: false,
       fedToday: false,
-      productReady: !isPet,
+      productReady: !isPet && Boolean(def.productId),
       isPet,
+      health: 100,
+      happiness: 90,
     };
     room.animals.push(animal);
     this.scheduleSave();
     return animal;
+  }
+
+  removeAnimal(roomId: string, animalId: string): AnimalEntity | null {
+    const room = this.getOrCreateRoom(roomId);
+    const idx = room.animals.findIndex((a) => a.id === animalId);
+    if (idx === -1) return null;
+    const [removed] = room.animals.splice(idx, 1);
+    this.scheduleSave();
+    return removed;
   }
 
   advanceDay(roomId: string): {
@@ -560,12 +575,26 @@ export class WorldStore {
     room.tiles = result.tiles;
 
     // Reset animal daily flags and generate products
-    room.animals = room.animals.map((a) => ({
-      ...a,
-      productReady: !a.isPet ? a.fedToday || a.pettedToday || a.productReady || Math.random() < 0.7 : false,
-      pettedToday: false,
-      fedToday: false,
-    }));
+    room.animals = room.animals.map((a) => {
+      const def = ANIMAL_PRICES[a.kind];
+      const nextHealth = a.fedToday
+        ? Math.min(100, (a.health ?? 90) + 10)
+        : Math.max(40, (a.health ?? 90) - 10);
+      const nextHappiness = a.pettedToday || a.fedToday
+        ? Math.min(100, (a.happiness ?? 85) + 8)
+        : Math.max(30, (a.happiness ?? 85) - 8);
+      return {
+        ...a,
+        productReady:
+          !a.isPet && Boolean(def?.productId)
+            ? a.fedToday || a.pettedToday || a.productReady || Math.random() < 0.7
+            : false,
+        pettedToday: false,
+        fedToday: false,
+        health: nextHealth,
+        happiness: nextHappiness,
+      };
+    });
 
     room.lastUpdated = Date.now();
     this.scheduleSave();

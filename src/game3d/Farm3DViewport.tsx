@@ -1,0 +1,1908 @@
+import React, { useEffect, useImperativeHandle, useRef } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { CROPS, ITEMS, MAP_HEIGHT, MAP_WIDTH, VILLAGERS } from '../game/catalog';
+import { isTileWalkable } from '../game/rules';
+import type {
+  AnimalEntity,
+  FarmTile,
+  OnlinePlayer,
+  PlacedFurniture,
+  PlayerProgress,
+  RoomState,
+  Season,
+  WeatherType,
+  WorldMapId,
+} from '../game/types';
+import { WORLD_MAPS } from '../game/worldMaps';
+import {
+  createHumanoidRig,
+  getNpcAppearance,
+  type HumanoidAnimState,
+  type HumanoidRig,
+} from './characterRig';
+import {
+  type AnimalRig,
+  type BuildingModelHandle,
+  createAnimalRig,
+  createBiomePortalModel,
+  createBuildingModel,
+  createCropModel,
+  createFurnitureModel,
+  createInteriorSceneGroup,
+  createPropModel,
+  createTreeModel,
+  type InteriorInteractable,
+} from './models';
+import { createInitialNpcStates, type NpcRuntimeState, updateNpcMovement } from './npcSchedule';
+import { createTextureLibrary, type TextureLibrary } from './textures';
+
+export const TILE_SIZE_3D = 2.0;
+
+export function tileToWorld(tx: number, ty: number): { x: number; z: number } {
+  return {
+    x: (tx - MAP_WIDTH / 2 + 0.5) * TILE_SIZE_3D,
+    z: (ty - MAP_HEIGHT / 2 + 0.5) * TILE_SIZE_3D,
+  };
+}
+
+export function gridPosToWorld(gx: number, gy: number): { x: number; z: number } {
+  return {
+    x: (gx - MAP_WIDTH / 2) * TILE_SIZE_3D,
+    z: (gy - MAP_HEIGHT / 2) * TILE_SIZE_3D,
+  };
+}
+
+export function worldToGridPos(wx: number, wz: number): { gx: number; gy: number } {
+  return {
+    gx: wx / TILE_SIZE_3D + MAP_WIDTH / 2,
+    gy: wz / TILE_SIZE_3D + MAP_HEIGHT / 2,
+  };
+}
+
+export function worldToTile(wx: number, wz: number): { tx: number; ty: number } {
+  return {
+    tx: Math.floor(wx / TILE_SIZE_3D + MAP_WIDTH / 2),
+    ty: Math.floor(wz / TILE_SIZE_3D + MAP_HEIGHT / 2),
+  };
+}
+
+export interface ContextPrompt {
+  kind:
+    | 'tile'
+    | 'door_enter'
+    | 'door_exit'
+    | 'bed'
+    | 'stove'
+    | 'chest'
+    | 'villager'
+    | 'animal'
+    | 'building'
+    | 'fish'
+    | 'portal';
+  labelTh: string;
+  targetId?: string;
+  tx?: number;
+  ty?: number;
+}
+
+export interface Farm3DViewportHandle {
+  triggerAction: () => void;
+  triggerJump: () => void;
+  rotateCameraBy: (deltaYaw: number) => void;
+  setJoystickVector: (x: number, y: number) => void;
+  enterHouse: () => void;
+  exitHouse: () => void;
+}
+
+export interface Farm3DViewportProps {
+  mode: 'title' | 'playing';
+  sceneLocation: 'exterior' | 'interior';
+  room: RoomState | null;
+  player: PlayerProgress;
+  onlinePlayers: OnlinePlayer[];
+  paused: boolean;
+  timeOfDay: number;
+  isRunning: boolean;
+  cameraZoom: number;
+  fishingState: 'idle' | 'casting' | 'waiting' | 'bite';
+  onSceneLocationChange: (loc: 'exterior' | 'interior') => void;
+  onPlayerMove: (x: number, y: number, dir: 'down' | 'up' | 'left' | 'right') => void;
+  onTileInteract: (tx: number, ty: number) => void;
+  onAnimalInteract: (animal: AnimalEntity) => void;
+  onVillagerInteract: (villagerId: string, scheduleLabel?: string) => void;
+  onBuildingInteract: (buildingId: string) => void;
+  onInteriorInteract: (id: 'bed' | 'stove' | 'storage_chest' | 'exit_door') => void;
+  onFishingAction: () => void;
+  onPortalTravel: (targetMapId: WorldMapId) => void;
+  onPromptChange?: (prompt: ContextPrompt | null) => void;
+  onCameraZoomChange?: (zoom: number) => void;
+}
+
+interface PortalDef {
+  id: string;
+  tx: number;
+  ty: number;
+  targetMapId: WorldMapId;
+  labelTh: string;
+  accentColor: string;
+}
+
+function getPortalsForMap(mapId: WorldMapId): PortalDef[] {
+  const mapOrder: WorldMapId[] = [
+    'meadow',
+    'whisperwood',
+    'moonlake',
+    'goldenfield',
+    'frostpeak',
+    'suncoast',
+  ];
+  const idx = Math.max(0, mapOrder.indexOf(mapId));
+  const northMap = mapOrder[(idx + 1) % mapOrder.length];
+  const eastMap = mapOrder[(idx + 2) % mapOrder.length];
+  const southMap = mapOrder[(idx + 4) % mapOrder.length];
+  const getMeta = (id: WorldMapId) => WORLD_MAPS.find((m) => m.id === id) || WORLD_MAPS[0];
+
+  return [
+    {
+      id: 'north',
+      tx: 13,
+      ty: 1,
+      targetMapId: northMap,
+      labelTh: `เดินทางไป ${getMeta(northMap).nameTh}`,
+      accentColor: getMeta(northMap).accentColor,
+    },
+    {
+      id: 'east',
+      tx: 26,
+      ty: 9,
+      targetMapId: eastMap,
+      labelTh: `เดินทางไป ${getMeta(eastMap).nameTh}`,
+      accentColor: getMeta(eastMap).accentColor,
+    },
+    {
+      id: 'south',
+      tx: 13,
+      ty: 16,
+      targetMapId: southMap,
+      labelTh: `เดินทางไป ${getMeta(southMap).nameTh}`,
+      accentColor: getMeta(southMap).accentColor,
+    },
+  ];
+}
+
+// Module-scoped scratch math objects (Zero-GC render loop)
+const _vA = new THREE.Vector3();
+const _vB = new THREE.Vector3();
+const _vC = new THREE.Vector3();
+const _camTarget = new THREE.Vector3();
+const _camDesired = new THREE.Vector3();
+const _mat4 = new THREE.Matrix4();
+const _quat = new THREE.Quaternion();
+const _euler = new THREE.Euler();
+const _scale = new THREE.Vector3();
+const _color = new THREE.Color();
+const _duskColor = new THREE.Color('#f59e0b');
+const _nightColor = new THREE.Color('#131c36');
+
+export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewportProps>(
+  function Farm3DViewport(props, ref) {
+    const mountRef = useRef<HTMLDivElement | null>(null);
+    const propsRef = useRef(props);
+    propsRef.current = props;
+
+    // Input & simulation refs (never cause React re-renders)
+    const keysRef = useRef<Set<string>>(new Set());
+    const joystickRef = useRef({ x: 0, y: 0 });
+    const playerPosRef = useRef({
+      x: 7.5, // tile float X
+      y: 8.5, // tile float Y (Z in 3D)
+      vy: 0,
+      heightY: 0, // vertical jump offset
+      yaw: 0,
+      dir: 'down' as 'down' | 'up' | 'left' | 'right',
+    });
+    const interiorPosRef = useRef({ x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 });
+    const camYawRef = useRef(0.32);
+    const camPitchRef = useRef(0.56);
+    const animOverrideRef = useRef<{ state: HumanoidAnimState; until: number } | null>(null);
+    const lastPromptKeyRef = useRef('');
+    const lastMoveSyncRef = useRef(0);
+    const triggersRef = useRef({ action: false, jump: false });
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        triggerAction() {
+          triggersRef.current.action = true;
+        },
+        triggerJump() {
+          triggersRef.current.jump = true;
+        },
+        rotateCameraBy(deltaYaw: number) {
+          camYawRef.current += deltaYaw;
+        },
+        setJoystickVector(x: number, y: number) {
+          joystickRef.current.x = x;
+          joystickRef.current.y = y;
+        },
+        enterHouse() {
+          keysRef.current.clear();
+          joystickRef.current.x = 0;
+          joystickRef.current.y = 0;
+          triggersRef.current = { action: false, jump: false };
+          interiorPosRef.current = { x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 };
+          propsRef.current.onSceneLocationChange('interior');
+        },
+        exitHouse() {
+          keysRef.current.clear();
+          joystickRef.current.x = 0;
+          joystickRef.current.y = 0;
+          triggersRef.current = { action: false, jump: false };
+          playerPosRef.current.x = 3.5;
+          playerPosRef.current.y = 5.75;
+          playerPosRef.current.vy = 0;
+          playerPosRef.current.heightY = 0;
+          playerPosRef.current.yaw = 0;
+          propsRef.current.onSceneLocationChange('exterior');
+        },
+      }),
+      []
+    );
+
+    useEffect(() => {
+      const container = mountRef.current;
+      if (!container) return;
+
+      // Detect software WebGL safely
+      const isSoftwareGl = (() => {
+        try {
+          const testCanvas = document.createElement('canvas');
+          const gl = testCanvas.getContext('webgl2');
+          if (!gl) return true;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param));
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch {
+          return true;
+        }
+      })();
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+      renderer.domElement.style.display = 'block';
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      container.appendChild(renderer.domElement);
+
+      const handleContextLost = (e: Event) => {
+        e.preventDefault();
+      };
+      renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
+
+      const texLib: TextureLibrary = createTextureLibrary(renderer.capabilities.getMaxAnisotropy());
+
+      // Scene & Studio Environment
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#8ecae6');
+      scene.fog = new THREE.FogExp2('#a8d8ea', 0.011);
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+
+      const camera = new THREE.PerspectiveCamera(
+        48,
+        (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
+        0.2,
+        190
+      );
+
+      // Lighting Rig (Key Sun + Cool Hemisphere Fill + Rim)
+      const hemiLight = new THREE.HemisphereLight('#bfe6ff', '#5b7a3d', 0.72);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight('#fff2d6', 1.65);
+      sunLight.position.set(18, 28, 16);
+      sunLight.castShadow = !isSoftwareGl;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      const sd = 26;
+      sunLight.shadow.camera.left = -sd;
+      sunLight.shadow.camera.right = sd;
+      sunLight.shadow.camera.top = sd;
+      sunLight.shadow.camera.bottom = -sd;
+      sunLight.shadow.camera.near = 2;
+      sunLight.shadow.camera.far = 75;
+      sunLight.shadow.bias = -0.0005;
+      sunLight.shadow.normalBias = 0.02;
+      scene.add(sunLight);
+      scene.add(sunLight.target);
+
+      const rimLight = new THREE.DirectionalLight('#93c5fd', 0.35);
+      rimLight.position.set(-20, 12, -20);
+      scene.add(rimLight);
+
+      // Exterior & Interior Root Groups
+      const exteriorGroup = new THREE.Group();
+      const interiorGroup = new THREE.Group();
+      interiorGroup.visible = false;
+      scene.add(exteriorGroup, interiorGroup);
+
+      // Build Interior Scene
+      const interiorBuilt = createInteriorSceneGroup(texLib, isSoftwareGl);
+      interiorGroup.add(interiorBuilt.group);
+      const interiorFurnitureGroup = new THREE.Group();
+      interiorGroup.add(interiorFurnitureGroup);
+      let renderedFurnitureSig = '';
+
+      const syncInteriorFurniture = (list: PlacedFurniture[] | undefined) => {
+        const items = list || [];
+        const sig = JSON.stringify(items);
+        if (sig === renderedFurnitureSig) return;
+        renderedFurnitureSig = sig;
+        while (interiorFurnitureGroup.children.length > 0) {
+          interiorFurnitureGroup.remove(interiorFurnitureGroup.children[0]);
+        }
+        for (const item of items) {
+          const mesh = createFurnitureModel(item.kind, texLib);
+          mesh.position.set(item.x, 0, item.z);
+          mesh.rotation.y = item.rotation;
+          interiorFurnitureGroup.add(mesh);
+        }
+      };
+
+      // Deterministic valley hill height outside playable 28x18 grid ([-28..28] x [-18..18])
+      const getValleyHillY = (vx: number, vz: number): number => {
+        const edgeDist = Math.max(0, Math.abs(vx) - 29.5, Math.abs(vz) - 19.5);
+        return edgeDist > 0
+          ? Math.min(8.5, edgeDist * 0.22 + Math.sin(vx * 0.14) * Math.cos(vz * 0.14) * 1.4)
+          : 0;
+      };
+
+      const bridgePos = tileToWorld(15, 8.5);
+      const getBridgeSurfaceY = (wx: number, wz: number): number => {
+        if (Math.abs(wz - bridgePos.z) > 2.0) return 0;
+        const dx = Math.abs(wx - bridgePos.x);
+        if (dx <= 1.25) return 0.22;
+        if (dx <= 2.1) return 0.22 * (1 - (dx - 1.25) / 0.85);
+        return 0;
+      };
+
+      // Exterior Valley Surroundings (high-res flat playable center at y=0, carved water beds, rolling hills outside)
+      const valleyGroundGeo = new THREE.PlaneGeometry(180, 180, 112, 112);
+      valleyGroundGeo.rotateX(-Math.PI / 2);
+      const vPos = valleyGroundGeo.attributes.position;
+      const rebuildValleyElevation = (tiles: FarmTile[]) => {
+        const waterCenters: Array<{ wx: number; wz: number }> = [];
+        for (const t of tiles) {
+          if (t.kind === 'water') {
+            const wp = tileToWorld(t.x, t.y);
+            waterCenters.push({ wx: wp.x, wz: wp.z });
+          }
+        }
+        for (let i = 0; i < vPos.count; i++) {
+          const vx = vPos.getX(i);
+          const vz = vPos.getZ(i);
+          let y = getValleyHillY(vx, vz);
+          if (y === 0 && Math.abs(vx) <= 28.5 && Math.abs(vz) <= 18.5) {
+            for (let w = 0; w < waterCenters.length; w++) {
+              const wc = waterCenters[w];
+              const d = Math.max(Math.abs(vx - wc.wx), Math.abs(vz - wc.wz));
+              if (d < 1.25) {
+                const depth = d < 0.9 ? -0.45 : -0.45 * (1 - (d - 0.9) / 0.35);
+                if (depth < y) y = depth;
+              }
+            }
+          }
+          vPos.setY(i, y);
+        }
+        vPos.needsUpdate = true;
+        valleyGroundGeo.computeVertexNormals();
+      };
+      for (let i = 0; i < vPos.count; i++) {
+        vPos.setY(i, getValleyHillY(vPos.getX(i), vPos.getZ(i)));
+      }
+      valleyGroundGeo.computeVertexNormals();
+      const valleyGroundMat = new THREE.MeshStandardMaterial({
+        map: texLib.getGrass('spring', 'meadow'),
+        roughness: 0.92,
+      });
+      const valleyGround = new THREE.Mesh(valleyGroundGeo, valleyGroundMat);
+      valleyGround.receiveShadow = true;
+      exteriorGroup.add(valleyGround);
+
+      // Instanced Outer Forest Trees (72 trees around valley horizon for natural open-world perimeter)
+      const outerTrunkGeo = new THREE.CylinderGeometry(0.24, 0.36, 2.0, 7);
+      outerTrunkGeo.translate(0, 1.0, 0);
+      const outerCrownGeo = new THREE.ConeGeometry(1.35, 3.2, 8);
+      outerCrownGeo.translate(0, 3.2, 0);
+      const outerTrunkMat = new THREE.MeshStandardMaterial({ map: texLib.getBark('#5c3a21'), roughness: 0.9 });
+      const outerCrownMat = new THREE.MeshStandardMaterial({ map: texLib.getFoliage('#3b7a37'), roughness: 0.85 });
+      const outerCount = 72;
+      const outerTrunks = new THREE.InstancedMesh(outerTrunkGeo, outerTrunkMat, outerCount);
+      const outerCrowns = new THREE.InstancedMesh(outerCrownGeo, outerCrownMat, outerCount);
+      for (let i = 0; i < outerCount; i++) {
+        const angle = (i / outerCount) * Math.PI * 2;
+        const radiusX = 36 + (i % 5) * 6.5;
+        const radiusZ = 25 + ((i * 3) % 5) * 5.5;
+        const px = Math.cos(angle) * radiusX;
+        const pz = Math.sin(angle) * radiusZ;
+        const py = Math.max(0, getValleyHillY(px, pz) - 0.15);
+        const s = 0.85 + ((i * 17) % 10) * 0.04;
+        _scale.set(s, s, s);
+        _quat.setFromEuler(_euler.set(0, (i * 1.1) % (Math.PI * 2), 0));
+        _vA.set(px, py, pz);
+        _mat4.compose(_vA, _quat, _scale);
+        outerTrunks.setMatrixAt(i, _mat4);
+        outerCrowns.setMatrixAt(i, _mat4);
+        _color.setHSL(0.28 + ((i % 7) - 3) * 0.015, 0.45, 0.42 + (i % 3) * 0.04);
+        outerCrowns.setColorAt(i, _color);
+      }
+      outerTrunks.instanceMatrix.needsUpdate = true;
+      outerCrowns.instanceMatrix.needsUpdate = true;
+      if (outerCrowns.instanceColor) outerCrowns.instanceColor.needsUpdate = true;
+      outerTrunks.computeBoundingSphere();
+      outerCrowns.computeBoundingSphere();
+      exteriorGroup.add(outerTrunks, outerCrowns);
+
+      // Playable Terrain Layer Group + Tile Dynamic Meshes
+      const terrainGroup = new THREE.Group();
+      const dynamicTilesGroup = new THREE.Group();
+      const buildingsGroup = new THREE.Group();
+      const portalsGroup = new THREE.Group();
+      exteriorGroup.add(terrainGroup, dynamicTilesGroup, buildingsGroup, portalsGroup);
+
+      // Static Buildings (constructed once!)
+      const buildingHandles: Record<string, BuildingModelHandle> = {};
+      const buildingColliderBoxes: Array<{ minX: number; maxX: number; minZ: number; maxZ: number; maxY: number }> = [];
+
+      const placeBuilding = (id: string, centerTx: number, centerTy: number, halfW: number, halfD: number, maxY: number) => {
+        const handle = createBuildingModel(id, texLib, isSoftwareGl);
+        const pos = tileToWorld(centerTx, centerTy);
+        handle.group.position.set(pos.x, 0, pos.z);
+        buildingsGroup.add(handle.group);
+        buildingHandles[id] = handle;
+        buildingColliderBoxes.push({
+          minX: pos.x - halfW,
+          maxX: pos.x + halfW,
+          minZ: pos.z - halfD,
+          maxZ: pos.z + halfD,
+          maxY,
+        });
+      };
+
+      placeBuilding('farmhouse', 3.5, 3.0, 3.4, 2.5, 5.2);
+      // Farmhouse front porch deck (x: -21.6..-18.4, z: -8.5..-7.35)
+      buildingColliderBoxes.push({
+        minX: -21.65,
+        maxX: -18.35,
+        minZ: -8.55,
+        maxZ: -7.35,
+        maxY: 1.2,
+      });
+      placeBuilding('shipping_bin', 6.0, 4.0, 0.8, 0.6, 1.2);
+      placeBuilding('barn', 3.5, 13.0, 3.4, 2.5, 5.2);
+      placeBuilding('windmill', 17.5, 3.0, 1.8, 1.8, 6.2);
+      placeBuilding('shop', 22.0, 3.0, 4.3, 2.5, 5.0);
+      placeBuilding('guild_market', 19.0, 14.5, 2.8, 1.8, 4.2);
+      placeBuilding('fountain', 21.5, 9.5, 1.8, 1.8, 2.4);
+
+      // Arched Wooden Bridge over river (x=15, y=8..9) with end ramps
+      const bridgeGroup = new THREE.Group();
+      bridgeGroup.position.set(bridgePos.x, 0, bridgePos.z);
+      const plankMat = new THREE.MeshStandardMaterial({ map: texLib.getWood('#9b6434'), roughness: 0.78 });
+      const postMat = new THREE.MeshStandardMaterial({ map: texLib.getWood('#5c3419'), roughness: 0.82 });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.14, 4.0), plankMat);
+      deck.position.y = 0.15;
+      deck.receiveShadow = true;
+      bridgeGroup.add(deck);
+      [-1.65, 1.65].forEach((rx) => {
+        const ramp = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 3.9), plankMat);
+        ramp.position.set(rx, 0.08, 0);
+        ramp.rotation.z = rx < 0 ? 0.22 : -0.22;
+        ramp.receiveShadow = true;
+        bridgeGroup.add(ramp);
+      });
+      [
+        [-1.15, -1.8],
+        [1.15, -1.8],
+        [-1.15, 1.8],
+        [1.15, 1.8],
+      ].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.18), postMat);
+        post.position.set(px, 0.55, pz);
+        post.castShadow = true;
+        bridgeGroup.add(post);
+      });
+      const railN = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.1, 0.1), postMat);
+      railN.position.set(0, 0.92, -1.8);
+      const railS = railN.clone();
+      railS.position.z = 1.8;
+      bridgeGroup.add(railN, railS);
+      buildingsGroup.add(bridgeGroup);
+
+      // Fishing Pier at pond (x=12.5, y=12.2)
+      const pierGroup = new THREE.Group();
+      const pierPos = tileToWorld(12.5, 12.2);
+      pierGroup.position.set(pierPos.x, 0, pierPos.z);
+      const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.16, 2.4), plankMat);
+      pierDeck.position.set(0, 0.14, 0.7);
+      pierDeck.receiveShadow = true;
+      const pierPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.9, 8), postMat);
+      pierPostL.position.set(-0.65, 0.35, 1.75);
+      const pierPostR = pierPostL.clone();
+      pierPostR.position.x = 0.65;
+      pierGroup.add(pierDeck, pierPostL, pierPostR);
+      buildingsGroup.add(pierGroup);
+
+      // Tile Hover / Target Ring
+      const targetRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.72, 0.9, 4),
+        new THREE.MeshBasicMaterial({
+          color: '#fde047',
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+          depthWrite: false,
+        })
+      );
+      targetRing.rotation.x = -Math.PI / 2;
+      targetRing.rotation.z = Math.PI / 4;
+      targetRing.position.y = 0.025;
+      exteriorGroup.add(targetRing);
+
+      // Animated Water Plane (River & Pond)
+      const waterMat = new THREE.MeshStandardMaterial({
+        map: texLib.getWater(),
+        roughness: 0.18,
+        metalness: 0.15,
+        transparent: true,
+        opacity: 0.86,
+      });
+
+      // Fishing Bobber 3D Mesh
+      const bobber = new THREE.Group();
+      const bobberTop = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 8),
+        new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.3 })
+      );
+      bobberTop.position.y = 0.06;
+      const bobberBot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 8),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 })
+      );
+      bobberBot.position.y = -0.02;
+      bobber.add(bobberTop, bobberBot);
+      bobber.visible = false;
+      exteriorGroup.add(bobber);
+
+      // Player Character Rig (used in both Exterior and Interior)
+      const p0 = propsRef.current.player;
+      const playerRig: HumanoidRig = createHumanoidRig({
+        shirtColor: p0.avatarColor || '#d97706',
+        hatStyle: p0.hatStyle || 'straw',
+        outfitStyle: p0.outfitStyle || 'overalls',
+        accessory: p0.accessory || 'none',
+      });
+      const contactShadowGeo = new THREE.PlaneGeometry(1.05, 1.05);
+      contactShadowGeo.rotateX(-Math.PI / 2);
+      const contactShadowMat = new THREE.MeshBasicMaterial({
+        map: texLib.getContactShadow(),
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+        opacity: 0.55,
+      });
+      const playerShadow = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+      playerShadow.position.y = 0.02;
+      playerRig.root.add(playerShadow);
+      scene.add(playerRig.root);
+
+      // NPC Rigs + Runtime Schedule State
+      const npcStates: NpcRuntimeState[] = createInitialNpcStates();
+      const npcRigs = new Map<string, HumanoidRig>();
+      npcStates.forEach((npc) => {
+        const rig = createHumanoidRig(getNpcAppearance(npc.id));
+        const sh = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+        sh.position.y = 0.02;
+        rig.root.add(sh);
+        const pos = gridPosToWorld(npc.x, npc.y);
+        rig.root.position.set(pos.x, 0, pos.z);
+        exteriorGroup.add(rig.root);
+        npcRigs.set(npc.id, rig);
+      });
+
+      // Animals Pool
+      const animalRigs = new Map<
+        string,
+        { rig: AnimalRig; wx: number; wz: number; targetX: number; targetZ: number; waitTimer: number; eating: boolean; resting: boolean }
+      >();
+
+      // Online Remote Players Pool
+      const remoteRigs = new Map<string, HumanoidRig>();
+
+      // Weather Particle System (Rain / Snow / Petals)
+      const particleCount = isSoftwareGl ? 180 : 420;
+      const particlePositions = new Float32Array(particleCount * 3);
+      for (let i = 0; i < particleCount; i++) {
+        particlePositions[i * 3] = (Math.random() - 0.5) * 56;
+        particlePositions[i * 3 + 1] = Math.random() * 16;
+        particlePositions[i * 3 + 2] = (Math.random() - 0.5) * 38;
+      }
+      const particleGeo = new THREE.BufferGeometry();
+      particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+      const particleMat = new THREE.PointsMaterial({
+        color: '#e0f2fe',
+        size: 0.18,
+        transparent: true,
+        opacity: 0.75,
+      });
+      const weatherPoints = new THREE.Points(particleGeo, particleMat);
+      weatherPoints.visible = false;
+      exteriorGroup.add(weatherPoints);
+
+      // Sync Room Terrain & Tiles when room state changes
+      let lastTerrainSig = '';
+      let lastTilesSig = '';
+      let currentPortals: PortalDef[] = [];
+
+      // Shared cached geometries/materials for terrain & dynamic tiles
+      const pathMat = new THREE.MeshStandardMaterial({ map: texLib.getDirtPath(), roughness: 0.92 });
+      const plazaMat = new THREE.MeshStandardMaterial({ map: texLib.getPlazaCobble(), roughness: 0.84 });
+      const basinMat = new THREE.MeshStandardMaterial({ color: '#0c4a6e', roughness: 0.92 });
+      const waterBedGeo = new THREE.PlaneGeometry(TILE_SIZE_3D + 0.12, TILE_SIZE_3D + 0.12);
+      waterBedGeo.rotateX(-Math.PI / 2);
+      const waterSurfGeo = new THREE.PlaneGeometry(TILE_SIZE_3D, TILE_SIZE_3D);
+      waterSurfGeo.rotateX(-Math.PI / 2);
+      const slabTileGeo = new THREE.BoxGeometry(TILE_SIZE_3D, 0.04, TILE_SIZE_3D);
+      const drySoilMat = new THREE.MeshStandardMaterial({
+        map: texLib.getSoil(false),
+        bumpMap: texLib.getSoilBump(),
+        bumpScale: 0.08,
+        roughness: 0.92,
+      });
+      const wetSoilMat = new THREE.MeshStandardMaterial({
+        map: texLib.getSoil(true),
+        bumpMap: texLib.getSoilBump(),
+        bumpScale: 0.08,
+        roughness: 0.45,
+      });
+      const soilGeo = new THREE.BoxGeometry(1.78, 0.08, 1.78);
+      const rockMat = new THREE.MeshStandardMaterial({ map: texLib.getStone(), roughness: 0.9 });
+      const rockGeo = new THREE.DodecahedronGeometry(0.36, 0);
+      const weedMat = new THREE.MeshStandardMaterial({ color: '#4d7c0f', roughness: 0.85 });
+      const weedGeo = new THREE.ConeGeometry(0.14, 0.48, 5);
+
+      const rebuildTerrainForRoom = (room: RoomState) => {
+        const mapId: WorldMapId = room.mapId || 'meadow';
+        const terrainSig = `${room.roomId}:${mapId}:${room.season}`;
+        if (terrainSig !== lastTerrainSig) {
+          lastTerrainSig = terrainSig;
+          valleyGroundMat.map = texLib.getGrass(room.season, mapId);
+          valleyGroundMat.needsUpdate = true;
+          rebuildValleyElevation(room.tiles);
+
+          while (terrainGroup.children.length > 0) {
+            terrainGroup.remove(terrainGroup.children[0]);
+          }
+          while (portalsGroup.children.length > 0) {
+            portalsGroup.remove(portalsGroup.children[0]);
+          }
+
+          const farmBaseMat = new THREE.MeshStandardMaterial({
+            color: room.season === 'winter' ? '#cbd5e1' : '#7ea84c',
+            roughness: 0.94,
+          });
+
+          // Contiguous farmable field patch (x: 4..13, y: 6..11), top flush at y = +0.006
+          const farmPatch = new THREE.Mesh(new THREE.BoxGeometry(10 * TILE_SIZE_3D, 0.04, 6 * TILE_SIZE_3D), farmBaseMat);
+          const fCenter = tileToWorld(8.5, 8.5);
+          farmPatch.position.set(fCenter.x, -0.014, fCenter.z);
+          farmPatch.receiveShadow = true;
+          terrainGroup.add(farmPatch);
+
+          // Town Plaza cobblestone slab (x: 18..25, y: 6..13), top flush at y = +0.011
+          const plazaSlab = new THREE.Mesh(new THREE.BoxGeometry(8 * TILE_SIZE_3D, 0.04, 8 * TILE_SIZE_3D), plazaMat);
+          const pCenter = tileToWorld(21.5, 9.5);
+          plazaSlab.position.set(pCenter.x, -0.009, pCenter.z);
+          plazaSlab.receiveShadow = true;
+          terrainGroup.add(plazaSlab);
+
+          // Paths (top at y = +0.009) & Recessed River/Pond Water (bed -0.36, water surface -0.06)
+          room.tiles.forEach((tile) => {
+            const wp = tileToWorld(tile.x, tile.y);
+            if (tile.kind === 'path') {
+              const m = new THREE.Mesh(slabTileGeo, pathMat);
+              m.position.set(wp.x, -0.011, wp.z);
+              m.receiveShadow = true;
+              terrainGroup.add(m);
+            } else if (tile.kind === 'water') {
+              const basin = new THREE.Mesh(waterBedGeo, basinMat);
+              basin.position.set(wp.x, -0.36, wp.z);
+              const waterSurface = new THREE.Mesh(waterSurfGeo, waterMat);
+              waterSurface.position.set(wp.x, -0.06, wp.z);
+              terrainGroup.add(basin, waterSurface);
+            }
+          });
+
+          // Connected Map Portals
+          currentPortals = getPortalsForMap(mapId);
+          currentPortals.forEach((p) => {
+            const pModel = createBiomePortalModel(p.targetMapId, p.accentColor, texLib);
+            const wp = tileToWorld(p.tx, p.ty);
+            pModel.position.set(wp.x, 0, wp.z);
+            if (p.id === 'east') pModel.rotation.y = Math.PI / 2;
+            portalsGroup.add(pModel);
+          });
+        }
+      };
+
+      const rebuildDynamicTiles = (room: RoomState) => {
+        const sig = `${room.roomId}:${room.season}:${room.tiles
+          .map(
+            (t) =>
+              `${t.tilled ? 1 : 0}${t.watered ? 1 : 0}${t.weed ? 1 : 0}${t.rock ? 1 : 0}${t.gadget || ''}${
+                t.crop ? `${t.crop.cropId}${t.crop.stage}${t.crop.wilted ? 'w' : ''}${t.crop.fertilized ? 'f' : ''}` : ''
+              }`
+          )
+          .join('|')}`;
+        if (sig === lastTilesSig) return;
+        lastTilesSig = sig;
+
+        while (dynamicTilesGroup.children.length > 0) {
+          dynamicTilesGroup.remove(dynamicTilesGroup.children[0]);
+        }
+
+        const mapId = room.mapId || 'meadow';
+        const defaultTreeVariant =
+          mapId === 'frostpeak'
+            ? 'pine'
+            : mapId === 'goldenfield'
+              ? 'maple'
+              : mapId === 'suncoast'
+                ? 'palm'
+                : room.season === 'spring'
+                  ? 'sakura'
+                  : 'oak';
+
+        room.tiles.forEach((tile) => {
+          const wp = tileToWorld(tile.x, tile.y);
+
+          if (tile.tilled) {
+            const soil = new THREE.Mesh(soilGeo, tile.watered ? wetSoilMat : drySoilMat);
+            soil.position.set(wp.x, 0.025, wp.z);
+            soil.receiveShadow = true;
+            dynamicTilesGroup.add(soil);
+          }
+
+          if (tile.weed) {
+            for (let w = 0; w < 3; w++) {
+              const blade = new THREE.Mesh(weedGeo, weedMat);
+              blade.position.set(wp.x + (w - 1) * 0.22, 0.24, wp.z + (w % 2 === 0 ? 0.1 : -0.1));
+              blade.rotation.z = (w - 1) * 0.22;
+              blade.castShadow = true;
+              dynamicTilesGroup.add(blade);
+            }
+          }
+
+          if (tile.rock) {
+            const rock = new THREE.Mesh(rockGeo, rockMat);
+            rock.scale.set(1.2, 0.72, 1.0);
+            rock.position.set(wp.x, 0.2, wp.z);
+            rock.castShadow = true;
+            rock.receiveShadow = true;
+            dynamicTilesGroup.add(rock);
+          }
+
+          if (tile.gadget) {
+            const prop = createPropModel(tile.gadget, texLib);
+            prop.position.set(wp.x, 0, wp.z);
+            dynamicTilesGroup.add(prop);
+          }
+
+          if (tile.crop) {
+            const cropMesh = createCropModel(tile.crop.cropId, tile.crop.stage, tile.crop.wilted);
+            cropMesh.position.set(wp.x, 0.065, wp.z);
+            cropMesh.userData.swaySeed = tile.x * 1.7 + tile.y * 2.3;
+            dynamicTilesGroup.add(cropMesh);
+          }
+
+          if (tile.kind === 'tree') {
+            const isApple = tile.x === 2 && (tile.y === 9 || tile.y === 10);
+            const variant = isApple
+              ? 'apple'
+              : (tile.x + tile.y) % 5 === 0
+                ? 'pine'
+                : defaultTreeVariant;
+            const tree = createTreeModel(variant, room.season, texLib, isApple);
+            tree.position.set(wp.x, 0, wp.z);
+            tree.rotation.y = ((tile.x * 7 + tile.y * 13) % 6) * 0.9;
+            dynamicTilesGroup.add(tree);
+          }
+        });
+      };
+
+      const syncAnimals = (animals: AnimalEntity[]) => {
+        const ids = new Set(animals.map((a) => a.id));
+        for (const [id, entry] of animalRigs.entries()) {
+          if (!ids.has(id)) {
+            exteriorGroup.remove(entry.rig.root);
+            animalRigs.delete(id);
+          }
+        }
+        animals.forEach((a) => {
+          let entry = animalRigs.get(a.id);
+          if (!entry) {
+            const rig = createAnimalRig(a.kind);
+            const sh = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+            sh.position.y = 0.02;
+            rig.root.add(sh);
+            const wp = tileToWorld(a.x, a.y);
+            rig.root.position.set(wp.x, 0, wp.z);
+            exteriorGroup.add(rig.root);
+            entry = {
+              rig,
+              wx: wp.x,
+              wz: wp.z,
+              targetX: wp.x,
+              targetZ: wp.z,
+              waitTimer: Math.random() * 3,
+              eating: false,
+              resting: false,
+            };
+            animalRigs.set(a.id, entry);
+          }
+          entry.rig.productBadge.visible = Boolean(!a.isPet && a.productReady);
+        });
+      };
+
+      // Keyboard & Pointer Interaction Listeners
+      const clearHeldInputs = () => {
+        keysRef.current.clear();
+        joystickRef.current.x = 0;
+        joystickRef.current.y = 0;
+        triggersRef.current = { action: false, jump: false };
+      };
+      const onKeyDown = (e: KeyboardEvent) => {
+        const t = e.target as HTMLElement | null;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+        keysRef.current.add(e.code);
+        if (propsRef.current.mode === 'playing' && !propsRef.current.paused) {
+          if (e.code === 'Space') {
+            e.preventDefault();
+            triggersRef.current.jump = true;
+          } else if (e.code === 'KeyE') {
+            e.preventDefault();
+            triggersRef.current.action = true;
+          }
+        }
+      };
+      const onKeyUp = (e: KeyboardEvent) => {
+        keysRef.current.delete(e.code);
+      };
+      const onVisibilityChange = () => {
+        if (document.hidden) clearHeldInputs();
+      };
+
+      let dragActive = false;
+      let dragMoved = false;
+      let dragStartX = 0;
+      let dragStartY = 0;
+      let prevDragX = 0;
+      let prevDragY = 0;
+      const raycaster = new THREE.Raycaster();
+      const ndc = new THREE.Vector2();
+
+      const onPointerDown = (e: PointerEvent) => {
+        if (propsRef.current.mode !== 'playing' || propsRef.current.paused) return;
+        dragActive = true;
+        dragMoved = false;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        prevDragX = e.clientX;
+        prevDragY = e.clientY;
+      };
+      const onPointerMove = (e: PointerEvent) => {
+        if (!dragActive) return;
+        const dx = e.clientX - prevDragX;
+        const dy = e.clientY - prevDragY;
+        if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 7) {
+          dragMoved = true;
+        }
+        if (dragMoved) {
+          camYawRef.current -= dx * 0.0065;
+          camPitchRef.current = THREE.MathUtils.clamp(camPitchRef.current + dy * 0.004, 0.28, 1.08);
+        }
+        prevDragX = e.clientX;
+        prevDragY = e.clientY;
+      };
+      const onPointerUp = (e: PointerEvent) => {
+        if (!dragActive) return;
+        dragActive = false;
+        if (dragMoved) return;
+        if (propsRef.current.mode !== 'playing' || propsRef.current.paused) return;
+
+        // Raycast click against ground or interior floor
+        const rect = renderer.domElement.getBoundingClientRect();
+        ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(ndc, camera);
+
+        if (propsRef.current.sceneLocation === 'interior') {
+          const hit = new THREE.Vector3();
+          const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+          if (raycaster.ray.intersectPlane(floorPlane, hit)) {
+            const near = interiorBuilt.interactables.find((it) => it.position.distanceTo(hit) < 1.9);
+            if (near) {
+              propsRef.current.onInteriorInteract(near.id);
+              return;
+            }
+          }
+          triggersRef.current.action = true;
+          return;
+        }
+
+        const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const hit = new THREE.Vector3();
+        if (!raycaster.ray.intersectPlane(groundPlane, hit)) return;
+
+        // Check nearby villager click
+        for (const npc of npcStates) {
+          const wp = gridPosToWorld(npc.x, npc.y);
+          if (
+            Math.hypot(hit.x - wp.x, hit.z - wp.z) < 1.5 &&
+            Math.hypot(npc.x - playerPosRef.current.x, npc.y - playerPosRef.current.y) <= 3.6
+          ) {
+            propsRef.current.onVillagerInteract(npc.id, npc.activityLabelTh);
+            return;
+          }
+        }
+        // Check nearby animal click
+        const curRoom = propsRef.current.room;
+        if (curRoom) {
+          for (const a of curRoom.animals) {
+            const entry = animalRigs.get(a.id);
+            const ax = entry ? entry.wx : tileToWorld(a.x, a.y).x;
+            const az = entry ? entry.wz : tileToWorld(a.x, a.y).z;
+            const aGrid = worldToGridPos(ax, az);
+            if (
+              Math.hypot(hit.x - ax, hit.z - az) < 1.5 &&
+              Math.hypot(aGrid.gx - playerPosRef.current.x, aGrid.gy - playerPosRef.current.y) <= 3.6
+            ) {
+              animOverrideRef.current = { state: 'petting', until: performance.now() + 520 };
+              propsRef.current.onAnimalInteract(a);
+              return;
+            }
+          }
+        }
+
+        const { tx, ty } = worldToTile(hit.x, hit.z);
+        if (curRoom) {
+          const clickedTile = curRoom.tiles.find((t) => t.x === tx && t.y === ty);
+          const distTiles = Math.hypot(tx + 0.5 - playerPosRef.current.x, ty + 0.5 - playerPosRef.current.y);
+          if (clickedTile?.buildingId && distTiles <= 3.8) {
+            if (clickedTile.buildingId === 'farmhouse') {
+              clearHeldInputs();
+              interiorPosRef.current = { x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 };
+              propsRef.current.onSceneLocationChange('interior');
+            } else {
+              propsRef.current.onBuildingInteract(clickedTile.buildingId);
+            }
+            return;
+          }
+          if (distTiles <= 3.2) {
+            const slot = propsRef.current.player.inventory[propsRef.current.player.hotbarSelection];
+            const itemId = slot?.itemId || '';
+            if (clickedTile?.kind === 'water' && itemId === 'fishing_rod') {
+              propsRef.current.onFishingAction();
+              return;
+            }
+            if (itemId === 'hoe') animOverrideRef.current = { state: 'hoeing', until: performance.now() + 480 };
+            else if (itemId === 'watering_can') animOverrideRef.current = { state: 'watering', until: performance.now() + 520 };
+            else if (itemId.startsWith('seed_')) animOverrideRef.current = { state: 'planting', until: performance.now() + 450 };
+            else animOverrideRef.current = { state: 'harvesting', until: performance.now() + 450 };
+            propsRef.current.onTileInteract(tx, ty);
+            return;
+          }
+        }
+      };
+
+      const onWheel = (e: WheelEvent) => {
+        if (propsRef.current.mode !== 'playing' || !propsRef.current.onCameraZoomChange) return;
+        e.preventDefault();
+        const next = THREE.MathUtils.clamp(
+          propsRef.current.cameraZoom - e.deltaY * 0.001,
+          0.65,
+          1.65
+        );
+        propsRef.current.onCameraZoomChange(Number(next.toFixed(2)));
+      };
+
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+      window.addEventListener('blur', clearHeldInputs);
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
+
+      const onResize = () => {
+        if (!container) return;
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      };
+      window.addEventListener('resize', onResize);
+
+      // Helper to resolve current context prompt
+      const computeContextPrompt = (): ContextPrompt | null => {
+        const p = propsRef.current;
+        if (p.mode !== 'playing') return null;
+
+        if (p.sceneLocation === 'interior') {
+          const ip = interiorPosRef.current;
+          let best: InteriorInteractable | null = null;
+          let bestDist = 2.1;
+          for (const it of interiorBuilt.interactables) {
+            const d = Math.hypot(ip.x - it.position.x, ip.z - it.position.z);
+            if (d < bestDist) {
+              bestDist = d;
+              best = it;
+            }
+          }
+          if (!best) return null;
+          const kindMap: Record<InteriorInteractable['id'], ContextPrompt['kind']> = {
+            bed: 'bed',
+            stove: 'stove',
+            storage_chest: 'chest',
+            exit_door: 'door_exit',
+          };
+          return { kind: kindMap[best.id], labelTh: best.labelTh, targetId: best.id };
+        }
+
+        const curRoom = p.room;
+        if (!curRoom) return null;
+        const pp = playerPosRef.current;
+
+        // 1. Check Farmhouse Front Door / Porch Steps
+        if (Math.hypot(pp.x - 3.5, pp.y - 5.35) < 1.45) {
+          return { kind: 'door_enter', labelTh: 'เข้าไปในบ้านไร่', targetId: 'farmhouse' };
+        }
+
+        // 2. Check Biome Portals
+        for (const portal of currentPortals) {
+          if (Math.hypot(pp.x - (portal.tx + 0.5), pp.y - (portal.ty + 0.5)) < 1.8) {
+            return { kind: 'portal', labelTh: portal.labelTh, targetId: portal.targetMapId };
+          }
+        }
+
+        // 3. Check Villagers
+        for (const npc of npcStates) {
+          if (Math.hypot(pp.x - npc.x, pp.y - npc.y) < 1.9) {
+            const v = VILLAGERS[npc.id];
+            return {
+              kind: 'villager',
+              labelTh: `พูดคุยกับ ${v?.nameTh || npc.id}`,
+              targetId: npc.id,
+            };
+          }
+        }
+
+        // 4. Check Animals
+        for (const a of curRoom.animals) {
+          const entry = animalRigs.get(a.id);
+          const aGrid = entry ? worldToGridPos(entry.wx, entry.wz) : { gx: a.x + 0.5, gy: a.y + 0.5 };
+          if (Math.hypot(pp.x - aGrid.gx, pp.y - aGrid.gy) < 1.7) {
+            return {
+              kind: 'animal',
+              labelTh: a.productReady ? `เก็บผลผลิตจาก ${a.nameTh}` : `ดูแล ${a.nameTh}`,
+              targetId: a.id,
+            };
+          }
+        }
+
+        // 5. Tile in front of player
+        const fx = Math.floor(pp.x + Math.sin(pp.yaw) * 0.95);
+        const fy = Math.floor(pp.y + Math.cos(pp.yaw) * 0.95);
+        const frontTile = curRoom.tiles.find((t) => t.x === fx && t.y === fy);
+
+        if (frontTile?.buildingId) {
+          const labels: Record<string, string> = {
+            shop: 'เข้าร้านค้าหมู่บ้าน',
+            barn: 'จัดการโรงนา & สัตว์เลี้ยง',
+            guild_market: 'เปิดกระดานกิลด์ & ตลาดกลาง',
+            fountain: 'ดูลานเทศกาลหมู่บ้าน',
+            shipping_bin: 'ส่งผลผลิตลงลังขาย',
+            farmhouse: 'เข้าไปในบ้านไร่',
+          };
+          return {
+            kind: 'building',
+            labelTh: labels[frontTile.buildingId] || 'สำรวจอาคาร',
+            targetId: frontTile.buildingId,
+          };
+        }
+
+        const slot = p.player.inventory[p.player.hotbarSelection];
+        const def = slot ? ITEMS[slot.itemId] : undefined;
+        if (frontTile?.kind === 'water' && def?.id === 'fishing_rod') {
+          return {
+            kind: 'fish',
+            labelTh: p.fishingState === 'bite' ? 'ปลากินเบ็ด! กดดึงคันเบ็ด!' : 'เหวี่ยงเบ็ดตกปลา',
+            tx: fx,
+            ty: fy,
+          };
+        }
+
+        if (frontTile) {
+          if (frontTile.crop && frontTile.crop.stage >= (CROPS[frontTile.crop.cropId]?.maxStage || 3)) {
+            return { kind: 'tile', labelTh: `เก็บเกี่ยว ${CROPS[frontTile.crop.cropId]?.nameTh}`, tx: fx, ty: fy };
+          }
+          if (def) {
+            return { kind: 'tile', labelTh: `ใช้ ${def.nameTh}`, tx: fx, ty: fy };
+          }
+        }
+        return null;
+      };
+
+      // Main 3D Simulation & Render Loop
+      const clock = new THREE.Clock();
+      let frameId = 0;
+      let disposed = false;
+
+      const updateAtmosphere = (timeOfDay: number, weather: WeatherType, season: Season, delta: number, elapsed: number) => {
+        const isInterior = propsRef.current.sceneLocation === 'interior';
+        if (isInterior) {
+          _color.set('#1f1510');
+          (scene.background as THREE.Color).copy(_color);
+          (scene.fog as THREE.FogExp2).color.set('#1f1510');
+          (scene.fog as THREE.FogExp2).density = 0.015;
+          sunLight.intensity = 0.75;
+          sunLight.color.set('#ffe4c4');
+          sunLight.position.set(-4, 9, -6);
+          sunLight.target.position.set(0, 0, 0);
+          hemiLight.intensity = 0.82;
+          hemiLight.color.set('#fde68a');
+          hemiLight.groundColor.set('#5c381f');
+          if (interiorBuilt.fireLight) {
+            interiorBuilt.fireLight.intensity = 2.2 + Math.sin(elapsed * 9) * 0.35;
+          }
+          return;
+        }
+
+        // Sky & sun arc
+        const sunAngle = (timeOfDay - 0.25) * Math.PI * 1.4;
+        const nightFactor = timeOfDay > 0.74 ? THREE.MathUtils.clamp((timeOfDay - 0.74) / 0.16, 0, 1) : 0;
+        const duskFactor = timeOfDay > 0.62 && timeOfDay <= 0.8 ? Math.sin(((timeOfDay - 0.62) / 0.18) * Math.PI) : 0;
+
+        const daySky =
+          weather === 'rainy' || weather === 'storm'
+            ? '#64748b'
+            : season === 'winter'
+              ? '#bae6fd'
+              : '#7cc6eb';
+        _color.set(daySky);
+        if (duskFactor > 0) _color.lerp(_duskColor, duskFactor * 0.48);
+        if (nightFactor > 0) _color.lerp(_nightColor, nightFactor * 0.92);
+
+        (scene.background as THREE.Color).copy(_color);
+        (scene.fog as THREE.FogExp2).color.copy(_color);
+        (scene.fog as THREE.FogExp2).density = weather === 'rainy' || weather === 'storm' ? 0.017 : 0.01;
+
+        sunLight.intensity = THREE.MathUtils.lerp(weather === 'storm' ? 0.8 : 1.65, 0.35, nightFactor);
+        sunLight.color.set(duskFactor > 0.3 ? '#fbbf24' : nightFactor > 0.5 ? '#818cf8' : '#fff5db');
+        const px = playerRig.root.position.x;
+        const pz = playerRig.root.position.z;
+        sunLight.position.set(px + Math.cos(sunAngle) * 22, 18 + Math.sin(sunAngle) * 10, pz + 16);
+        sunLight.target.position.set(px, 0, pz);
+
+        hemiLight.intensity = THREE.MathUtils.lerp(0.75, 0.34, nightFactor);
+        hemiLight.color.set(nightFactor > 0.5 ? '#6366f1' : '#c7ebff');
+
+        // Window night glow
+        const glow = nightFactor > 0.25 ? 0.9 : 0.12;
+        Object.values(buildingHandles).forEach((bh) => {
+          bh.windowMats.forEach((wm) => {
+            wm.emissiveIntensity = glow;
+          });
+          bh.lanternLights.forEach((ll) => {
+            ll.intensity = nightFactor > 0.25 ? 1.6 : 0.2;
+          });
+        });
+
+        // Weather particles
+        const showWeather = weather === 'rainy' || weather === 'storm' || weather === 'snow' || season === 'spring' || season === 'autumn';
+        weatherPoints.visible = showWeather;
+        if (showWeather) {
+          const isRain = weather === 'rainy' || weather === 'storm';
+          const isSnow = weather === 'snow';
+          particleMat.color.set(isRain ? '#bae6fd' : isSnow ? '#ffffff' : season === 'spring' ? '#fbcfe8' : '#f97316');
+          particleMat.size = isRain ? 0.16 : 0.22;
+          const posAttr = particleGeo.attributes.position as THREE.BufferAttribute;
+          const fallSpeed = isRain ? 18 : isSnow ? 3.2 : 1.8;
+          for (let i = 0; i < particleCount; i++) {
+            let py = posAttr.getY(i) - fallSpeed * delta;
+            let ppx = posAttr.getX(i) + (isRain ? -1.5 : Math.sin(elapsed + i) * 0.6) * delta;
+            if (py < 0) {
+              py = 14 + Math.random() * 3;
+              ppx = px + (Math.random() - 0.5) * 44;
+              posAttr.setZ(i, pz + (Math.random() - 0.5) * 34);
+            }
+            posAttr.setX(i, ppx);
+            posAttr.setY(i, py);
+          }
+          posAttr.needsUpdate = true;
+        }
+      };
+
+      const isWorldWalkable = (tiles: FarmTile[], wx: number, wz: number): boolean => {
+        // Hard playable perimeter safety clamp inside outer tree border
+        if (wx < -25.6 || wx > 25.6 || wz < -15.6 || wz > 15.6) return false;
+        const r = 0.22;
+        const sampleOffsets = [
+          [0, 0],
+          [-r, -r],
+          [r, -r],
+          [-r, r],
+          [r, r],
+        ];
+        for (let i = 0; i < sampleOffsets.length; i++) {
+          const sx = wx + sampleOffsets[i][0];
+          const sz = wz + sampleOffsets[i][1];
+          const { tx, ty } = worldToTile(sx, sz);
+          if (!isTileWalkable(tiles, MAP_WIDTH, MAP_HEIGHT, tx, ty)) return false;
+        }
+        // Check tight collider buffer around solid buildings
+        for (const b of buildingColliderBoxes) {
+          if (wx > b.minX - 0.28 && wx < b.maxX + 0.28 && wz > b.minZ - 0.28 && wz < b.maxZ + 0.28) {
+            return false;
+          }
+        }
+        return true;
+      };
+
+      const interiorColliderBoxes = [
+        { minX: -5.45, maxX: -3.15, minZ: -4.65, maxZ: -1.75 }, // Bed
+        { minX: 0.05, maxX: 2.35, minZ: -5.0, maxZ: -3.95 }, // Fireplace
+        { minX: 4.05, maxX: 5.55, minZ: -4.3, maxZ: -0.9 }, // Kitchen counter
+        { minX: -5.65, maxX: -4.45, minZ: 0.35, maxZ: 2.05 }, // Storage chest
+      ];
+      const isInteriorWalkable = (ix: number, iz: number): boolean => {
+        if (ix < -5.2 || ix > 5.2 || iz < -4.1 || iz > 4.25) return false;
+        for (const b of interiorColliderBoxes) {
+          if (ix > b.minX && ix < b.maxX && iz > b.minZ && iz < b.maxZ) {
+            return false;
+          }
+        }
+        return true;
+      };
+
+      const ensureSafePlayerPosition = (tiles: FarmTile[]) => {
+        const pp = playerPosRef.current;
+        pp.x = THREE.MathUtils.clamp(pp.x, 1.35, MAP_WIDTH - 1.35);
+        pp.y = THREE.MathUtils.clamp(pp.y, 1.35, MAP_HEIGHT - 1.35);
+        const curWp = gridPosToWorld(pp.x, pp.y);
+        if (isWorldWalkable(tiles, curWp.x, curWp.z)) return;
+        const startTx = Math.floor(pp.x);
+        const startTy = Math.floor(pp.y);
+        for (let radius = 1; radius <= 8; radius++) {
+          for (let dy = -radius; dy <= radius; dy++) {
+            for (let dx = -radius; dx <= radius; dx++) {
+              const cx = startTx + dx + 0.5;
+              const cy = startTy + dy + 0.5;
+              const wp = gridPosToWorld(cx, cy);
+              if (isWorldWalkable(tiles, wp.x, wp.z)) {
+                pp.x = cx;
+                pp.y = cy;
+                return;
+              }
+            }
+          }
+        }
+        pp.x = 7.5;
+        pp.y = 8.5;
+      };
+
+      let prevMode = propsRef.current.mode;
+      let prevSceneLoc = propsRef.current.sceneLocation;
+      let prevPaused = propsRef.current.paused;
+      let prevRoomKey = '';
+
+      const stepFrame = () => {
+        if (disposed) return;
+        const delta = Math.min(0.05, clock.getDelta());
+        const elapsed = clock.elapsedTime;
+        const p = propsRef.current;
+
+        if ((p.paused && !prevPaused) || p.mode !== prevMode || p.sceneLocation !== prevSceneLoc) {
+          clearHeldInputs();
+        }
+        prevPaused = p.paused;
+
+        // 1. Sync room & interior visibility
+        const isInterior = p.sceneLocation === 'interior' && p.mode === 'playing';
+        exteriorGroup.visible = !isInterior;
+        interiorGroup.visible = isInterior;
+
+        const roomKey = p.room ? `${p.room.roomId}:${p.room.mapId || 'meadow'}` : '';
+        const shouldSnapCamera =
+          p.mode !== prevMode || p.sceneLocation !== prevSceneLoc || (roomKey !== '' && roomKey !== prevRoomKey);
+        prevMode = p.mode;
+        prevSceneLoc = p.sceneLocation;
+
+        if (p.room) {
+          rebuildTerrainForRoom(p.room);
+          rebuildDynamicTiles(p.room);
+          syncAnimals(p.room.animals);
+          if (roomKey !== prevRoomKey) {
+            prevRoomKey = roomKey;
+            clearHeldInputs();
+            ensureSafePlayerPosition(p.room.tiles);
+          }
+        }
+        syncInteriorFurniture(p.player.furniture);
+
+        // Sync player outfit, hat, accessory, and held tool
+        const slot = p.player.inventory[p.player.hotbarSelection];
+        playerRig.setAppearance({
+          shirtColor: p.player.avatarColor || '#d97706',
+          hatStyle: p.player.hatStyle || 'straw',
+          outfitStyle: p.player.outfitStyle || 'overalls',
+          accessory: p.player.accessory || 'none',
+        });
+        playerRig.setHeldTool(slot?.itemId || '');
+
+        // Animate Windmill blades, Fountain water jet, Crops sway, Sprinklers, Portal crystals
+        if (buildingHandles.windmill?.windmillBlades) {
+          buildingHandles.windmill.windmillBlades.rotation.z -= delta * 0.75;
+        }
+        if (buildingHandles.fountain?.waterJet) {
+          buildingHandles.fountain.waterJet.scale.y = 0.88 + Math.sin(elapsed * 7) * 0.16;
+        }
+        if (buildingHandles.farmhouse?.doorPivot) {
+          const pp = playerPosRef.current;
+          const nearDoor = p.mode === 'playing' && Math.hypot(pp.x - 3.5, pp.y - 5.2) < 2.2;
+          const targetAngle = nearDoor ? -Math.PI * 0.48 : 0;
+          buildingHandles.farmhouse.doorPivot.rotation.y = THREE.MathUtils.damp(
+            buildingHandles.farmhouse.doorPivot.rotation.y,
+            targetAngle,
+            8,
+            delta
+          );
+        }
+        waterMat.map?.offset.set(elapsed * 0.04, elapsed * 0.025);
+        dynamicTilesGroup.children.forEach((child) => {
+          if (child.userData.swaySeed !== undefined) {
+            child.rotation.z = Math.sin(elapsed * 1.8 + child.userData.swaySeed) * 0.045;
+          }
+          const spinner = child.getObjectByName('sprinklerSpinner');
+          if (spinner) spinner.rotation.y += delta * 2.8;
+        });
+        portalsGroup.children.forEach((portalObj, i) => {
+          portalObj.children.forEach((c) => {
+            if (c.name.startsWith('portal_')) {
+              c.rotation.y += delta * 1.5;
+              c.position.y = 2.2 + Math.sin(elapsed * 2.2 + i) * 0.1;
+            }
+          });
+        });
+
+        // Update Animals
+        if (p.room) {
+          p.room.animals.forEach((a) => {
+            const entry = animalRigs.get(a.id);
+            if (!entry) return;
+            const dx = entry.targetX - entry.wx;
+            const dz = entry.targetZ - entry.wz;
+            const dist = Math.hypot(dx, dz);
+            let moving = false;
+            if (dist > 0.12) {
+              moving = true;
+              const spd = (a.kind === 'horse' ? 2.1 : 1.15) * delta;
+              entry.wx += (dx / dist) * Math.min(dist, spd);
+              entry.wz += (dz / dist) * Math.min(dist, spd);
+              entry.rig.root.rotation.y = Math.atan2(dx, dz);
+            } else {
+              entry.waitTimer -= delta;
+              if (entry.waitTimer <= 0) {
+                entry.waitTimer = 2.0 + Math.random() * 3.5;
+                entry.eating = Math.random() < 0.4;
+                entry.resting = !entry.eating && Math.random() < 0.25;
+                if (!entry.resting && Math.random() < 0.7) {
+                  const home = tileToWorld(a.x, a.y);
+                  const candX = home.x + (Math.random() - 0.5) * 4.2;
+                  const candZ = home.z + (Math.random() - 0.5) * 4.2;
+                  if (isWorldWalkable(p.room!.tiles, candX, candZ)) {
+                    entry.targetX = candX;
+                    entry.targetZ = candZ;
+                  }
+                  entry.eating = false;
+                }
+              }
+            }
+            entry.rig.root.position.set(entry.wx, 0, entry.wz);
+            entry.rig.update(delta, moving, entry.eating, entry.resting);
+          });
+        }
+
+        // Update NPCs (schedule + pathfinding)
+        if (p.room && !p.paused) {
+          npcStates.forEach((npc) => {
+            updateNpcMovement(npc, p.room!.tiles, MAP_WIDTH, MAP_HEIGHT, p.timeOfDay, p.room!.weather, delta);
+            const rig = npcRigs.get(npc.id);
+            if (!rig) return;
+            const wp = gridPosToWorld(npc.x, npc.y);
+            const npcGroundY = getBridgeSurfaceY(wp.x, wp.z);
+            rig.root.position.set(wp.x, npcGroundY, wp.z);
+            rig.root.rotation.y = npc.dirAngle;
+            const anim: HumanoidAnimState =
+              npc.state === 'walk' ? 'walk' : npc.state === 'work' ? 'work' : 'idle';
+            rig.playAnimation(anim);
+            rig.update(delta);
+          });
+        }
+
+        // Update Online Remote Players
+        const onlineIds = new Set<string>();
+        p.onlinePlayers.forEach((op) => {
+          if (op.id === p.player.playerId) return;
+          onlineIds.add(op.id);
+          let rig = remoteRigs.get(op.id);
+          if (!rig) {
+            rig = createHumanoidRig({
+              shirtColor: op.color || '#3b82f6',
+              hatStyle: op.hatStyle || 'straw',
+              outfitStyle: op.outfitStyle || 'overalls',
+              accessory: op.accessory || 'none',
+            });
+            exteriorGroup.add(rig.root);
+            remoteRigs.set(op.id, rig);
+          }
+          const wp = gridPosToWorld(op.x, op.y);
+          const moved = Math.hypot(wp.x - rig.root.position.x, wp.z - rig.root.position.z) > 0.02;
+          rig.root.position.x = THREE.MathUtils.damp(rig.root.position.x, wp.x, 10, delta);
+          rig.root.position.z = THREE.MathUtils.damp(rig.root.position.z, wp.z, 10, delta);
+          const targetYaw =
+            op.dir === 'up' ? Math.PI : op.dir === 'left' ? -Math.PI / 2 : op.dir === 'right' ? Math.PI / 2 : 0;
+          rig.root.rotation.y = targetYaw;
+          rig.playAnimation(moved ? 'walk' : 'idle');
+          rig.update(delta);
+        });
+        for (const [id, rig] of remoteRigs.entries()) {
+          if (!onlineIds.has(id)) {
+            exteriorGroup.remove(rig.root);
+            remoteRigs.delete(id);
+          }
+        }
+
+        // Update Title Screen Cinematic Camera OR Gameplay Player + Follow Camera
+        if (p.mode === 'title') {
+          const homeWp = gridPosToWorld(7.5, 8.5);
+          playerRig.root.position.set(homeWp.x, 0, homeWp.z);
+          playerRig.root.rotation.y = 0.25;
+          playerRig.playAnimation('wave');
+          playerRig.update(delta);
+          targetRing.visible = false;
+
+          const orbitAngle = elapsed * 0.12 + 0.55;
+          camera.position.set(
+            homeWp.x + Math.sin(orbitAngle) * 18,
+            10.5 + Math.sin(elapsed * 0.25) * 1.2,
+            homeWp.z + Math.cos(orbitAngle) * 18
+          );
+          camera.lookAt(homeWp.x + 2, 1.8, homeWp.z - 2);
+        } else {
+          // Gameplay mode
+          if (keysRef.current.has('KeyQ')) camYawRef.current += delta * 1.6;
+          if (keysRef.current.has('KeyR')) camYawRef.current -= delta * 1.6;
+
+          let moveX = joystickRef.current.x;
+          let moveY = joystickRef.current.y;
+          if (keysRef.current.has('KeyW') || keysRef.current.has('ArrowUp')) moveY -= 1;
+          if (keysRef.current.has('KeyS') || keysRef.current.has('ArrowDown')) moveY += 1;
+          if (keysRef.current.has('KeyA') || keysRef.current.has('ArrowLeft')) moveX -= 1;
+          if (keysRef.current.has('KeyD') || keysRef.current.has('ArrowRight')) moveX += 1;
+
+          const mag = Math.hypot(moveX, moveY);
+          const running = p.isRunning || keysRef.current.has('ShiftLeft') || keysRef.current.has('ShiftRight');
+          const moving = !p.paused && mag > 0.08 && p.fishingState === 'idle';
+
+          if (isInterior) {
+            targetRing.visible = false;
+            bobber.visible = false;
+            const ip = interiorPosRef.current;
+
+            if (triggersRef.current.jump && ip.heightY <= 0.01) {
+              ip.vy = 5.5;
+              animOverrideRef.current = { state: 'jump', until: performance.now() + 500 };
+            }
+            triggersRef.current.jump = false;
+
+            if (ip.heightY > 0 || ip.vy > 0) {
+              ip.heightY += ip.vy * delta;
+              ip.vy -= 15.5 * delta;
+              if (ip.heightY <= 0) {
+                ip.heightY = 0;
+                ip.vy = 0;
+              }
+            }
+
+            if (moving) {
+              const nx = moveX / Math.max(1, mag);
+              const nz = moveY / Math.max(1, mag);
+              const sinY = Math.sin(camYawRef.current);
+              const cosY = Math.cos(camYawRef.current);
+              const worldDx = nx * cosY + nz * sinY;
+              const worldDz = -nx * sinY + nz * cosY;
+              const totalSpd = (running ? 3.25 : 2.15) * delta;
+              const subSteps = Math.max(1, Math.ceil(totalSpd / 0.12));
+              const stepDist = totalSpd / subSteps;
+              for (let s = 0; s < subSteps; s++) {
+                const candX = ip.x + worldDx * stepDist;
+                const candZ = ip.z + worldDz * stepDist;
+                if (isInteriorWalkable(candX, ip.z)) ip.x = candX;
+                if (isInteriorWalkable(ip.x, candZ)) ip.z = candZ;
+              }
+              const targetYaw = Math.atan2(worldDx, worldDz);
+              let diff = targetYaw - ip.yaw;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              ip.yaw += diff * Math.min(1, delta * 12);
+            }
+
+            playerRig.root.position.set(ip.x, ip.heightY, ip.z);
+            playerRig.root.rotation.y = ip.yaw;
+            playerShadow.position.y = -ip.heightY + 0.02;
+            playerShadow.scale.setScalar(Math.max(0.55, 1 - ip.heightY * 0.25));
+
+            if (triggersRef.current.action) {
+              triggersRef.current.action = false;
+              const prompt = computeContextPrompt();
+              if (prompt && prompt.targetId) {
+                p.onInteriorInteract(prompt.targetId as InteriorInteractable['id']);
+              }
+            }
+
+            const nowMs = performance.now();
+            const override = animOverrideRef.current;
+            const nextAnim: HumanoidAnimState =
+              override && nowMs < override.until
+                ? override.state
+                : ip.heightY > 0.08
+                  ? 'jump'
+                  : moving
+                    ? running
+                      ? 'run'
+                      : 'walk'
+                    : 'idle';
+            playerRig.playAnimation(nextAnim);
+            playerRig.update(delta);
+
+            // Interior camera (strictly bounded inside enclosed room walls)
+            const camDist = 4.6 / Math.max(0.85, Math.min(1.5, p.cameraZoom));
+            _camTarget.set(ip.x, 1.05, ip.z);
+            _camDesired.set(
+              ip.x + Math.sin(camYawRef.current) * camDist,
+              THREE.MathUtils.clamp(2.25 + Math.sin(camPitchRef.current) * 1.45, 2.0, 3.65),
+              ip.z + Math.cos(camYawRef.current) * camDist
+            );
+            _camDesired.x = THREE.MathUtils.clamp(_camDesired.x, -4.85, 4.85);
+            _camDesired.z = THREE.MathUtils.clamp(_camDesired.z, -4.1, 4.35);
+            if (shouldSnapCamera) {
+              camera.position.copy(_camDesired);
+            } else {
+              camera.position.x = THREE.MathUtils.damp(camera.position.x, _camDesired.x, 9, delta);
+              camera.position.y = THREE.MathUtils.damp(camera.position.y, _camDesired.y, 9, delta);
+              camera.position.z = THREE.MathUtils.damp(camera.position.z, _camDesired.z, 9, delta);
+            }
+            camera.position.x = THREE.MathUtils.clamp(camera.position.x, -5.1, 5.1);
+            camera.position.y = THREE.MathUtils.clamp(camera.position.y, 1.8, 3.85);
+            camera.position.z = THREE.MathUtils.clamp(camera.position.z, -4.3, 4.45);
+            camera.lookAt(_camTarget);
+          } else {
+            // Exterior Farm & Village Movement
+            const pp = playerPosRef.current;
+
+            if (triggersRef.current.jump && pp.heightY <= 0.01) {
+              pp.vy = 5.4;
+              animOverrideRef.current = { state: 'jump', until: performance.now() + 500 };
+            }
+            triggersRef.current.jump = false;
+
+            if (pp.heightY > 0 || pp.vy > 0) {
+              pp.heightY += pp.vy * delta;
+              pp.vy -= 16 * delta;
+              if (pp.heightY <= 0) {
+                pp.heightY = 0;
+                pp.vy = 0;
+              }
+            }
+
+            if (moving && p.room) {
+              const nx = moveX / Math.max(1, mag);
+              const nz = moveY / Math.max(1, mag);
+              const sinY = Math.sin(camYawRef.current);
+              const cosY = Math.cos(camYawRef.current);
+              const worldDx = nx * cosY + nz * sinY;
+              const worldDz = -nx * sinY + nz * cosY;
+
+              const totalDist = (running ? 3.85 : 2.45) * delta;
+              const subSteps = Math.max(1, Math.ceil(totalDist / 0.14));
+              const stepDist = totalDist / subSteps;
+
+              const startWp = gridPosToWorld(pp.x, pp.y);
+              let finalWx = startWp.x;
+              let finalWz = startWp.z;
+
+              for (let s = 0; s < subSteps; s++) {
+                const candWx = finalWx + worldDx * stepDist;
+                const candWz = finalWz + worldDz * stepDist;
+                if (isWorldWalkable(p.room.tiles, candWx, finalWz)) finalWx = candWx;
+                if (isWorldWalkable(p.room.tiles, finalWx, candWz)) finalWz = candWz;
+              }
+
+              const nextGrid = worldToGridPos(finalWx, finalWz);
+              pp.x = THREE.MathUtils.clamp(nextGrid.gx, 1.35, MAP_WIDTH - 1.35);
+              pp.y = THREE.MathUtils.clamp(nextGrid.gy, 1.35, MAP_HEIGHT - 1.35);
+
+              const targetYaw = Math.atan2(worldDx, worldDz);
+              let diff = targetYaw - pp.yaw;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              pp.yaw += diff * Math.min(1, delta * 12);
+
+              pp.dir =
+                Math.abs(worldDx) > Math.abs(worldDz)
+                  ? worldDx > 0
+                    ? 'right'
+                    : 'left'
+                  : worldDz > 0
+                    ? 'down'
+                    : 'up';
+
+              if (performance.now() - lastMoveSyncRef.current > 75) {
+                lastMoveSyncRef.current = performance.now();
+                p.onPlayerMove(pp.x, pp.y, pp.dir);
+              }
+            }
+
+            const wp = gridPosToWorld(pp.x, pp.y);
+            const groundY = getBridgeSurfaceY(wp.x, wp.z);
+            playerRig.root.position.set(wp.x, groundY + pp.heightY, wp.z);
+            playerRig.root.rotation.y = pp.yaw;
+            playerShadow.position.y = -pp.heightY + 0.02;
+            playerShadow.scale.setScalar(Math.max(0.55, 1 - pp.heightY * 0.25));
+
+            // Target Tile Highlight
+            const fx = Math.floor(pp.x + Math.sin(pp.yaw) * 0.95);
+            const fy = Math.floor(pp.y + Math.cos(pp.yaw) * 0.95);
+            const fwp = tileToWorld(fx, fy);
+            targetRing.visible = fx >= 1 && fy >= 1 && fx < MAP_WIDTH - 1 && fy < MAP_HEIGHT - 1;
+            targetRing.position.set(fwp.x, 0.025, fwp.z);
+
+            // Fishing Bobber positioning
+            if (p.fishingState !== 'idle') {
+              bobber.visible = true;
+              const bDist = 2.4;
+              bobber.position.set(
+                wp.x + Math.sin(pp.yaw) * bDist,
+                p.fishingState === 'bite' ? -0.1 + Math.sin(elapsed * 18) * 0.12 : 0.02 + Math.sin(elapsed * 3) * 0.04,
+                wp.z + Math.cos(pp.yaw) * bDist
+              );
+            } else {
+              bobber.visible = false;
+            }
+
+            // Handle Action Trigger (E / Action Button)
+            if (triggersRef.current.action) {
+              triggersRef.current.action = false;
+              if (p.fishingState !== 'idle') {
+                p.onFishingAction();
+              } else {
+                const prompt = computeContextPrompt();
+                if (prompt) {
+                  if (prompt.kind === 'door_enter') {
+                    clearHeldInputs();
+                    interiorPosRef.current = { x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 };
+                    p.onSceneLocationChange('interior');
+                  } else if (prompt.kind === 'portal' && prompt.targetId) {
+                    clearHeldInputs();
+                    p.onPortalTravel(prompt.targetId as WorldMapId);
+                  } else if (prompt.kind === 'villager' && prompt.targetId) {
+                    const npc = npcStates.find((n) => n.id === prompt.targetId);
+                    p.onVillagerInteract(prompt.targetId, npc?.activityLabelTh);
+                  } else if (prompt.kind === 'animal' && prompt.targetId && p.room) {
+                    const ani = p.room.animals.find((a) => a.id === prompt.targetId);
+                    if (ani) {
+                      animOverrideRef.current = { state: 'petting', until: performance.now() + 520 };
+                      p.onAnimalInteract(ani);
+                    }
+                  } else if (prompt.kind === 'building' && prompt.targetId) {
+                    p.onBuildingInteract(prompt.targetId);
+                  } else if (prompt.kind === 'fish') {
+                    p.onFishingAction();
+                  } else if (prompt.kind === 'tile' && prompt.tx !== undefined && prompt.ty !== undefined) {
+                    const itemId = slot?.itemId || '';
+                    if (itemId === 'hoe') animOverrideRef.current = { state: 'hoeing', until: performance.now() + 480 };
+                    else if (itemId === 'watering_can') animOverrideRef.current = { state: 'watering', until: performance.now() + 520 };
+                    else if (itemId.startsWith('seed_')) animOverrideRef.current = { state: 'planting', until: performance.now() + 450 };
+                    else animOverrideRef.current = { state: 'harvesting', until: performance.now() + 450 };
+                    p.onTileInteract(prompt.tx, prompt.ty);
+                  }
+                }
+              }
+            }
+
+            const nowMs = performance.now();
+            const override = animOverrideRef.current;
+            const nextAnim: HumanoidAnimState =
+              p.fishingState !== 'idle'
+                ? 'fishing'
+                : override && nowMs < override.until
+                  ? override.state
+                  : pp.heightY > 0.08
+                    ? 'jump'
+                    : moving
+                      ? running
+                        ? 'run'
+                        : 'walk'
+                      : 'idle';
+            playerRig.playAnimation(nextAnim);
+            playerRig.update(delta);
+
+            // Third-person Elevated Follow Camera with Building Collision Clamping
+            const baseDist = 13.5 / p.cameraZoom;
+            const horizDist = Math.cos(camPitchRef.current) * baseDist;
+            const vertDist = Math.sin(camPitchRef.current) * baseDist + 1.6;
+            _camTarget.set(wp.x, groundY + pp.heightY + 1.15, wp.z);
+            _camDesired.set(
+              wp.x + Math.sin(camYawRef.current) * horizDist,
+              Math.max(2.2, groundY + pp.heightY + vertDist),
+              wp.z + Math.cos(camYawRef.current) * horizDist
+            );
+
+            // Ray-march camera occlusion check against buildings so camera never clips inside roofs/walls
+            _vB.copy(_camDesired).sub(_camTarget);
+            const fullLen = _vB.length();
+            if (fullLen > 0.1) {
+              _vB.divideScalar(fullLen);
+              let safeDist = fullLen;
+              for (let step = 2.0; step < fullLen; step += 0.65) {
+                _vC.copy(_camTarget).addScaledVector(_vB, step);
+                for (const b of buildingColliderBoxes) {
+                  if (
+                    _vC.x > b.minX &&
+                    _vC.x < b.maxX &&
+                    _vC.z > b.minZ &&
+                    _vC.z < b.maxZ &&
+                    _vC.y < b.maxY
+                  ) {
+                    safeDist = Math.max(3.2, step - 0.5);
+                    break;
+                  }
+                }
+                if (safeDist < fullLen) break;
+              }
+              if (safeDist < fullLen) {
+                _camDesired.copy(_camTarget).addScaledVector(_vB, safeDist);
+                _camDesired.y = Math.max(_camDesired.y, 4.2);
+              }
+            }
+            // Never let camera dip under outer valley hills or ground plane
+            _camDesired.y = Math.max(_camDesired.y, getValleyHillY(_camDesired.x, _camDesired.z) + 2.4);
+
+            if (shouldSnapCamera) {
+              camera.position.copy(_camDesired);
+            } else {
+              camera.position.x = THREE.MathUtils.damp(camera.position.x, _camDesired.x, 9, delta);
+              camera.position.y = THREE.MathUtils.damp(camera.position.y, _camDesired.y, 9, delta);
+              camera.position.z = THREE.MathUtils.damp(camera.position.z, _camDesired.z, 9, delta);
+            }
+            camera.position.y = Math.max(
+              camera.position.y,
+              getValleyHillY(camera.position.x, camera.position.z) + 2.0
+            );
+            camera.lookAt(_camTarget);
+          }
+
+          // Emit context prompt only when changed
+          if (p.onPromptChange) {
+            const prompt = computeContextPrompt();
+            const key = prompt ? `${prompt.kind}:${prompt.targetId || ''}:${prompt.tx ?? ''}:${prompt.ty ?? ''}:${prompt.labelTh}` : '';
+            if (key !== lastPromptKeyRef.current) {
+              lastPromptKeyRef.current = key;
+              p.onPromptChange(prompt);
+            }
+          }
+        }
+
+        // Atmosphere & Weather
+        updateAtmosphere(
+          p.timeOfDay,
+          p.room?.weather || 'sunny',
+          p.room?.season || 'spring',
+          delta,
+          elapsed
+        );
+
+        renderer.render(scene, camera);
+
+        if (isSoftwareGl) {
+          afterDraw(stepFrame);
+        } else {
+          frameId = requestAnimationFrame(stepFrame);
+        }
+      };
+
+      const afterDraw = (cb: () => void) => {
+        if (disposed) return;
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          if (disposed) return;
+          const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
+          if (state === gl.UNSIGNALED) {
+            frameId = window.setTimeout(poll, 5);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 5);
+      };
+
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+      stepFrame();
+
+      return () => {
+        disposed = true;
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('blur', clearHeldInputs);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        renderer.domElement.removeEventListener('wheel', onWheel);
+        window.removeEventListener('resize', onResize);
+        renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+        scene.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.geometry) mesh.geometry.dispose();
+          if (mesh.material) {
+            if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
+            else mesh.material.dispose();
+          }
+        });
+        texLib.dispose();
+        renderer.dispose();
+        if (renderer.domElement.parentElement === container) {
+          container.removeChild(renderer.domElement);
+        }
+      };
+    }, []);
+
+    return <div ref={mountRef} className="w-full h-full relative touch-none" />;
+  }
+);
