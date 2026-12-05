@@ -50,7 +50,7 @@ const MATERIALS:Record<string,V3>={boots:[.20,.12,.07],pants:[.28,.35,.52],shirt
 function parseObj(text:string):MeshPart[]{
  const verts:V3[]=[],parts:MeshPart[]=[];let material='shirt',data:number[]=[];
  const flush=()=>{if(data.length)parts.push({data,color:MATERIALS[material]||[.75,.72,.64]});data=[];};
- for(const line of text.split(/\\r?\\n/)){const p=line.trim().split(/\\s+/);if(p[0]==='v')verts.push([+p[1],+p[2],+p[3]]);else if(p[0]==='usemtl'){flush();material=p[1]||'shirt';}else if(p[0]==='f'){const ids=p.slice(1).map(v=>Number(v.split('/')[0])).map(i=>i<0?verts.length+i:i-1);for(let i=1;i<ids.length-1;i++)for(const n of [ids[0],ids[i],ids[i+1]]){const v=verts[n];if(v)data.push(v[0],v[1],v[2]);}}}
+ for(const line of text.split(/\r?\n/)){const p=line.trim().split(/\s+/);if(p[0]==='v')verts.push([+p[1],+p[2],+p[3]]);else if(p[0]==='usemtl'){flush();material=p[1]||'shirt';}else if(p[0]==='f'){const ids=p.slice(1).map(v=>Number(v.split('/')[0])).map(i=>i<0?verts.length+i:i-1);for(let i=1;i<ids.length-1;i++)for(const n of [ids[0],ids[i],ids[i+1]]){const v=verts[n];if(v)data.push(v[0],v[1],v[2]);}}}
  flush();return parts;
 }
 export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayers,paused,cameraZoom=1,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract})=>{
