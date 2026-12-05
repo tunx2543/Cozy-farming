@@ -665,9 +665,36 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       playerRig.root.add(playerShadow);
       scene.add(playerRig.root);
 
-      // NPC Rigs + Runtime Schedule State
+      // NPC Rigs + readable floating nameplates (name + live daily activity).
       const npcStates: NpcRuntimeState[] = createInitialNpcStates();
       const npcRigs = new Map<string, HumanoidRig>();
+      const npcNameplates = new Map<string, { sprite: THREE.Sprite; canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: THREE.CanvasTexture; lastText: string }>();
+      const drawNpcNameplate = (
+        ctx: CanvasRenderingContext2D,
+        canvas: HTMLCanvasElement,
+        name: string,
+        activity: string
+      ) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = 'rgba(36, 29, 22, 0.88)';
+        ctx.strokeStyle = '#e8c98b';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.roundRect(5, 5, canvas.width - 10, canvas.height - 10, 24);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 43px "Noto Sans Thai", sans-serif';
+        ctx.fillStyle = '#fff1cc';
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 4;
+        ctx.fillText(name, canvas.width / 2, 52, canvas.width - 42);
+        ctx.font = '29px "Noto Sans Thai", sans-serif';
+        ctx.fillStyle = '#d8f3d2';
+        ctx.shadowBlur = 2;
+        ctx.fillText(activity, canvas.width / 2, 111, canvas.width - 42);
+      };
       npcStates.forEach((npc) => {
         const rig = createHumanoidRig(getNpcAppearance(npc.id));
         const sh = new THREE.Mesh(contactShadowGeo, contactShadowMat);
@@ -675,6 +702,23 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         rig.root.add(sh);
         const pos = gridPosToWorld(npc.x, npc.y);
         rig.root.position.set(pos.x, 0, pos.z);
+        const villager = VILLAGERS[npc.id];
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 160;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          drawNpcNameplate(ctx, canvas, villager?.nameTh || npc.id, npc.activityLabelTh);
+          const texture = new THREE.CanvasTexture(canvas);
+          texture.colorSpace = THREE.SRGBColorSpace;
+          const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, sizeAttenuation: true });
+          const sprite = new THREE.Sprite(material);
+          sprite.position.set(0, 2.55, 0);
+          sprite.scale.set(2.45, 0.62, 1);
+          sprite.renderOrder = 3;
+          rig.root.add(sprite);
+          npcNameplates.set(npc.id, { sprite, canvas, ctx, texture, lastText: npc.activityLabelTh });
+        }
         exteriorGroup.add(rig.root);
         npcRigs.set(npc.id, rig);
       });
@@ -1558,6 +1602,13 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         if (p.room && !p.paused) {
           npcStates.forEach((npc) => {
             updateNpcMovement(npc, p.room!.tiles, MAP_WIDTH, MAP_HEIGHT, p.timeOfDay, p.room!.weather, delta);
+            const plate = npcNameplates.get(npc.id);
+            if (plate && plate.lastText !== npc.activityLabelTh) {
+              const villager = VILLAGERS[npc.id];
+              drawNpcNameplate(plate.ctx, plate.canvas, villager?.nameTh || npc.id, npc.activityLabelTh);
+              plate.texture.needsUpdate = true;
+              plate.lastText = npc.activityLabelTh;
+            }
             const rig = npcRigs.get(npc.id);
             if (!rig) return;
             const wp = gridPosToWorld(npc.x, npc.y);
