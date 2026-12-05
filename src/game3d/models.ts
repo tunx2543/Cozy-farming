@@ -1146,6 +1146,63 @@ export function createCropModel(cropId: string, stage: number, wilted: boolean):
     }
   }
 
+  // Mature crop finishing details: leaf veins, fruit calyxes and surface highlights.
+  if (stage >= 2) {
+    const veinMat = new THREE.MeshStandardMaterial({ color: '#74b85b', roughness: 0.88 });
+    const addLeafVeins = (count: number, radius: number, y: number) => {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        const vein = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, radius, 5), veinMat);
+        vein.position.set(Math.cos(a) * radius * 0.34, y, Math.sin(a) * radius * 0.34);
+        vein.rotation.z = Math.cos(a) * 0.48;
+        vein.rotation.x = Math.sin(a) * 0.48;
+        group.add(vein);
+      }
+    };
+    if (cropId === 'pumpkin') {
+      addLeafVeins(6, 0.52, 0.19);
+      if (stage >= 3) {
+        const ribMat = new THREE.MeshStandardMaterial({ color: '#fb923c', roughness: 0.58 });
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const rib = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), ribMat);
+          rib.position.set(Math.cos(a) * 0.19, 0.25, Math.sin(a) * 0.19);
+          rib.scale.set(0.7, 2.5, 0.7);
+          group.add(rib);
+        }
+      }
+    } else if (cropId === 'strawberry' && stage >= 3) {
+      const seedMat = new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.55 });
+      [[-0.18,0.28,0.12],[-0.12,0.34,0.15],[-0.08,0.22,0.2],[0.08,0.3,-0.08],[0.16,0.24,-0.06],[0.02,0.36,0.02]].forEach(([x,y,z]) => {
+        const seed = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 5), seedMat);
+        seed.position.set(x,y,z);
+        group.add(seed);
+      });
+    } else if (cropId === 'tomato' && stage >= 3) {
+      const calyxMat = new THREE.MeshStandardMaterial({ color: '#287a35', roughness: 0.8 });
+      for (const [x, y, z] of [[-0.14,0.34,0.12],[0.14,0.37,-0.08],[0.02,0.31,0.16]]) {
+        for (let leaf = 0; leaf < 5; leaf++) {
+          const a = (leaf / 5) * Math.PI * 2;
+          const sepal = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 5), calyxMat);
+          sepal.position.set(x + Math.cos(a) * 0.045, y, z + Math.sin(a) * 0.045);
+          sepal.rotation.z = Math.cos(a) * 0.8;
+          sepal.rotation.x = Math.sin(a) * 0.8;
+          group.add(sepal);
+        }
+      }
+    } else if (cropId === 'corn') {
+      const huskMat = new THREE.MeshStandardMaterial({ color: '#8bbd45', roughness: 0.84 });
+      if (stage >= 3) {
+        [-0.14, 0.14].forEach((x, i) => {
+          const husk = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.42, 6), huskMat);
+          husk.position.set(x, 0.48, i === 0 ? 0.08 : -0.04);
+          husk.rotation.z = i === 0 ? 0.38 : -0.38;
+          group.add(husk);
+        });
+      }
+    }
+  }
+
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;
