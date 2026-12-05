@@ -74,6 +74,7 @@ export interface NpcRuntimeState {
   dirAngle: number;
   path: Array<{ x: number; y: number }>;
   lastTargetKey: string;
+  pathRetryTimer: number;
   state: 'idle' | 'walk' | 'work' | 'sleep';
   activityLabelTh: string;
 }
@@ -86,6 +87,7 @@ export function createInitialNpcStates(): NpcRuntimeState[] {
     dirAngle: 0,
     path: [],
     lastTargetKey: '',
+    pathRetryTimer: 0,
     state: 'idle',
     activityLabelTh: 'เริ่มต้นวันใหม่',
   }));
@@ -107,6 +109,21 @@ export function updateNpcMovement(
   if (npc.lastTargetKey !== key) {
     npc.lastTargetKey = key;
     npc.path = findWalkPath(tiles, width, height, npc.x, npc.y, target.tx, target.ty);
+    npc.pathRetryTimer = 1.5;
+  }
+
+  // A schedule is only considered active after the villager reaches the station.
+  // If a station is temporarily blocked, retry pathfinding instead of playing a
+  // work animation in the middle of the road.
+  if (npc.path.length === 0) {
+    const stationDistance = Math.hypot(npc.x - (target.tx + 0.5), npc.y - (target.ty + 0.5));
+    if (stationDistance > 1.05) {
+      npc.pathRetryTimer -= delta;
+      if (npc.pathRetryTimer <= 0) {
+        npc.path = findWalkPath(tiles, width, height, npc.x, npc.y, target.tx, target.ty);
+        npc.pathRetryTimer = 1.5;
+      }
+    }
   }
 
   if (npc.path.length > 0) {
@@ -126,6 +143,12 @@ export function updateNpcMovement(
     }
     npc.state = 'walk';
   } else {
-    npc.state = target.activity === 'walk' ? 'idle' : target.activity;
+    const stationDistance = Math.hypot(npc.x - (target.tx + 0.5), npc.y - (target.ty + 0.5));
+    if (stationDistance <= 1.05) {
+      npc.state = target.activity === 'walk' ? 'idle' : target.activity;
+    } else {
+      npc.state = 'idle';
+      npc.activityLabelTh = 'กำลังหาทางไปยังจุดหมาย';
+    }
   }
 }
