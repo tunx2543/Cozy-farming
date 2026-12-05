@@ -1,4 +1,4 @@
-import React, { useEffect, useImperativeHandle, useRef } from 'react';
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CROPS, ITEMS, MAP_HEIGHT, MAP_WIDTH, VILLAGERS } from '../game/catalog';
@@ -21,6 +21,7 @@ import {
   type HumanoidAnimState,
   type HumanoidRig,
 } from './characterRig';
+import { createMeshyPlayerRig } from './meshyCharacter';
 import {
   type AnimalRig,
   type BuildingModelHandle,
@@ -165,6 +166,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
     const mountRef = useRef<HTMLDivElement | null>(null);
     const propsRef = useRef(props);
     propsRef.current = props;
+    const [webglError, setWebglError] = useState<string | null>(null);
+    const [retryNonce, setRetryNonce] = useState(0);
 
     // Input & simulation refs (never cause React re-renders)
     const keysRef = useRef<Set<string>>(new Set());
@@ -182,7 +185,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
     const interiorPosRef = useRef({ x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 });
     const camYawRef = useRef(0.32);
     const camPitchRef = useRef(0.56);
-    const animOverrideRef = useRef<{ state: HumanoidAnimState; until: number } | null>(null);
+    const animOverrideRef = useRef<{ state: HumanoidAnimState; remaining: number } | null>(null);
     const lastPromptKeyRef = useRef('');
     const lastMoveSyncRef = useRef(0);
     const triggersRef = useRef({ action: false, jump: false });
@@ -230,27 +233,69 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
     useEffect(() => {
       const container = mountRef.current;
       if (!container) return;
+      setWebglError(null);
 
-      // Detect software WebGL safely
+      // Create WebGLRenderer on a single canvas with progressive fallbacks.
+      // Never call WEBGL_lose_context.loseContext() on a probe canvas, as Chrome
+      // treats intentional context loss as a page fault and blocks WebGL creation.
+      const createSafeWebGLRenderer = (): THREE.WebGLRenderer | null => {
+        const canvas = document.createElement('canvas');
+        const attempts: Array<() => THREE.WebGLRenderer> = [
+          () =>
+            new THREE.WebGLRenderer({
+              canvas,
+              antialias: true,
+              powerPreference: 'high-performance',
+            }),
+          () =>
+            new THREE.WebGLRenderer({
+              canvas,
+              antialias: false,
+              powerPreference: 'default',
+              failIfMajorPerformanceCaveat: false,
+            }),
+          () => {
+            const ctx =
+              (canvas.getContext('webgl2', { antialias: false, failIfMajorPerformanceCaveat: false }) as WebGL2RenderingContext | null) ||
+              (canvas.getContext('webgl', { antialias: false, failIfMajorPerformanceCaveat: false }) as WebGLRenderingContext | null) ||
+              (canvas.getContext('experimental-webgl', { antialias: false }) as WebGLRenderingContext | null);
+            if (!ctx) {
+              throw new Error('No WebGL context returned');
+            }
+            return new THREE.WebGLRenderer({ canvas, context: ctx, antialias: false });
+          },
+        ];
+
+        for (const attempt of attempts) {
+          try {
+            return attempt();
+          } catch {
+            // Try next fallback configuration
+          }
+        }
+        return null;
+      };
+
+      const renderer = createSafeWebGLRenderer();
+      if (!renderer) {
+        setWebglError(
+          'ไม่สามารถเปิดใช้งานกราฟิก 3D (WebGL) ได้ในเบราว์เซอร์ขณะนี้ กรุณาลองรีเฟรชหน้าเว็บหรือเปิดใช้ Hardware Acceleration'
+        );
+        return;
+      }
+
       const isSoftwareGl = (() => {
         try {
-          const testCanvas = document.createElement('canvas');
-          const gl = testCanvas.getContext('webgl2');
-          if (!gl) return true;
+          const gl = renderer.getContext();
           const ext = gl.getExtension('WEBGL_debug_renderer_info');
           const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
           const gpu = String(gl.getParameter(param));
-          gl.getExtension('WEBGL_lose_context')?.loseContext();
           return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
         } catch {
-          return true;
+          return false;
         }
       })();
 
-      const renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
-      });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.16;
@@ -263,8 +308,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       renderer.domElement.style.height = '100%';
       container.appendChild(renderer.domElement);
 
+      let contextLost = false;
       const handleContextLost = (e: Event) => {
         e.preventDefault();
+        contextLost = true;
       };
       renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
 
@@ -275,8 +322,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       scene.background = new THREE.Color('#8ecae6');
       scene.fog = new THREE.FogExp2('#b9dfd0', 0.0075);
 
+      const envRoom = new RoomEnvironment();
       const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environment = pmrem.fromScene(envRoom, 0.04).texture;
+      envRoom.dispose();
       pmrem.dispose();
 
       const camera = new THREE.PerspectiveCamera(
@@ -641,14 +690,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       bobber.visible = false;
       exteriorGroup.add(bobber);
 
-      // Player Character Rig (used in both Exterior and Interior)
-      const p0 = propsRef.current.player;
-      const playerRig: HumanoidRig = createHumanoidRig({
-        shirtColor: p0.avatarColor || '#d97706',
-        hatStyle: p0.hatStyle || 'straw',
-        outfitStyle: p0.outfitStyle || 'overalls',
-        accessory: p0.accessory || 'none',
-      });
+      // Player Character Rig (actual Meshy 3D GLB character, used in both Exterior and Interior)
+      const playerRig: HumanoidRig = createMeshyPlayerRig();
       const contactShadowGeo = new THREE.PlaneGeometry(1.05, 1.05);
       contactShadowGeo.rotateX(-Math.PI / 2);
       const contactShadowMat = new THREE.MeshBasicMaterial({
@@ -1209,6 +1252,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           if (raycaster.ray.intersectPlane(floorPlane, hit)) {
             const near = interiorBuilt.interactables.find((it) => it.position.distanceTo(hit) < 1.9);
             if (near) {
+              if (near.id !== 'exit_door') {
+                animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
+              }
               propsRef.current.onInteriorInteract(near.id);
               return;
             }
@@ -1228,6 +1274,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             Math.hypot(hit.x - wp.x, hit.z - wp.z) < 1.5 &&
             Math.hypot(npc.x - playerPosRef.current.x, npc.y - playerPosRef.current.y) <= 3.6
           ) {
+            animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
             propsRef.current.onVillagerInteract(npc.id, npc.activityLabelTh);
             return;
           }
@@ -1244,7 +1291,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               Math.hypot(hit.x - ax, hit.z - az) < 1.5 &&
               Math.hypot(aGrid.gx - playerPosRef.current.x, aGrid.gy - playerPosRef.current.y) <= 3.6
             ) {
-              animOverrideRef.current = { state: 'petting', until: performance.now() + 520 };
+              animOverrideRef.current = { state: 'petting', remaining: 0.58 };
               propsRef.current.onAnimalInteract(a);
               return;
             }
@@ -1261,6 +1308,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               interiorPosRef.current = { x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 };
               propsRef.current.onSceneLocationChange('interior');
             } else {
+              animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
               propsRef.current.onBuildingInteract(clickedTile.buildingId);
             }
             return;
@@ -1272,10 +1320,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               propsRef.current.onFishingAction();
               return;
             }
-            if (itemId === 'hoe') animOverrideRef.current = { state: 'hoeing', until: performance.now() + 480 };
-            else if (itemId === 'watering_can') animOverrideRef.current = { state: 'watering', until: performance.now() + 520 };
-            else if (itemId.startsWith('seed_')) animOverrideRef.current = { state: 'planting', until: performance.now() + 450 };
-            else animOverrideRef.current = { state: 'harvesting', until: performance.now() + 450 };
+            if (itemId === 'hoe') animOverrideRef.current = { state: 'hoeing', remaining: 0.52 };
+            else if (itemId === 'watering_can') animOverrideRef.current = { state: 'watering', remaining: 0.62 };
+            else if (itemId.startsWith('seed_')) animOverrideRef.current = { state: 'planting', remaining: 0.54 };
+            else animOverrideRef.current = { state: 'harvesting', remaining: 0.52 };
             propsRef.current.onTileInteract(tx, ty);
             return;
           }
@@ -1596,7 +1644,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       let prevMapId: WorldMapId | '' = '';
 
       const stepFrame = () => {
-        if (disposed) return;
+        if (disposed || contextLost) return;
         const delta = Math.min(0.05, clock.getDelta());
         const elapsed = clock.elapsedTime;
         const p = propsRef.current;
@@ -1612,6 +1660,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         interiorGroup.visible = isInterior;
 
         const roomKey = p.room ? `${p.room.roomId}:${p.room.mapId || 'meadow'}` : '';
+        const enteringGameplay = prevMode === 'title' && p.mode === 'playing';
         const shouldSnapCamera =
           p.mode !== prevMode || p.sceneLocation !== prevSceneLoc || (roomKey !== '' && roomKey !== prevRoomKey);
         prevMode = p.mode;
@@ -1853,7 +1902,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
             if (triggersRef.current.jump && ip.heightY <= 0.01) {
               ip.vy = 5.5;
-              animOverrideRef.current = { state: 'jump', until: performance.now() + 500 };
+              animOverrideRef.current = { state: 'jump', remaining: 0.5 };
             }
             triggersRef.current.jump = false;
 
@@ -1866,6 +1915,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               }
             }
 
+            let interiorYawDiff = 0;
             if (moving) {
               const nx = moveX / Math.max(1, mag);
               const nz = moveY / Math.max(1, mag);
@@ -1886,6 +1936,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               let diff = targetYaw - ip.yaw;
               while (diff > Math.PI) diff -= Math.PI * 2;
               while (diff < -Math.PI) diff += Math.PI * 2;
+              interiorYawDiff = diff;
               ip.yaw += diff * Math.min(1, delta * 12);
             }
 
@@ -1898,21 +1949,33 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               triggersRef.current.action = false;
               const prompt = computeContextPrompt();
               if (prompt && prompt.targetId) {
+                if (prompt.targetId !== 'exit_door') {
+                  animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
+                }
                 p.onInteriorInteract(prompt.targetId as InteriorInteractable['id']);
               }
             }
 
-            const nowMs = performance.now();
             const override = animOverrideRef.current;
+            let activeOverride: HumanoidAnimState | null = null;
+            if (override) {
+              override.remaining -= delta;
+              if (override.remaining > 0) activeOverride = override.state;
+              else animOverrideRef.current = null;
+            }
             const nextAnim: HumanoidAnimState =
-              override && nowMs < override.until
-                ? override.state
+              activeOverride
+                ? activeOverride
                 : ip.heightY > 0.08
                   ? 'jump'
                   : moving
                     ? running
                       ? 'run'
-                      : 'walk'
+                      : Math.abs(interiorYawDiff) > 0.42
+                        ? interiorYawDiff > 0
+                          ? 'turn_left'
+                          : 'turn_right'
+                        : 'walk'
                     : 'idle';
             playerRig.playAnimation(nextAnim);
             playerRig.update(delta);
@@ -1944,7 +2007,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
             if (triggersRef.current.jump && pp.heightY <= 0.01) {
               pp.vy = 5.4;
-              animOverrideRef.current = { state: 'jump', until: performance.now() + 500 };
+              animOverrideRef.current = { state: 'jump', remaining: 0.5 };
             }
             triggersRef.current.jump = false;
 
@@ -1957,6 +2020,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               }
             }
 
+            let exteriorYawDiff = 0;
             if (moving && p.room) {
               const nx = moveX / Math.max(1, mag);
               const nz = moveY / Math.max(1, mag);
@@ -1988,6 +2052,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               let diff = targetYaw - pp.yaw;
               while (diff > Math.PI) diff -= Math.PI * 2;
               while (diff < -Math.PI) diff += Math.PI * 2;
+              exteriorYawDiff = diff;
               pp.yaw += diff * Math.min(1, delta * 12);
 
               pp.dir =
@@ -2049,44 +2114,55 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
                     p.onPortalTravel(prompt.targetId as WorldMapId);
                   } else if (prompt.kind === 'villager' && prompt.targetId) {
                     const npc = npcStates.find((n) => n.id === prompt.targetId);
+                    animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
                     p.onVillagerInteract(prompt.targetId, npc?.activityLabelTh);
                   } else if (prompt.kind === 'animal' && prompt.targetId && p.room) {
                     const ani = p.room.animals.find((a) => a.id === prompt.targetId);
                     if (ani) {
-                      animOverrideRef.current = { state: 'petting', until: performance.now() + 520 };
+                      animOverrideRef.current = { state: 'petting', remaining: 0.58 };
                       p.onAnimalInteract(ani);
                     }
                   } else if (prompt.kind === 'building' && prompt.targetId) {
+                    animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
                     p.onBuildingInteract(prompt.targetId);
                   } else if (prompt.kind === 'fish') {
                     p.onFishingAction();
                   } else if (prompt.kind === 'tile' && prompt.tx !== undefined && prompt.ty !== undefined) {
                     const itemId = slot?.itemId || '';
-                    if (itemId === 'hoe') animOverrideRef.current = { state: 'hoeing', until: performance.now() + 480 };
-                    else if (itemId === 'watering_can') animOverrideRef.current = { state: 'watering', until: performance.now() + 520 };
-                    else if (itemId.startsWith('seed_')) animOverrideRef.current = { state: 'planting', until: performance.now() + 450 };
-                    else animOverrideRef.current = { state: 'harvesting', until: performance.now() + 450 };
+                    if (itemId === 'hoe') animOverrideRef.current = { state: 'hoeing', remaining: 0.58 };
+                    else if (itemId === 'watering_can') animOverrideRef.current = { state: 'watering', remaining: 0.62 };
+                    else if (itemId.startsWith('seed_')) animOverrideRef.current = { state: 'planting', remaining: 0.54 };
+                    else animOverrideRef.current = { state: 'harvesting', remaining: 0.52 };
                     p.onTileInteract(prompt.tx, prompt.ty);
                   }
                 }
               }
             }
 
-            const nowMs = performance.now();
             const override = animOverrideRef.current;
+            let activeOverride: HumanoidAnimState | null = null;
+            if (override) {
+              override.remaining -= delta;
+              if (override.remaining > 0) activeOverride = override.state;
+              else animOverrideRef.current = null;
+            }
             const nextAnim: HumanoidAnimState =
               p.fishingState !== 'idle'
                 ? 'fishing'
-                : override && nowMs < override.until
-                  ? override.state
+                : activeOverride
+                  ? activeOverride
                   : pp.heightY > 0.08
                     ? 'jump'
                     : moving
                       ? running
                         ? 'run'
-                        : 'walk'
+                        : Math.abs(exteriorYawDiff) > 0.42
+                          ? exteriorYawDiff > 0
+                            ? 'turn_left'
+                            : 'turn_right'
+                          : 'walk'
                       : 'idle';
-            playerRig.playAnimation(nextAnim);
+            playerRig.playAnimation(nextAnim, enteringGameplay ? 0 : 0.14);
             playerRig.update(delta);
 
             // Third-person Elevated Follow Camera with Building Collision Clamping
@@ -2174,12 +2250,12 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       };
 
       const afterDraw = (cb: () => void) => {
-        if (disposed) return;
+        if (disposed || contextLost) return;
         const gl = renderer.getContext() as WebGL2RenderingContext;
         const sync = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
         const poll = () => {
-          if (disposed) return;
+          if (disposed || contextLost) return;
           const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
           if (state === gl.UNSIGNALED) {
             frameId = window.setTimeout(poll, 5);
@@ -2190,6 +2266,15 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         };
         frameId = window.setTimeout(poll, 5);
       };
+
+      const handleContextRestored = () => {
+        if (disposed) return;
+        contextLost = false;
+        setWebglError(null);
+        renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+        stepFrame();
+      };
+      renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
       if (!isSoftwareGl) {
         renderer.compile(scene, camera);
@@ -2210,22 +2295,55 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         renderer.domElement.removeEventListener('wheel', onWheel);
         window.removeEventListener('resize', onResize);
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
+        renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+        playerRig.dispose?.();
         scene.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
-          if (mesh.geometry) mesh.geometry.dispose();
+          if (mesh.geometry && !mesh.geometry.userData?.sharedAsset) {
+            mesh.geometry.dispose();
+          }
           if (mesh.material) {
-            if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
-            else mesh.material.dispose();
+            if (Array.isArray(mesh.material)) {
+              mesh.material.forEach((m) => {
+                if (!m.userData?.sharedAsset) m.dispose();
+              });
+            } else if (!mesh.material.userData?.sharedAsset) {
+              mesh.material.dispose();
+            }
           }
         });
+        if (scene.environment) {
+          scene.environment.dispose();
+          scene.environment = null;
+        }
         texLib.dispose();
         renderer.dispose();
         if (renderer.domElement.parentElement === container) {
           container.removeChild(renderer.domElement);
         }
       };
-    }, []);
+    }, [retryNonce]);
 
-    return <div ref={mountRef} className="w-full h-full relative touch-none" />;
+    return (
+      <div ref={mountRef} className="w-full h-full relative touch-none">
+        {webglError && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#e7f5dc]/95 p-6 text-center">
+            <div className="max-w-md rounded-2xl border-2 border-[#b48a5a] bg-[#fffaf0] p-6 shadow-xl">
+              <h2 className="font-display text-lg font-bold text-[#4a2e18]">
+                ไม่สามารถเริ่มมุมมอง 3D (WebGL) ได้
+              </h2>
+              <p className="mt-2 text-sm text-[#6b4828]">{webglError}</p>
+              <button
+                type="button"
+                onClick={() => setRetryNonce((n) => n + 1)}
+                className="mt-4 rounded-xl bg-[#d97706] px-5 py-2.5 text-sm font-bold text-white shadow hover:bg-[#b45309]"
+              >
+                ลองเชื่อมต่อ WebGL อีกครั้ง
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
   }
 );

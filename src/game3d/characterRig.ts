@@ -6,6 +6,8 @@ export type HumanoidAnimState =
   | 'walk'
   | 'run'
   | 'turn'
+  | 'turn_left'
+  | 'turn_right'
   | 'jump'
   | 'watering'
   | 'hoeing'
@@ -13,6 +15,7 @@ export type HumanoidAnimState =
   | 'harvesting'
   | 'fishing'
   | 'petting'
+  | 'interacting'
   | 'work'
   | 'wave';
 
@@ -37,6 +40,7 @@ export interface HumanoidRig {
   setHeldTool: (toolId: string) => void;
   playAnimation: (state: HumanoidAnimState, fadeDuration?: number) => void;
   update: (delta: number) => void;
+  dispose?: () => void;
 }
 
 function createSkinMaterial(color: string) {
@@ -82,7 +86,7 @@ function buildSkinnedTorsoGeometry(width: number, height: number, depth: number,
   return geo;
 }
 
-function buildHeldToolMesh(toolId: string): THREE.Group {
+export function buildHeldToolMesh(toolId: string): THREE.Group {
   const group = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({ color: '#8a552b', roughness: 0.72, metalness: 0.05 });
   const metalMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.28, metalness: 0.82 });
@@ -539,6 +543,18 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
       { node: 'LeftLeg', prop: 'rotation', times: [0, 0.17, 0.35], values: [0.22, 0, 0, -0.22, 0, 0, 0, 0, 0] },
       { node: 'RightLeg', prop: 'rotation', times: [0, 0.17, 0.35], values: [-0.22, 0, 0, 0.22, 0, 0, 0, 0, 0] },
     ]),
+    turn_left: makeClip('turn_left', 0.36, [
+      { node: 'Hips', prop: 'rotation', times: [0, 0.18, 0.36], values: [0, 0.08, 0.06, 0, 0.18, 0, 0, 0, 0] },
+      { node: 'Chest', prop: 'rotation', times: [0, 0.18, 0.36], values: [0, 0.14, 0, 0, 0.22, 0, 0, 0, 0] },
+      { node: 'LeftLeg', prop: 'rotation', times: [0, 0.18, 0.36], values: [0.25, 0, 0, -0.15, 0, 0, 0, 0, 0] },
+      { node: 'RightLeg', prop: 'rotation', times: [0, 0.18, 0.36], values: [-0.25, 0, 0, 0.15, 0, 0, 0, 0, 0] },
+    ]),
+    turn_right: makeClip('turn_right', 0.36, [
+      { node: 'Hips', prop: 'rotation', times: [0, 0.18, 0.36], values: [0, -0.08, -0.06, 0, -0.18, 0, 0, 0, 0] },
+      { node: 'Chest', prop: 'rotation', times: [0, 0.18, 0.36], values: [0, -0.14, 0, 0, -0.22, 0, 0, 0, 0] },
+      { node: 'LeftLeg', prop: 'rotation', times: [0, 0.18, 0.36], values: [-0.25, 0, 0, 0.15, 0, 0, 0, 0, 0] },
+      { node: 'RightLeg', prop: 'rotation', times: [0, 0.18, 0.36], values: [0.25, 0, 0, -0.15, 0, 0, 0, 0, 0] },
+    ]),
     jump: makeClip('jump', 0.55, [
       { node: 'Hips', prop: 'position', times: [0, 0.25, 0.55], values: [0, hipsBaseY, 0, 0, hipsBaseY + 0.1, 0, 0, hipsBaseY, 0] },
       { node: 'LeftArm', prop: 'rotation', times: [0, 0.25, 0.55], values: [0, 0, 0.2, -0.4, 0, 1.3, 0, 0, 0.1] },
@@ -575,6 +591,11 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
       { node: 'Spine', prop: 'rotation', times: [0, 0.25, 0.55], values: [0, 0, 0, 0.4, 0, 0, 0, 0, 0] },
       { node: 'RightArm', prop: 'rotation', times: [0, 0.18, 0.36, 0.55], values: [-0.6, 0, 0, -0.9, 0, 0.2, -0.75, 0, -0.2, 0, 0, 0] },
     ]),
+    interacting: makeClip('interacting', 0.6, [
+      { node: 'Spine', prop: 'rotation', times: [0, 0.25, 0.6], values: [0, 0, 0, 0.14, 0, 0, 0, 0, 0] },
+      { node: 'Head', prop: 'rotation', times: [0, 0.2, 0.4, 0.6], values: [0, 0, 0, 0.14, 0, 0, -0.04, 0, 0, 0, 0, 0] },
+      { node: 'RightArm', prop: 'rotation', times: [0, 0.25, 0.6], values: [0, 0, 0, -0.72, 0.15, -0.08, 0, 0, 0] },
+    ]),
     work: makeClip('work', 1.4, [
       { node: 'Spine', prop: 'rotation', times: [0, 0.7, 1.4], values: [0, 0, 0, 0.18, 0, 0, 0, 0, 0] },
       { node: 'RightArm', prop: 'rotation', times: [0, 0.35, 0.7, 1.05, 1.4], values: [-0.5, 0, 0, -0.85, 0, 0, -0.5, 0, 0, -0.85, 0, 0, -0.5, 0, 0] },
@@ -595,6 +616,7 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
       key === 'planting' ||
       key === 'harvesting' ||
       key === 'petting' ||
+      key === 'interacting' ||
       key === 'jump'
     ) {
       action.setLoop(THREE.LoopOnce, 1);
