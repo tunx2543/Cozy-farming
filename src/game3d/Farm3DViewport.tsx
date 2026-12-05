@@ -458,6 +458,82 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       outerCrowns.computeBoundingSphere();
       exteriorGroup.add(outerTrunks, outerCrowns);
 
+
+      // Meadow dressing: deterministic instanced grass, wildflowers and stones.
+      // Kept outside the farm's main crop grid so it enriches the horizon without
+      // obstructing paths, building doors or player interaction tiles.
+      const meadowGroup = new THREE.Group();
+      const grassGeo = new THREE.ConeGeometry(0.055, 0.42, 5);
+      grassGeo.translate(0, 0.2, 0);
+      const grassMat = new THREE.MeshStandardMaterial({ color: '#5d9d45', roughness: 0.96 });
+      const grassCount = 680;
+      const grassInstances = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
+      grassInstances.castShadow = false;
+      for (let i = 0; i < grassCount; i++) {
+        const angle = i * 2.399963;
+        const radius = 34 + ((i * 37) % 190) / 10;
+        const px = Math.cos(angle) * radius;
+        const pz = Math.sin(angle) * (radius * 0.66);
+        const py = getValleyHillY(px, pz);
+        const scale = 0.55 + ((i * 13) % 10) * 0.07;
+        _scale.set(scale, scale, scale);
+        _quat.setFromEuler(_euler.set(0, (i * 0.73) % (Math.PI * 2), ((i % 5) - 2) * 0.08));
+        _vA.set(px, py, pz);
+        _mat4.compose(_vA, _quat, _scale);
+        grassInstances.setMatrixAt(i, _mat4);
+        _color.setHSL(0.27 + ((i % 7) - 3) * 0.008, 0.38, 0.34 + (i % 4) * 0.035);
+        grassInstances.setColorAt(i, _color);
+      }
+      grassInstances.instanceMatrix.needsUpdate = true;
+      if (grassInstances.instanceColor) grassInstances.instanceColor.needsUpdate = true;
+      meadowGroup.add(grassInstances);
+
+      const flowerGeo = new THREE.SphereGeometry(0.105, 8, 6);
+      const flowerMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.48, emissive: '#fff7ed', emissiveIntensity: 0.06 });
+      const flowerCount = 190;
+      const flowerInstances = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+      flowerInstances.castShadow = false;
+      const flowerColors = ['#fff7ed', '#f9a8d4', '#facc15', '#c4b5fd', '#93c5fd'];
+      for (let i = 0; i < flowerCount; i++) {
+        const angle = i * 2.399963 + 0.6;
+        const radius = 35 + ((i * 29) % 165) / 10;
+        const px = Math.cos(angle) * radius;
+        const pz = Math.sin(angle) * (radius * 0.66);
+        const py = getValleyHillY(px, pz) + 0.13;
+        const scale = 0.55 + ((i * 7) % 8) * 0.08;
+        _scale.set(scale, scale, scale);
+        _quat.setFromEuler(_euler.set(0, angle, 0));
+        _vA.set(px, py, pz);
+        _mat4.compose(_vA, _quat, _scale);
+        flowerInstances.setMatrixAt(i, _mat4);
+        _color.set(flowerColors[i % flowerColors.length]);
+        flowerInstances.setColorAt(i, _color);
+      }
+      flowerInstances.instanceMatrix.needsUpdate = true;
+      if (flowerInstances.instanceColor) flowerInstances.instanceColor.needsUpdate = true;
+      meadowGroup.add(flowerInstances);
+
+      const stoneGeo = new THREE.DodecahedronGeometry(0.38, 0);
+      const stoneMat = new THREE.MeshStandardMaterial({ map: texLib.getStone(), roughness: 0.94 });
+      const stoneCount = 64;
+      const stoneInstances = new THREE.InstancedMesh(stoneGeo, stoneMat, stoneCount);
+      stoneInstances.castShadow = true;
+      for (let i = 0; i < stoneCount; i++) {
+        const angle = i * 2.399963 + 1.1;
+        const radius = 36 + ((i * 31) % 150) / 10;
+        const px = Math.cos(angle) * radius;
+        const pz = Math.sin(angle) * (radius * 0.66);
+        const py = getValleyHillY(px, pz) + 0.12;
+        _scale.set(0.55 + (i % 4) * 0.16, 0.45 + (i % 3) * 0.13, 0.6 + (i % 5) * 0.1);
+        _quat.setFromEuler(_euler.set((i % 3) * 0.12, angle, (i % 4) * 0.08));
+        _vA.set(px, py, pz);
+        _mat4.compose(_vA, _quat, _scale);
+        stoneInstances.setMatrixAt(i, _mat4);
+      }
+      stoneInstances.instanceMatrix.needsUpdate = true;
+      meadowGroup.add(stoneInstances);
+      exteriorGroup.add(meadowGroup);
+
       // Playable Terrain Layer Group + Tile Dynamic Meshes
       const terrainGroup = new THREE.Group();
       const dynamicTilesGroup = new THREE.Group();
