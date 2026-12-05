@@ -844,7 +844,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           // Connected Map Portals
           currentPortals = getPortalsForMap(mapId);
           currentPortals.forEach((p) => {
-            const pModel = createBiomePortalModel(p.targetMapId, p.accentColor, texLib);
+            const pModel = createBiomePortalModel(p.targetMapId, p.accentColor, texLib, p.labelTh);
             const wp = tileToWorld(p.tx, p.ty);
             pModel.position.set(wp.x, 0, wp.z);
             if (p.id === 'east') pModel.rotation.y = Math.PI / 2;

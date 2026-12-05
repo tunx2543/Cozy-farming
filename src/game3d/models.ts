@@ -1388,10 +1388,41 @@ export function createPropModel(gadgetType: GadgetType, tex: TextureLibrary): TH
   return group;
 }
 
+function createPortalSignTexture(label: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#3b2415';
+  ctx.strokeStyle = '#e8bd72';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.roundRect(8, 8, canvas.width - 16, canvas.height - 16, 22);
+  ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 238, 190, 0.5)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
+  let fontSize = 54;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  do {
+    ctx.font = 'bold ' + fontSize + 'px "Noto Sans Thai", sans-serif';
+    if (ctx.measureText(label).width <= canvas.width - 92) break;
+    fontSize -= 2;
+  } while (fontSize > 28);
+  ctx.fillStyle = '#fff4d6'; ctx.shadowColor = 'rgba(0, 0, 0, 0.55)'; ctx.shadowBlur = 5;
+  ctx.fillText(label, canvas.width / 2, canvas.height / 2 + 2);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
+  return texture;
+}
+
 export function createBiomePortalModel(
   targetMapId: WorldMapId,
   accentColor: string,
-  tex: TextureLibrary
+  tex: TextureLibrary,
+  destinationLabel = 'เส้นทางเดิน'
 ): THREE.Group {
   const group = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({ map: tex.getWood('#6f431f'), roughness: 0.78 });
@@ -1404,8 +1435,8 @@ export function createBiomePortalModel(
     metalness: 0.3,
   });
 
-  const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 2.7, 8), woodMat);
-  postL.position.set(-1.15, 1.35, 0);
+  const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 3.4, 8), woodMat);
+  postL.position.set(-1.15, 1.7, 0);
   const postR = postL.clone();
   postR.position.x = 1.15;
   const plinthL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 0.55), stoneMat);
@@ -1418,7 +1449,13 @@ export function createBiomePortalModel(
   lantern.position.set(0, 2.2, 0);
   lantern.name = `portal_${targetMapId}`;
 
-  group.add(plinthL, plinthR, postL, postR, beam, lantern);
+  // Destination sign: players can identify the correct road before reaching the gate.
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.64, 0.18), darkWoodMat);
+  signBoard.position.set(0, 3.34, 0);
+  const signFace = new THREE.Mesh(new THREE.PlaneGeometry(2.82, 0.46),
+    new THREE.MeshBasicMaterial({ map: createPortalSignTexture(destinationLabel), toneMapped: false }));
+  signFace.position.set(0, 3.34, 0.101);
+  group.add(plinthL, plinthR, postL, postR, beam, lantern, signBoard, signFace);
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;
