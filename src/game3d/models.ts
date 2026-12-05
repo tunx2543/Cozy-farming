@@ -1450,7 +1450,7 @@ export function createBiomePortalModel(
   lantern.name = `portal_${targetMapId}`;
 
   // Destination sign: players can identify the correct road before reaching the gate.
-  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.64, 0.18), darkWoodMat);
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.64, 0.18), woodMat);
   signBoard.position.set(0, 3.34, 0);
   const signFace = new THREE.Mesh(new THREE.PlaneGeometry(2.82, 0.46),
     new THREE.MeshBasicMaterial({ map: createPortalSignTexture(destinationLabel), toneMapped: false }));
