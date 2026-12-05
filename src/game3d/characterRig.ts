@@ -48,20 +48,20 @@ function createSkinMaterial(color: string) {
 }
 
 function buildSkinnedTorsoGeometry(width: number, height: number, depth: number, centerY: number): THREE.BufferGeometry {
-  const geo = new THREE.BoxGeometry(width, height, depth, 2, 4, 2);
+  // Rounded ellipsoid body: smooth silhouette instead of a box-shaped torso.
+  const geo = new THREE.SphereGeometry(1, 20, 16);
   const pos = geo.attributes.position;
   const skinIndices: number[] = [];
   const skinWeights: number[] = [];
 
   for (let i = 0; i < pos.count; i++) {
-    const localY = pos.getY(i);
-    const normY = (localY + height * 0.5) / height; // 0 bottom .. 1 top
-    // Taper waist slightly for stylized silhouette
-    const waistFactor = 1 - Math.sin(normY * Math.PI) * 0.1;
-    pos.setX(i, pos.getX(i) * waistFactor);
-    pos.setZ(i, pos.getZ(i) * waistFactor);
-    // Position vertices in root space aligned with Hips (0.56), Spine (0.72), Chest (0.94)
-    pos.setY(i, localY + centerY);
+    const unitY = pos.getY(i);
+    const normY = (unitY + 1) * 0.5; // 0 bottom .. 1 top
+    // Rounded chest, gently tapered waist and fuller lower torso.
+    const waistFactor = 1 - Math.sin(normY * Math.PI) * 0.075;
+    pos.setX(i, pos.getX(i) * (width * 0.5) * waistFactor);
+    pos.setZ(i, pos.getZ(i) * (depth * 0.5) * waistFactor);
+    pos.setY(i, unitY * (height * 0.5) + centerY);
 
     // Bone 0 = Hips, Bone 1 = Spine, Bone 2 = Chest
     if (normY < 0.35) {
@@ -284,12 +284,15 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   const outfitGroup = new THREE.Group();
   chest.add(outfitGroup);
 
-  const overallsBib = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.28), pantsMat);
-  overallsBib.position.set(0, -0.16, 0.01);
-  const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.275), pantsMat);
-  strapL.position.set(-0.11, 0.02, 0);
+  const overallsBib = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), pantsMat);
+  overallsBib.scale.set(0.17, 0.14, 0.145);
+  overallsBib.position.set(0, -0.16, 0.035);
+  const strapL = new THREE.Mesh(new THREE.CapsuleGeometry(0.027, 0.19, 4, 8), pantsMat);
+  strapL.position.set(-0.11, 0.02, 0.035);
+  strapL.rotation.z = -0.08;
   const strapR = strapL.clone();
   strapR.position.x = 0.11;
+  strapR.rotation.z = 0.08;
   const tunicSkirt = new THREE.Mesh(
     new THREE.CylinderGeometry(0.21, 0.28, 0.24, 12),
     new THREE.MeshStandardMaterial({ color: initialAppearance.apronColor || '#f5ecd9', roughness: 0.75 })
@@ -384,12 +387,11 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
     hairMat
   );
   hairCrown.position.set(0, 0.22, -0.01);
-  const hairBack = new THREE.Mesh(
-    new THREE.BoxGeometry(0.38, initialAppearance.isFemale ? 0.34 : 0.22, 0.16),
-    hairMat
-  );
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), hairMat);
+  hairBack.scale.set(0.19, initialAppearance.isFemale ? 0.19 : 0.13, 0.11);
   hairBack.position.set(0, initialAppearance.isFemale ? 0.08 : 0.15, -0.17);
-  const bangs = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.12), hairMat);
+  const bangs = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), hairMat);
+  bangs.scale.set(0.17, 0.055, 0.065);
   bangs.position.set(0, 0.34, 0.16);
   headGroup.add(cranium, eyeL, eyeR, cheekL, cheekR, nose, hairCrown, hairBack, bangs);
 
@@ -435,11 +437,12 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   // Arms & Hands
   const buildArm = (side: -1 | 1) => {
     const g = new THREE.Group();
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.24, 10), shirtMat);
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 5, 12), shirtMat);
     sleeve.position.y = -0.12;
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.2, 10), skinMat);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.105, 5, 12), skinMat);
     forearm.position.y = -0.3;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), skinMat);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 12), skinMat);
+    hand.scale.set(1, 0.9, 0.92);
     hand.position.y = -0.41;
     sleeve.castShadow = true;
     forearm.castShadow = true;
@@ -460,15 +463,17 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   // Legs & Boots
   const buildLeg = () => {
     const g = new THREE.Group();
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.075, 0.34, 10), pantsMat);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.19, 5, 12), pantsMat);
     thigh.position.y = -0.18;
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.22), bootMat);
-    boot.position.set(0, -0.42, 0.03);
+    const boot = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), bootMat);
+    boot.scale.set(0.078, 0.085, 0.12);
+    boot.position.set(0, -0.42, 0.055);
     const sole = new THREE.Mesh(
-      new THREE.BoxGeometry(0.15, 0.04, 0.23),
+      new THREE.SphereGeometry(1, 12, 10),
       new THREE.MeshStandardMaterial({ color: '#2b180c', roughness: 0.9 })
     );
-    sole.position.set(0, -0.5, 0.03);
+    sole.scale.set(0.08, 0.018, 0.125);
+    sole.position.set(0, -0.49, 0.055);
     thigh.castShadow = true;
     boot.castShadow = true;
     g.add(thigh, boot, sole);
