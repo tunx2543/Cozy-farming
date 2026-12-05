@@ -855,7 +855,7 @@ export function createBuildingModel(
     // Small warm wall lanterns flank the entry and make the facade feel inhabited.
     const lanternX = buildingId === 'shop' ? 2.65 : 1.28;
     [-1, 1].forEach((side) => {
-      const bracket = addTrim(new THREE.BoxGeometry(0.12, 0.34, 0.12), trimMaterial, lanternX * side, 2.0, 2.48);
+      addTrim(new THREE.BoxGeometry(0.12, 0.34, 0.12), trimMaterial, lanternX * side, 2.0, 2.48);
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), lightMaterial);
       lamp.position.set(lanternX * side, 1.86, 2.58);
       group.add(lamp);
@@ -869,7 +869,7 @@ export function createBuildingModel(
     // Roof-end decorative timber braces.
     if (buildingId === 'farmhouse' || buildingId === 'barn') {
       [-2.05, 2.05].forEach((x) => {
-        const brace = addTrim(new THREE.BoxGeometry(0.12, 0.82, 0.14), trimMaterial, x, 3.38, 2.38, x < 0 ? -0.48 : 0.48);
+        addTrim(new THREE.BoxGeometry(0.12, 0.82, 0.14), trimMaterial, x, 3.38, 2.38, x < 0 ? -0.48 : 0.48);
       });
     }
   }
