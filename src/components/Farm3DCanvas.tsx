@@ -46,6 +46,19 @@ function box(out:number[],x:number,y:number,z:number,w:number,h:number,d:number)
  [x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z0,x1,y0,z1,x0,y0,z1]];
  for(const f of faces)out.push(...f);
 }
+function segment(out:number[],a:V3,b:V3,width:number,depth:number){
+ const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],len=Math.hypot(dx,dy,dz)||1;
+ const ux=dx/len,uy=dy/len,uz=dz/len;
+ let rx=-uy,ry=ux,rz=0;const rl=Math.hypot(rx,ry)||1;rx/=rl;ry/=rl;
+ const sx=uy*rz-uz*ry,sy=uz*rx-ux*rz,sz=ux*ry-uy*rx;
+ const corners:number[][]=[];
+ for(const t of [-1,1])for(const w of [-1,1])for(const d of [-1,1]){
+  const along=t*len/2,side=w*width/2,deep=d*depth/2;
+  corners.push([(a[0]+b[0])/2+ux*along+rx*side+sx*deep,(a[1]+b[1])/2+uy*along+ry*side+sy*deep,(a[2]+b[2])/2+uz*along+rz*side+sz*deep]);
+ }
+ const faces=[[0,1,3,0,3,2],[4,6,7,4,7,5],[0,4,5,0,5,1],[2,3,7,2,7,6],[0,2,6,0,6,4],[1,5,7,1,7,3]];
+ for(const face of faces)for(const i of face)out.push(...corners[i]);
+}
 const MATERIALS:Record<string,V3>={boots:[.20,.12,.07],pants:[.28,.35,.52],shirt:[.35,.62,.40],skin:[.93,.67,.48],hair:[.22,.12,.07],straw:[.91,.69,.25],plaster:[.91,.79,.60],roof:[.58,.22,.16],wood:[.43,.24,.12],glass:[.32,.65,.76],feather:[.94,.88,.70],beak:[.95,.56,.12]};
 function villagerPosition(v:{homeX:number;homeY:number},index:number,now:number,width:number,height:number){const phase=now/4200+index*2.17,radius=1.05+(index%3)*.22;return{x:Math.max(.5,Math.min(width-.5,v.homeX+Math.cos(phase)*radius)),y:Math.max(.5,Math.min(height-.5,v.homeY+Math.sin(phase*.83)*radius))};}
 function parseObj(text:string):MeshPart[]{
@@ -72,6 +85,24 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
   const frame=(now:number)=>{const dt=Math.min(.05,(now-last)/1000);last=now;const p=props.current,r=p.room;
    if(r&&!p.paused&&!insideHouse){const k=keys.current;let dx=Number(k.has('d')||k.has('arrowright'))-Number(k.has('a')||k.has('arrowleft')),dy=Number(k.has('s')||k.has('arrowdown'))-Number(k.has('w')||k.has('arrowup'));if(dx||dy){const len=Math.hypot(dx,dy);dx/=len;dy/=len;const nx=Math.max(.25,Math.min(r.width-.25,pos.current.x+dx*dt*3.1)),ny=Math.max(.25,Math.min(r.height-.25,pos.current.y+dy*dt*3.1));const tile=r.tiles.find(t=>t.x===Math.floor(nx)&&t.y===Math.floor(ny));if(tile&&tile.kind!=='water'&&tile.kind!=='building'){pos.current.x=nx;pos.current.y=ny;}pos.current.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');if(now-lastMove>100){lastMove=now;p.onPlayerMove(pos.current.x,pos.current.y,pos.current.dir);}}}
    const calls:{data:number[];color:V3}[]=[];let verts:number[]=[];const addMesh=(mesh:MeshPart[],x:number,y:number,z:number,scale:number,color:V3)=>{for(const part of mesh){const data:number[]=[];for(let i=0;i<part.data.length;i+=3)data.push(part.data[i]*scale+x,part.data[i+1]*scale+y,part.data[i+2]*scale+z);calls.push({data,color:part.color||color});}};const draw=(x:number,y:number,z:number,w:number,h:number,d:number)=>{verts=[];box(verts,x,y,z,w,h,d);};const submit=(color:V3)=>{calls.push({data:verts,color});};
+   const person=(x:number,z:number,phase:number,shirt:V3,skin:V3,hair:V3,walking:boolean)=>{
+    const swing=walking?Math.sin(phase)*.22:Math.sin(phase*.25)*.015;
+    const bob=walking?Math.abs(Math.sin(phase*2))*.045:Math.sin(phase*.4)*.008;
+    const part=(a:V3,b:V3,w:number,d:number,color:V3)=>{const data:number[]=[];segment(data,a,b,w,d);calls.push({data,color});};
+    draw(x,.48+bob,z,.38,.48,.28);submit(shirt);
+    draw(x,.91+bob,z-.015,.34,.34,.32);submit(skin);
+    draw(x,1.105+bob,z-.015,.35,.12,.34);submit(hair);
+    draw(x-.075,.96+bob,z-.177,.035,.045,.018);submit([.10,.08,.06]);
+    draw(x+.075,.96+bob,z-.177,.035,.045,.018);submit([.10,.08,.06]);
+    part([x-.105,.30+bob,z],[x-.12+swing,.08,z],.115,.14,[.22,.28,.38]);
+    part([x+.105,.30+bob,z],[x+.12-swing,.08,z],.115,.14,[.22,.28,.38]);
+    part([x-.12+swing,.08,z],[x-.14+swing,.035,z-.045],.14,.20,[.20,.12,.07]);
+    part([x+.12-swing,.08,z],[x+.14-swing,.035,z-.045],.14,.20,[.20,.12,.07]);
+    part([x-.22,.69+bob,z],[x-.25-swing,.43+bob,z-.015],.105,.12,shirt);
+    part([x+.22,.69+bob,z],[x+.25+swing,.43+bob,z-.015],.105,.12,shirt);
+    part([x-.25-swing,.43+bob,z-.015],[x-.26-swing,.34+bob,z-.045],.09,.10,skin);
+    part([x+.25+swing,.43+bob,z-.015],[x+.26+swing,.34+bob,z-.045],.09,.10,skin);
+   };
    if(insideHouse){
     // A self-contained cozy cabin interior; gameplay state remains untouched.
     const cx=px,cz=pz;
@@ -101,21 +132,15 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
     if(t.kind==='tree'){draw(x+.5,.08,z+.5,.24,1.1,.24);submit([.34,.22,.12]);draw(x+.5,1.0,z+.5,.9,.95,.9);submit([.19,.43,.22]);}
    }
    if(r)for(const a of r.animals){if(a.kind==='chicken'&&chickenModel.current.length)addMesh(chickenModel.current,a.x+.5,0,a.y+.5,.55,[.94,.84,.68]);else{draw(a.x+.5,.04,a.y+.5,.45,.42,.55);submit([a.kind==='chicken'?.94:.88,.82,.68]);draw(a.x+.5,.35,a.y+.5,.25,.25,.25);submit([.95,.86,.72]);}}
-   const px=pos.current.x,pz=pos.current.y;const mesh=model.current;if(mesh.length){addMesh(mesh,px,0,pz,.55,[.35,.62,.4]);}else{draw(px,.03,pz,.42,.72,.34);submit([.23,.43,.72]);draw(px,.76,pz,.38,.38,.38);submit([.88,.68,.48]);draw(px,1.08,pz,.48,.12,.48);submit([.83,.61,.2]);}
+   const px=pos.current.x,pz=pos.current.y;const moving=keys.current.size>0&&!insideHouse;person(px,pz,now/135,[.30,.55,.78],[.91,.69,.51],[.24,.14,.09],moving);
    if(r){for(const other of p.onlinePlayers){if(other.id===p.player.playerId)continue;const bob=Math.sin(now/180+other.x)*.035;draw(other.x,.03+bob,other.y,.38,.7,.32);submit([.22,.48,.72]);draw(other.x,.75+bob,other.y,.34,.34,.34);submit([.88,.69,.51]);draw(other.x-.075,.83+bob,other.y-.17,.045,.055,.025);submit([.12,.10,.09]);draw(other.x+.075,.83+bob,other.y-.17,.045,.055,.025);submit([.12,.10,.09]);}
     for(const [index,villager] of Object.values(VILLAGERS).entries()){
       // Each villager follows a gentle, deterministic daily walking loop around their home.
       const phase=now/4200+index*2.17;
       const wander=villagerPosition(villager,index,now,r.width,r.height),vx=wander.x,vz=wander.y;
-      const moving=Math.abs(Math.sin(phase))>.22, bob=moving?Math.abs(Math.sin(now/115+index))*.07:Math.sin(now/700+index)*.012;
+      const walking=Math.abs(Math.sin(phase))>.22;
       const near=Math.hypot(vx-px,vz-pz);
-      draw(vx,.02+bob,vz,.34,.68,.3);submit([.72,.42,.3]);
-      draw(vx,.70+bob,vz,.35,.35,.34);submit([.91,.73,.56]);
-      // Eyes, hair and a small outfit accent make the NPCs readable at gameplay zoom.
-      draw(vx-.075,.76+bob,vz-.175,.045,.055,.025);submit([.12,.09,.07]);
-      draw(vx+.075,.76+bob,vz-.175,.045,.055,.025);submit([.12,.09,.07]);
-      draw(vx,.94+bob,vz,.38,.10,.37);submit([.28,.17,.12]);
-      draw(vx,.34+bob,vz-.165,.20,.16,.035);submit([.91,.78,.43]);
+      person(vx,vz,now/145+index*2.4,[.72,.42,.30],[.91,.73,.56],[.28,.17,.12],walking);
       if(near<1.6){/* interaction key targets the villager's current home area */ }
     }}
    }
