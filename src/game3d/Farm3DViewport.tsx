@@ -1480,6 +1480,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       let prevSceneLoc = propsRef.current.sceneLocation;
       let prevPaused = propsRef.current.paused;
       let prevRoomKey = '';
+      let prevMapId: WorldMapId | '' = '';
 
       const stepFrame = () => {
         if (disposed) return;
@@ -1510,6 +1511,21 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           if (roomKey !== prevRoomKey) {
             prevRoomKey = roomKey;
             clearHeldInputs();
+
+            // A biome change is a real journey: arrive on the central village road
+            // instead of remaining on the previous biome's edge portal. This avoids
+            // immediately activating the return gate and gives the player room to orient.
+            const nextMapId = p.room.mapId || 'meadow';
+            if (prevMapId && nextMapId !== prevMapId) {
+              playerPosRef.current.x = 17.5;
+              playerPosRef.current.y = 9.5;
+              playerPosRef.current.vy = 0;
+              playerPosRef.current.heightY = 0;
+              playerPosRef.current.yaw = 0;
+              playerPosRef.current.dir = 'down';
+              clickMoveTargetRef.current = null;
+            }
+            prevMapId = nextMapId;
             ensureSafePlayerPosition(p.room.tiles);
           }
         }
