@@ -9,6 +9,8 @@ export interface NpcScheduleTarget {
   activityLabelTh: string;
   workAnimation?: 'idle' | 'watering' | 'hoeing' | 'planting' | 'harvesting' | 'fishing' | 'petting' | 'work' | 'wave';
   heldTool?: string;
+  /** Direction to face once the villager reaches this station (radians, +Z is 0). */
+  faceAngle?: number;
 }
 
 export function getNpcTargetForTime(
@@ -31,42 +33,42 @@ export function getNpcTargetForTime(
   if (villagerId === 'mina') {
     if (timeOfDay < 0.5) {
       return rainy
-        ? { tx: 21, ty: 6, activity: 'work', activityLabelTh: 'ดูแลดอกไม้หน้าร้าน', workAnimation: 'watering', heldTool: 'watering_can' }
-        : { tx: 19, ty: 7, activity: 'work', activityLabelTh: 'จัดแปลงดอกไม้', workAnimation: 'watering', heldTool: 'watering_can' };
+        ? { tx: 21, ty: 6, activity: 'work', activityLabelTh: 'ดูแลดอกไม้หน้าร้าน', workAnimation: 'watering', heldTool: 'watering_can', faceAngle: Math.PI }
+        : { tx: 19, ty: 7, activity: 'work', activityLabelTh: 'จัดแปลงดอกไม้', workAnimation: 'watering', heldTool: 'watering_can', faceAngle: Math.PI };
     }
     if (timeOfDay < 0.68) {
-      return { tx: 20, ty: 8, activity: 'work', activityLabelTh: 'เดินตรวจร้านเบเกอรี่', workAnimation: 'wave', heldTool: 'hand' };
+      return { tx: 20, ty: 8, activity: 'work', activityLabelTh: 'ทักทายผู้คนที่ลานหมู่บ้าน', workAnimation: 'wave', heldTool: 'hand', faceAngle: 1.89 };
     }
-    return { tx: 20, ty: 10, activity: 'idle', activityLabelTh: 'เดินเล่นที่ลานน้ำพุ' };
+    return { tx: 20, ty: 10, activity: 'idle', activityLabelTh: 'เดินเล่นที่ลานน้ำพุ', faceAngle: 1.89 };
   }
 
   if (villagerId === 'lila') {
     if (timeOfDay < 0.48) {
       return rainy
         ? { tx: 23, ty: 8, activity: 'work', activityLabelTh: 'จดบันทึกสภาพอากาศ' }
-        : { tx: 17, ty: 6, activity: 'work', activityLabelTh: 'สำรวจพืชริมแม่น้ำ', workAnimation: 'fishing', heldTool: 'fishing_rod' };
+        : { tx: 17, ty: 6, activity: 'work', activityLabelTh: 'สำรวจพืชริมแม่น้ำ', workAnimation: 'fishing', heldTool: 'fishing_rod', faceAngle: Math.PI / 2 };
     }
     if (timeOfDay < 0.68) {
-      return { tx: 23, ty: 11, activity: 'work', activityLabelTh: 'วิจัยสมุนไพร', workAnimation: 'planting', heldTool: 'hand' };
+      return { tx: 23, ty: 11, activity: 'work', activityLabelTh: 'ศึกษาพืชสมุนไพร', workAnimation: 'planting', heldTool: 'hand', faceAngle: Math.PI };
     }
     return { tx: 22, ty: 11, activity: 'idle', activityLabelTh: 'ชมวิวที่จัตุรัสหมู่บ้าน' };
   }
 
   if (villagerId === 'hana') {
     if (timeOfDay < 0.48) {
-      return { tx: 16, ty: 8, activity: 'work', activityLabelTh: 'ตรวจดูสะพานไม้', workAnimation: 'wave', heldTool: 'hand' };
+      return { tx: 16, ty: 8, activity: 'work', activityLabelTh: 'ตรวจดูสะพานไม้', workAnimation: 'wave', heldTool: 'hand', faceAngle: -1.1 };
     }
     if (timeOfDay < 0.68) {
-      return { tx: 7, ty: 12, activity: 'work', activityLabelTh: 'แวะมาดูสัตว์เลี้ยงที่ฟาร์ม', workAnimation: 'petting', heldTool: 'hand' };
+      return { tx: 7, ty: 12, activity: 'work', activityLabelTh: 'แวะมาดูสัตว์เลี้ยงที่ฟาร์ม', workAnimation: 'petting', heldTool: 'hand', faceAngle: -1.29 };
     }
-    return { tx: 19, ty: 12, activity: 'work', activityLabelTh: 'คุยเล่นที่ตลาดกิลด์', workAnimation: 'wave', heldTool: 'hand' };
+    return { tx: 19, ty: 12, activity: 'work', activityLabelTh: 'คุยเล่นที่ตลาดกิลด์', workAnimation: 'wave', heldTool: 'hand', faceAngle: 0 };
   }
 
   // somchai
   if (timeOfDay < 0.65) {
-    return { tx: 22, ty: 5, activity: 'work', activityLabelTh: 'เปิดร้านค้าหมู่บ้าน', workAnimation: 'wave', heldTool: 'hand' };
+    return { tx: 22, ty: 5, activity: 'work', activityLabelTh: 'เปิดร้านค้าหมู่บ้าน', workAnimation: 'wave', heldTool: 'hand', faceAngle: Math.PI };
   }
-  return { tx: 20, ty: 9, activity: 'idle', activityLabelTh: 'ตรวจตราความเรียบร้อยลานหมู่บ้าน', workAnimation: 'idle', heldTool: '' };
+  return { tx: 20, ty: 9, activity: 'idle', activityLabelTh: 'ตรวจตราความเรียบร้อยลานหมู่บ้าน', workAnimation: 'idle', heldTool: '', faceAngle: 1.89 };
 }
 
 export interface NpcRuntimeState {
@@ -111,7 +113,7 @@ export function updateNpcMovement(
   const target = getNpcTargetForTime(npc.id, timeOfDay, weather);
   const key = `${target.tx},${target.ty}`;
   npc.activityLabelTh = target.activityLabelTh;
-  npc.workAnimation = target.workAnimation || 'work';
+  npc.workAnimation = target.workAnimation || (target.activity === 'work' ? 'work' : 'idle');
   npc.heldTool = target.heldTool || '';
 
   if (npc.lastTargetKey !== key) {
@@ -154,6 +156,7 @@ export function updateNpcMovement(
     const stationDistance = Math.hypot(npc.x - (target.tx + 0.5), npc.y - (target.ty + 0.5));
     if (stationDistance <= 1.05) {
       npc.state = target.activity === 'walk' ? 'idle' : target.activity;
+      if (target.faceAngle !== undefined) npc.dirAngle = target.faceAngle;
     } else {
       npc.state = 'idle';
       npc.activityLabelTh = 'กำลังหาทางไปยังจุดหมาย';
