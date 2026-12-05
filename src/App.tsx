@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { AnimalsModal } from './components/AnimalsModal';
 import { BagStorageModal } from './components/BagStorageModal';
-import { FarmCanvas } from './components/FarmCanvas';
+import { Farm3DCanvas } from './components/Farm3DCanvas';
 import { FarmGuideDecorModal } from './components/FarmGuideDecorModal';
 import { FarmerAvatar } from './components/FarmerAvatar';
 import { FestivalCalendarModal } from './components/FestivalCalendarModal';
@@ -986,7 +986,7 @@ export default function App() {
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#1e2b18]">
       {/* Isolated Full-Bleed 2D Pixel Art World Canvas */}
-      <FarmCanvas
+      <Farm3DCanvas
         room={room}
         player={player}
         onlinePlayers={onlinePlayers}

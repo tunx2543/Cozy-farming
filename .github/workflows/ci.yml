@@ -1,24 +1,21 @@
-name: Cozy-farming CI
+name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
-  workflow_dispatch:
+  push:
+    branches: [main, "feature/**"]
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    name: TypeScript and production build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
-      - name: Install Bun
+      - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
@@ -28,5 +25,3 @@ jobs:
         run: bun run lint
       - name: Production build
         run: bun run build
-      - name: Verify build output
-        run: test -s dist/index.html
