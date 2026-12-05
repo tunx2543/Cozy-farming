@@ -817,22 +817,47 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             }
           });
 
-          // Scenic footpaths physically lead from the farm/town hub to each world exit.
-          // These are visual ground strips aligned to the same tile coordinates used by portal interaction.
+          // Continuous, correctly oriented village roads. Each route is one clean strip,
+          // with subtle stone shoulders so diagonal branches read as intentional paths.
+          const pathShoulderMat = new THREE.MeshStandardMaterial({
+            color: '#b8a17a',
+            roughness: 0.96,
+          });
           const addFootpath = (fromX: number, fromY: number, toX: number, toY: number) => {
-            const steps = Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY));
-            for (let step = 0; step <= steps; step++) {
-              const t = steps === 0 ? 0 : step / steps;
-              const tx = fromX + (toX - fromX) * t;
-              const ty = fromY + (toY - fromY) * t;
-              const wp = tileToWorld(tx, ty);
-              const slab = new THREE.Mesh(
-                new THREE.BoxGeometry(2.05, 0.035, 1.55),
-                pathMat
+            const start = tileToWorld(fromX, fromY);
+            const end = tileToWorld(toX, toY);
+            const dx = end.x - start.x;
+            const dz = end.z - start.z;
+            const length = Math.hypot(dx, dz);
+            if (length < 0.1) return;
+            const midX = (start.x + end.x) * 0.5;
+            const midZ = (start.z + end.z) * 0.5;
+            const rotationY = Math.atan2(-dz, dx);
+            const normalX = -dz / length;
+            const normalZ = dx / length;
+
+            const road = new THREE.Mesh(
+              new THREE.BoxGeometry(length + 1.1, 0.045, 1.72),
+              pathMat
+            );
+            road.position.set(midX, 0.014, midZ);
+            road.rotation.y = rotationY;
+            road.receiveShadow = true;
+            terrainGroup.add(road);
+
+            for (const side of [-1, 1]) {
+              const shoulder = new THREE.Mesh(
+                new THREE.BoxGeometry(length + 0.85, 0.055, 0.13),
+                pathShoulderMat
               );
-              slab.position.set(wp.x, 0.012, wp.z);
-              slab.receiveShadow = true;
-              terrainGroup.add(slab);
+              shoulder.position.set(
+                midX + normalX * side * 0.91,
+                0.022,
+                midZ + normalZ * side * 0.91
+              );
+              shoulder.rotation.y = rotationY;
+              shoulder.receiveShadow = true;
+              terrainGroup.add(shoulder);
             }
           };
           // Farm gate to village square, then branching paths to the three exits.
