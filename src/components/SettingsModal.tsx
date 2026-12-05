@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Gamepad2, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { Gamepad2, Maximize2, Minimize2, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import type { AccessoryStyle, HatStyle, OutfitStyle, PlayerProgress } from '../game/types';
 
 interface SettingsModalProps {
@@ -9,10 +9,12 @@ interface SettingsModalProps {
   isRunning: boolean;
   cameraZoom: number;
   showMobileControls: boolean;
+  isFullscreen?: boolean;
   onClose: () => void;
   onToggleMute: () => void;
   onToggleRun: () => void;
   onToggleMobileControls: () => void;
+  onToggleLandscapeFullscreen?: () => void;
   onChangeZoom: (zoom: number) => void;
   onChangeName: (name: string) => void;
   onChangeRoom: (nextRoom: string) => void;
@@ -32,10 +34,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isRunning,
   cameraZoom,
   showMobileControls,
+  isFullscreen = false,
   onClose,
   onToggleMute,
   onToggleRun,
   onToggleMobileControls,
+  onToggleLandscapeFullscreen,
   onChangeZoom,
   onChangeName,
   onChangeRoom,
@@ -68,8 +72,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-5 overflow-y-auto pixel-scroll space-y-4">
-          {/* Audio, Run & Mobile Controls */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Audio, Run, Mobile Controls & Fullscreen Landscape */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="p-3 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] flex items-center justify-between gap-2">
               <div>
                 <div className="font-display font-bold text-xs text-[#2f1f14]">เสียงเอฟเฟกต์</div>
@@ -121,6 +125,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span>{showMobileControls ? 'แสดง' : 'ซ่อน'}</span>
               </button>
             </div>
+
+            {onToggleLandscapeFullscreen && (
+              <div className="p-3 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-display font-bold text-xs text-[#2f1f14]">เต็มจอแนวนอน</div>
+                  <div className="text-[11px] text-[#6e4c2f]">Fullscreen</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onToggleLandscapeFullscreen}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border-2 inline-flex items-center gap-1 cursor-pointer ${
+                    isFullscreen
+                      ? 'bg-[#c2410c] text-white border-[#7c2d12]'
+                      : 'bg-[#15803d] text-white border-[#14532d]'
+                  }`}
+                >
+                  {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                  <span>{isFullscreen ? 'ออก' : 'เปิด'}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Camera Zoom */}

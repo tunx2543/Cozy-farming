@@ -5,17 +5,50 @@
     --font-display: 'Kanit', 'Noto Sans Thai', system-ui, sans-serif;
     --font-body: 'Noto Sans Thai', 'Kanit', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --sat: env(safe-area-inset-top, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
   }
 
   html, body, #root {
+    width: 100%;
     height: 100%;
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
     font-family: var(--font-body);
     background-color: #1c1510;
     color: #2f1f14;
     user-select: none;
+  }
+}
+
+.safe-area-hud {
+  padding-top: max(0.5rem, var(--sat));
+  padding-right: max(0.625rem, var(--sar));
+  padding-bottom: max(0.5rem, var(--sab));
+  padding-left: max(0.625rem, var(--sal));
+}
+
+/* Mobile landscape (short-height wide screens, e.g. 640x360 - 932x430) */
+@media (max-height: 540px) and (orientation: landscape) {
+  .safe-area-hud {
+    padding-top: max(0.3rem, var(--sat));
+    padding-right: max(0.5rem, var(--sar));
+    padding-bottom: max(0.3rem, var(--sab));
+    padding-left: max(0.5rem, var(--sal));
+  }
+
+  [role="dialog"] {
+    padding: max(0.35rem, var(--sat)) max(0.5rem, var(--sar)) max(0.35rem, var(--sab)) max(0.5rem, var(--sal)) !important;
+  }
+
+  [role="dialog"] > .wood-panel {
+    max-height: 94dvh !important;
   }
 }
 

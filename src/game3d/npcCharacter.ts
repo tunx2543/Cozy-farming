@@ -449,62 +449,163 @@ function customizeFallbackNpc(villagerId: string, fallbackRoot: THREE.Group, cfg
 }
 
 function customizeGlbNpc(villagerId: string, clonedScene: THREE.Object3D, boneMap: BoneMap, cfg: NpcProfileConfig): void {
-  // Clone materials before tinting so shared player GLB materials are never modified
-  const tint = new THREE.Color(cfg.glbTintHex);
+  // Clone materials so each NPC stays independent from shared player GLB materials,
+  // keeping the original high-detail face & skin texture crisp while adding subtle warmth.
   clonedScene.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh || !mesh.material) return;
     if (Array.isArray(mesh.material)) {
-      mesh.material = mesh.material.map((m) => {
-        const c = m.clone();
-        if ((c as THREE.MeshStandardMaterial).color && !/skin|face|head/i.test(m.name)) {
-          (c as THREE.MeshStandardMaterial).color.lerp(tint, 0.32);
-        }
-        return c;
-      });
+      mesh.material = mesh.material.map((m) => m.clone());
     } else {
-      const c = mesh.material.clone();
-      if ((c as THREE.MeshStandardMaterial).color && !/skin|face|head/i.test(mesh.material.name)) {
-        (c as THREE.MeshStandardMaterial).color.lerp(tint, 0.32);
-      }
-      mesh.material = c;
+      mesh.material = mesh.material.clone();
     }
   });
 
   const head = boneMap.head || clonedScene;
   const chest = boneMap.spine2 || boneMap.spine1 || boneMap.spine || clonedScene;
+  const hips = boneMap.hips || clonedScene;
 
   if (villagerId === 'mina') {
-    const hat = buildMayorHat('#ecc96b', '#e05a2b');
-    hat.position.set(0, 0.19, 0);
-    hat.scale.setScalar(0.86);
-    const flower = buildFlower('#60a5fa', '#facc15', 1.1);
-    flower.position.set(0.24, 0.06, 0.14);
-    hat.add(flower);
+    // Floral straw hat sized precisely to cozy_farmer_female head (width ~0.36m)
+    const hat = buildMayorHat('#edd077', '#e05a2b');
+    hat.position.set(0, 0.185, -0.005);
+    hat.scale.setScalar(0.62);
+    const blueFlower = buildFlower('#60a5fa', '#facc15', 1.15);
+    blueFlower.position.set(0.24, 0.065, 0.14);
+    const whiteFlower = buildFlower('#ffffff', '#fbbf24', 0.9);
+    whiteFlower.position.set(0.18, 0.075, 0.19);
+    hat.add(blueFlower, whiteFlower);
     head.add(hat);
-  } else if (villagerId === 'lila') {
-    const daisy = buildFlower('#ffffff', '#facc15', 0.95);
-    daisy.position.set(-0.16, 0.12, 0.11);
-    head.add(daisy);
-    const pouch = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.09, 0.04),
-      makeMat('#6a8e58', 0.78)
+
+    // Cream florist apron + floral pocket + back ribbon bow on torso (front Z ~0.14, back Z ~-0.17)
+    const apronMat = makeMat('#f8eedb', 0.78);
+    const apronBib = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.03), apronMat);
+    apronBib.position.set(0, -0.03, 0.138);
+    const apronSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.21, 0.2, 14, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+      apronMat
     );
-    pouch.position.set(0, 0.02, 0.14);
-    chest.add(pouch);
+    apronSkirt.position.set(0, -0.22, 0.02);
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.075, 0.018), makeMat('#efe1c3', 0.8));
+    pocket.position.set(0, -0.08, 0.154);
+    const pocketFlower = buildFlower('#fb7185', '#facc15', 0.55);
+    pocketFlower.position.set(0, -0.08, 0.166);
+    const pinkRibbon = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.018, 6, 16), makeMat('#f472b6', 0.68));
+    pinkRibbon.rotation.x = Math.PI * 0.48;
+    pinkRibbon.position.set(0, 0.11, 0.01);
+    chest.add(apronBib, apronSkirt, pocket, pocketFlower, pinkRibbon);
+    setShadow(chest);
+  } else if (villagerId === 'lila') {
+    // White daisy hairpin on right temple
+    const daisy = buildFlower('#ffffff', '#facc15', 1.1);
+    daisy.position.set(-0.155, 0.145, 0.075);
+    daisy.rotation.y = -0.75;
+    head.add(daisy);
+
+    // Botanical sage shoulder shawl + herbal pouch satchel + bead necklace
+    const sageMat = makeMat('#5d824d', 0.76);
+    const shawl = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.038, 8, 18), sageMat);
+    shawl.rotation.x = Math.PI * 0.48;
+    shawl.position.set(0, 0.095, -0.005);
+    const necklace = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 6, 16), makeMat('#6b3e1b', 0.65));
+    necklace.rotation.x = Math.PI * 0.48;
+    necklace.position.set(0, 0.115, 0.02);
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.1, 0.036), makeMat('#c2a57c', 0.82));
+    pouch.position.set(0, 0.01, 0.148);
+    const leafBadge = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), makeMat('#22c55e', 0.6));
+    leafBadge.position.set(0, 0.01, 0.168);
+    chest.add(shawl, necklace, pouch, leafBadge);
+    setShadow(chest);
   } else if (villagerId === 'hana') {
-    const { headband } = buildHanaHeadbandAndPonytail(makeMat(cfg.appearance.hairColor || '#6b3a1e'));
-    headband.position.set(0, -0.16, 0);
-    headband.scale.setScalar(0.88);
-    head.add(headband);
+    // Red polka-dot headband with bow ears fitted to cozy_farmer_female head
+    const bandGroup = new THREE.Group();
+    const bandMat = makeMat('#dc2626', 0.65);
+    const dotMat = makeMat('#fef2f2', 0.65);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.162, 0.022, 8, 22), bandMat);
+    band.rotation.x = Math.PI * 0.44;
+    band.position.set(0, 0.165, 0.005);
+    bandGroup.add(band);
+    for (const ang of [-0.6, -0.22, 0.22, 0.6]) {
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), dotMat);
+      dot.position.set(Math.sin(ang) * 0.168, 0.182, Math.cos(ang) * 0.158);
+      bandGroup.add(dot);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), bandMat);
+    knot.position.set(0, 0.215, 0.11);
+    const earL = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.075, 8), bandMat);
+    earL.rotation.z = 0.72;
+    earL.rotation.x = 0.22;
+    earL.position.set(-0.042, 0.238, 0.105);
+    const earR = earL.clone();
+    earR.rotation.z = -0.72;
+    earR.position.x = 0.042;
+    bandGroup.add(knot, earL, earR);
+    setShadow(bandGroup);
+    head.add(bandGroup);
+
+    // Red bandana scarf + leather explorer backpack
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 8, 16), bandMat);
+    scarf.rotation.x = Math.PI * 0.48;
+    scarf.position.set(0, 0.105, 0.01);
+    const pack = new THREE.Group();
+    const packMain = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.12), makeMat('#8d5524', 0.75));
+    const packFlap = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.08, 0.13), makeMat('#6b3e1b', 0.7));
+    packFlap.position.set(0, 0.1, 0);
+    const packBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.14), makeMat('#fbbf24', 0.3, 0.7));
+    packBuckle.position.set(0, 0.06, 0);
+    pack.add(packMain, packFlap, packBuckle);
+    pack.position.set(0, -0.02, -0.175);
+    chest.add(scarf, pack);
+    setShadow(chest);
   } else if (villagerId === 'somchai') {
+    // Mayor dark woven hat fitted to cozy_farmer.glb head (width ~0.34m)
     const hat = buildMayorHat('#4a3f35', '#7c4a24');
-    hat.position.set(0, 0.2, 0);
-    hat.scale.setScalar(0.9);
-    const beard = buildBeardAndBrows(makeMat('#d9dee5', 0.7));
-    beard.position.set(0, -0.15, 0.02);
-    beard.scale.setScalar(0.88);
+    hat.position.set(0, 0.205, -0.005);
+    hat.scale.setScalar(0.64);
+
+    // Silver-white beard, mustache, and bushy eyebrows aligned to GLB face (front Z ~0.12)
+    const beardHairMat = makeMat(cfg.appearance.hairColor || '#d9dee5', 0.72);
+    const beard = new THREE.Group();
+    const chinBeard = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), beardHairMat);
+    chinBeard.scale.set(1.05, 1.05, 0.75);
+    chinBeard.position.set(0, 0.035, 0.092);
+    const lowerTip = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), beardHairMat);
+    lowerTip.scale.set(1.0, 1.15, 0.7);
+    lowerTip.position.set(0, -0.015, 0.095);
+    const mustacheL = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.042, 5, 10), beardHairMat);
+    mustacheL.rotation.z = Math.PI * 0.42;
+    mustacheL.position.set(-0.035, 0.082, 0.148);
+    const mustacheR = mustacheL.clone();
+    mustacheR.rotation.z = -Math.PI * 0.42;
+    mustacheR.position.x = 0.035;
+    const browL = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.016, 0.018), beardHairMat);
+    browL.rotation.z = 0.1;
+    browL.position.set(-0.055, 0.17, 0.142);
+    const browR = browL.clone();
+    browR.rotation.z = -0.1;
+    browR.position.x = 0.055;
+    beard.add(chinBeard, lowerTip, mustacheL, mustacheR, browL, browR);
+    setShadow(beard);
     head.add(hat, beard);
+
+    // Olive-green mayor sash/vest accent + wooden bead necklace on torso
+    const sash = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.018, 6, 16), makeMat('#4b2e19', 0.65));
+    sash.rotation.x = Math.PI * 0.46;
+    sash.position.set(0, 0.115, 0.01);
+    const oliveVest = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.03), makeMat('#6b7c3f', 0.74));
+    oliveVest.position.set(0, -0.01, 0.108);
+    const btnMat = makeMat('#a16207', 0.58);
+    const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.016, 10), btnMat);
+    b1.rotation.x = Math.PI / 2;
+    b1.position.set(0, 0.03, 0.125);
+    const b2 = b1.clone();
+    b2.position.y = -0.04;
+    chest.add(sash, oliveVest, b1, b2);
+    // Subtle belt buckle on hips
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.025), makeMat('#d97706', 0.4, 0.6));
+    belt.position.set(0, 0.02, 0.12);
+    hips.add(belt);
+    setShadow(chest);
   }
 }
 

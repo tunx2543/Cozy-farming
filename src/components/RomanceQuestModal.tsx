@@ -132,9 +132,9 @@ export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
         )}
 
         {tab === 'villagers' ? (
-          <div className="grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 overflow-hidden">
+          <div className="grid grid-cols-1 sm:grid-cols-12 flex-1 min-h-0 overflow-hidden">
             {/* Villager Selector List */}
-            <aside className="md:col-span-4 border-b md:border-b-0 md:border-r-2 border-[#c89e64] p-3 space-y-2 overflow-y-auto pixel-scroll bg-[#eedec0]">
+            <aside className="sm:col-span-4 border-b sm:border-b-0 sm:border-r-2 border-[#c89e64] p-2.5 sm:p-3 space-y-2 max-h-36 sm:max-h-none overflow-y-auto pixel-scroll bg-[#eedec0]">
               {Object.values(VILLAGERS).map((v) => {
                 const h = player.hearts[v.id] || 0;
                 const isMarried = player.marriedTo === v.id;
@@ -144,7 +144,7 @@ export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
                     key={v.id}
                     type="button"
                     onClick={() => handleSelectVillager(v.id)}
-                    className={`w-full flex items-center gap-3 p-2.5 rounded-lg border-2 text-left transition-colors cursor-pointer ${
+                    className={`w-full flex items-center gap-2.5 p-2 sm:p-2.5 rounded-lg border-2 text-left transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#fff7e6] border-[#c26d1f]'
                         : 'bg-[#f6ebd5] border-[#bfa074] hover:bg-[#fffaf0]'
@@ -154,7 +154,7 @@ export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
                       src={GENERATED_ART.portraits[v.id]}
                       alt={v.nameTh}
                       referrerPolicy="no-referrer"
-                      className="w-14 h-14 rounded-lg object-cover border-2 border-[#5a3820] pixelated shrink-0"
+                      className="w-11 h-11 sm:w-14 sm:h-14 rounded-lg object-cover border-2 border-[#5a3820] pixelated shrink-0"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
@@ -180,13 +180,13 @@ export const RomanceQuestModal: React.FC<RomanceQuestModalProps> = ({
             </aside>
 
             {/* Portrait & Romance Interaction Area */}
-            <section className="md:col-span-8 p-5 overflow-y-auto pixel-scroll space-y-4">
-              <div className="flex flex-col sm:flex-row gap-4 items-start">
+            <section className="sm:col-span-8 p-3.5 sm:p-5 overflow-y-auto pixel-scroll space-y-3 sm:space-y-4">
+              <div className="flex flex-row gap-3 sm:gap-4 items-start">
                 <img
                   src={GENERATED_ART.portraits[villager.id]}
                   alt={villager.nameTh}
                   referrerPolicy="no-referrer"
-                  className="w-36 h-36 rounded-xl object-cover border-3 border-[#5a3820] pixelated shrink-0 shadow-md"
+                  className="w-24 h-24 sm:w-32 sm:h-32 rounded-xl object-cover border-3 border-[#5a3820] pixelated shrink-0 shadow-md"
                 />
                 <div className="flex-1 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">

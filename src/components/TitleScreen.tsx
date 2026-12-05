@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Check, Play, RotateCcw, Sparkles, UserCheck, Users, X } from 'lucide-react';
+import { BookOpen, Check, Maximize2, Minimize2, Play, RotateCcw, Sparkles, UserCheck, Users, X } from 'lucide-react';
 import { SPRITE_BASE } from '../game/assets';
 import type { AccessoryStyle, CharacterId, HatStyle, OutfitStyle } from '../game/types';
+import { useViewportLayout } from '../game/useViewportLayout';
 import { CharacterPreview3D } from './CharacterPreview3D';
 import { FarmerAvatar } from './FarmerAvatar';
 
@@ -25,6 +26,7 @@ interface TitleScreenProps {
   ) => void;
   onContinueGame: () => void;
   onNewGame: () => void;
+  onToggleLandscapeFullscreen?: () => void;
 }
 
 const AVATAR_SWATCHES = ['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6', '#ec4899'];
@@ -44,8 +46,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onChangeAppearance,
   onContinueGame,
   onNewGame,
+  onToggleLandscapeFullscreen,
 }) => {
   const [panel, setPanel] = useState<'none' | 'setup' | 'guide'>('none');
+  const { isShortLandscape, isTouchDevice, isFullscreen } = useViewportLayout();
 
   const displayRoom = roomId.includes('::') ? roomId.split('::')[1] || 'sunvale-1' : roomId || 'sunvale-1';
   const characterLabel = characterId === 'farmer_female' ? 'ชาวไร่หญิง (Female Farmer)' : 'ชาวไร่ชาย (Male Farmer)';
@@ -74,10 +78,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }, [onContinueGame, panel]);
 
   return (
-    <main className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-4 sm:p-6 md:p-9">
+    <main
+      className={`fixed inset-0 z-20 pointer-events-none flex flex-col justify-between overflow-y-auto pixel-scroll ${
+        isShortLandscape
+          ? 'safe-area-hud gap-2'
+          : 'p-4 sm:p-6 md:p-9 pt-[max(1rem,var(--sat))] pb-[max(1rem,var(--sab))] pl-[max(1rem,var(--sal))] pr-[max(1rem,var(--sar))]'
+      }`}
+    >
       {/* Subtle left-side scrim so the live 3D farm world behind remains clearly visible */}
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="fixed inset-0 pointer-events-none"
         style={{
           background:
             'linear-gradient(95deg, rgba(20, 12, 6, 0.58) 0%, rgba(20, 12, 6, 0.22) 45%, rgba(20, 12, 6, 0.0) 100%)',
@@ -85,21 +95,39 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       />
 
       {/* Top Row: Left Timber Title Crest + Right Live World/Room Plaque */}
-      <div className="relative z-10 flex items-start justify-between gap-3">
-        <div className="pointer-events-auto wood-panel inline-flex items-center gap-3.5 px-4 sm:px-5 py-3 rounded-2xl border-4 border-[#3a200d] shadow-2xl">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-[#fff7e2] border-2 border-[#8d5b34] flex items-center justify-center shrink-0">
+      <div className="relative z-10 flex items-start justify-between gap-2 shrink-0">
+        <div
+          className={`pointer-events-auto wood-panel inline-flex items-center rounded-2xl border-[#3a200d] shadow-2xl ${
+            isShortLandscape ? 'gap-2.5 px-3 py-1.5 border-[3px]' : 'gap-3.5 px-4 sm:px-5 py-3 border-4'
+          }`}
+        >
+          <div
+            className={`rounded-xl bg-[#fff7e2] border-2 border-[#8d5b34] flex items-center justify-center shrink-0 ${
+              isShortLandscape ? 'w-9 h-9' : 'w-12 h-12 sm:w-14 sm:h-14'
+            }`}
+          >
             <img
               src={`${SPRITE_BASE}/building_farmhouse.png`}
               alt="Sunvale Harvest"
               referrerPolicy="no-referrer"
-              className="w-10 h-10 sm:w-12 sm:h-12 object-contain pixelated"
+              className={`object-contain pixelated ${
+                isShortLandscape ? 'w-7 h-7' : 'w-10 h-10 sm:w-12 sm:h-12'
+              }`}
             />
           </div>
           <div>
-            <h1 className="font-display text-2xl sm:text-4xl font-bold text-[#3f220d] leading-none tracking-tight">
+            <h1
+              className={`font-display font-bold text-[#3f220d] leading-none tracking-tight ${
+                isShortLandscape ? 'text-lg sm:text-xl' : 'text-2xl sm:text-4xl'
+              }`}
+            >
               หุบเขาแสงตะวัน 3D
             </h1>
-            <p className="font-display text-[11px] sm:text-xs font-bold tracking-wider text-[#92501e] mt-1">
+            <p
+              className={`font-display font-bold tracking-wider text-[#92501e] ${
+                isShortLandscape ? 'text-[9px] mt-0.5' : 'text-[11px] sm:text-xs mt-1'
+              }`}
+            >
               SUNVALE HARVEST · 3D FARMING LIFE SIMULATION
             </p>
           </div>
@@ -107,12 +135,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             src={`${SPRITE_BASE}/crop_moonflower_stage3.png`}
             alt=""
             referrerPolicy="no-referrer"
-            className="w-10 h-10 object-contain pixelated hidden sm:block shrink-0"
+            className={`w-10 h-10 object-contain pixelated shrink-0 ${isShortLandscape ? 'hidden' : 'hidden sm:block'}`}
           />
         </div>
 
-        <div className="pointer-events-auto hidden sm:flex flex-col items-end gap-1.5">
-          <div className="wood-panel rounded-xl px-3.5 py-2 text-right shadow-xl">
+        <div className="pointer-events-auto flex flex-col items-end gap-1.5 shrink-0">
+          {onToggleLandscapeFullscreen && (isTouchDevice || isShortLandscape) && (
+            <button
+              type="button"
+              onClick={onToggleLandscapeFullscreen}
+              className="wood-panel rounded-xl px-2.5 py-1.5 text-[11px] font-display font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center gap-1.5 shadow-lg cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-[#c2410c]" /> : <Maximize2 className="w-3.5 h-3.5 text-[#15803d]" />}
+              <span>{isFullscreen ? 'ออกเต็มจอ' : 'เล่นแนวนอนเต็มจอ'}</span>
+            </button>
+          )}
+          <div className={`wood-panel rounded-xl px-3 py-1.5 text-right shadow-xl ${isShortLandscape ? 'hidden md:block' : 'hidden sm:block'}`}>
             <div className="text-xs font-bold text-[#3f220d] flex items-center justify-end gap-1.5">
               <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#22c55e] border border-[#5a3820]" />
               <span>โลกฟาร์ม 3D สด · หุบเขาแสงตะวัน</span>
@@ -124,19 +162,27 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
       </div>
 
-      {/* Center-Left Vertical Wooden RPG Menu Stack */}
-      <section className="relative z-10 pointer-events-auto w-full max-w-[325px] sm:max-w-[345px] my-auto space-y-2.5">
+      {/* Center-Left Wooden RPG Menu Stack (compact 2-column grid in mobile landscape) */}
+      <section
+        className={`relative z-10 pointer-events-auto w-full my-auto ${
+          isShortLandscape
+            ? 'max-w-[580px] grid grid-cols-[225px_1fr] gap-2.5 items-stretch'
+            : 'max-w-[325px] sm:max-w-[345px] space-y-2.5'
+        }`}
+      >
         {/* Farmer Identity & Quick Gender Selector Card */}
-        <div className="wood-panel rounded-xl p-2.5 space-y-2 shadow-lg">
-          <div className="flex items-center gap-3">
+        <div className={`wood-panel rounded-xl shadow-lg flex flex-col justify-between ${isShortLandscape ? 'p-2 space-y-1.5' : 'p-2.5 space-y-2'}`}>
+          <div className="flex items-center gap-2.5">
             <div
-              className="w-14 h-14 rounded-lg border-2 border-[#5a3820] flex items-center justify-center shrink-0 overflow-hidden"
+              className={`rounded-lg border-2 border-[#5a3820] flex items-center justify-center shrink-0 overflow-hidden ${
+                isShortLandscape ? 'w-11 h-11' : 'w-14 h-14'
+              }`}
               style={{ backgroundColor: `${avatarColor}28` }}
             >
               <FarmerAvatar
                 shirtColor={avatarColor}
                 hatStyle={hatStyle === 'none' ? 'bandana' : hatStyle}
-                size={52}
+                size={isShortLandscape ? 42 : 52}
               />
             </div>
             <div className="min-w-0 flex-1">
@@ -176,73 +222,91 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
         </div>
 
-        {hasSavedGame ? (
-          <>
+        <div className={isShortLandscape ? 'flex flex-col justify-between gap-1.5' : 'space-y-2.5'}>
+          {hasSavedGame ? (
+            <div className={isShortLandscape ? 'grid grid-cols-2 gap-1.5' : 'space-y-2.5'}>
+              <button
+                type="button"
+                data-start="true"
+                onClick={onContinueGame}
+                className={`wood-btn w-full rounded-xl font-display font-bold tracking-wide flex items-center justify-center gap-2 cursor-pointer shadow-xl ${
+                  isShortLandscape ? 'py-2 px-3 text-sm col-span-2' : 'py-3.5 px-5 text-lg sm:text-xl gap-2.5'
+                }`}
+              >
+                <Play className={`${isShortLandscape ? 'w-4 h-4' : 'w-5 h-5'} fill-[#15803d] text-[#15803d]`} />
+                <span>เล่นต่อ (Continue)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onNewGame}
+                className={`wood-panel w-full rounded-xl font-display font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center cursor-pointer transition-colors ${
+                  isShortLandscape ? 'py-1.5 px-2.5 text-xs gap-1.5 col-span-2 justify-center' : 'py-2.5 px-4 text-sm sm:text-base gap-3'
+                }`}
+              >
+                <RotateCcw className={`${isShortLandscape ? 'w-3.5 h-3.5' : 'w-5 h-5'} text-[#c2410c] shrink-0`} />
+                <span>เริ่มเกมใหม่ (New Game)</span>
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
               data-start="true"
               onClick={onContinueGame}
-              className="wood-btn w-full py-3.5 px-5 rounded-xl font-display text-lg sm:text-xl font-bold tracking-wide flex items-center justify-center gap-2.5 cursor-pointer shadow-xl"
+              className={`wood-btn w-full rounded-xl font-display font-bold tracking-wide flex items-center justify-center cursor-pointer shadow-xl ${
+                isShortLandscape ? 'py-2.5 px-4 text-base gap-2' : 'py-3.5 px-5 text-lg sm:text-xl gap-2.5'
+              }`}
             >
-              <Play className="w-5 h-5 fill-[#15803d] text-[#15803d]" />
-              <span>เล่นต่อ (Continue)</span>
+              <Play className={`${isShortLandscape ? 'w-4 h-4' : 'w-5 h-5'} fill-[#15803d] text-[#15803d]`} />
+              <span>เริ่มเกมใหม่ (New Game)</span>
+            </button>
+          )}
+
+          <div className={isShortLandscape ? 'grid grid-cols-3 gap-1.5' : 'space-y-2.5'}>
+            <button
+              type="button"
+              onClick={() => setPanel('setup')}
+              className={`wood-panel w-full rounded-xl font-display font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center cursor-pointer transition-colors ${
+                isShortLandscape ? 'py-1.5 px-2 text-[11px] gap-1.5 justify-center text-center' : 'py-2.5 px-4 text-sm sm:text-base gap-3'
+              }`}
+            >
+              <UserCheck className={`${isShortLandscape ? 'w-4 h-4' : 'w-5 h-5'} text-[#92501e] shrink-0`} />
+              <span>{isShortLandscape ? 'ตัวละคร 3D' : 'เลือกตัวละคร 3D & แต่งตัว (หมุนดู 360°)'}</span>
             </button>
 
             <button
               type="button"
-              onClick={onNewGame}
-              className="wood-panel w-full py-2.5 px-4 rounded-xl font-display text-sm sm:text-base font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center gap-3 cursor-pointer transition-colors"
+              onClick={() => setPanel('setup')}
+              className={`wood-panel w-full rounded-xl font-display font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center cursor-pointer transition-colors ${
+                isShortLandscape ? 'py-1.5 px-2 text-[11px] gap-1.5 justify-center text-center' : 'py-2.5 px-4 text-sm sm:text-base gap-3'
+              }`}
             >
-              <RotateCcw className="w-5 h-5 text-[#c2410c] shrink-0" />
-              <span>เริ่มเกมใหม่ (New Game)</span>
+              <Users className={`${isShortLandscape ? 'w-4 h-4' : 'w-5 h-5'} text-[#0369a1] shrink-0`} />
+              <span>{isShortLandscape ? 'ชื่อ & ห้อง' : 'ตั้งชื่อ & ห้องออนไลน์ (Co-op)'}</span>
             </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            data-start="true"
-            onClick={onContinueGame}
-            className="wood-btn w-full py-3.5 px-5 rounded-xl font-display text-lg sm:text-xl font-bold tracking-wide flex items-center justify-center gap-2.5 cursor-pointer shadow-xl"
-          >
-            <Play className="w-5 h-5 fill-[#15803d] text-[#15803d]" />
-            <span>เริ่มเกมใหม่ (New Game)</span>
-          </button>
-        )}
 
-        <button
-          type="button"
-          onClick={() => setPanel('setup')}
-          className="wood-panel w-full py-2.5 px-4 rounded-xl font-display text-sm sm:text-base font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center gap-3 cursor-pointer transition-colors"
-        >
-          <UserCheck className="w-5 h-5 text-[#92501e] shrink-0" />
-          <span>เลือกตัวละคร 3D & แต่งตัว (หมุนดู 360°)</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setPanel('setup')}
-          className="wood-panel w-full py-2.5 px-4 rounded-xl font-display text-sm sm:text-base font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center gap-3 cursor-pointer transition-colors"
-        >
-          <Users className="w-5 h-5 text-[#0369a1] shrink-0" />
-          <span>ตั้งชื่อ & ห้องออนไลน์ (Co-op)</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setPanel('guide')}
-          className="wood-panel w-full py-2.5 px-4 rounded-xl font-display text-sm sm:text-base font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center gap-3 cursor-pointer transition-colors"
-        >
-          <BookOpen className="w-5 h-5 text-[#15803d] shrink-0" />
-          <span>คู่มือเกม 3D & วิธีเล่น</span>
-        </button>
+            <button
+              type="button"
+              onClick={() => setPanel('guide')}
+              className={`wood-panel w-full rounded-xl font-display font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center cursor-pointer transition-colors ${
+                isShortLandscape ? 'py-1.5 px-2 text-[11px] gap-1.5 justify-center text-center' : 'py-2.5 px-4 text-sm sm:text-base gap-3'
+              }`}
+            >
+              <BookOpen className={`${isShortLandscape ? 'w-4 h-4' : 'w-5 h-5'} text-[#15803d] shrink-0`} />
+              <span>{isShortLandscape ? 'คู่มือเล่น' : 'คู่มือเกม 3D & วิธีเล่น'}</span>
+            </button>
+          </div>
+        </div>
       </section>
 
       {/* Bottom Hint Bar */}
-      <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-medium text-[#fff9e8] drop-shadow-[0_2px_3px_rgba(0,0,0,0.92)]">
+      <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-sm font-medium text-[#fff9e8] drop-shadow-[0_2px_3px_rgba(0,0,0,0.92)] shrink-0">
         <span>ยินดีต้อนรับสู่โลกฟาร์ม 3 มิติสุดอบอุ่น ♥</span>
-        <span className="hidden md:inline text-xs text-[#fde68a]">
-          WASD เดิน · Shift วิ่ง · Space กระโดด · E ใช้เครื่องมือ/เข้าบ้าน/คุย · Q/R หมุนกล้อง · ล้อเมาส์ซูม
-        </span>
+        {!isShortLandscape && (
+          <span className="hidden md:inline text-xs text-[#fde68a]">
+            WASD เดิน · Shift วิ่ง · Space กระโดด · E ใช้เครื่องมือ/เข้าบ้าน/คุย · Q/R หมุนกล้อง · ล้อเมาส์ซูม
+          </span>
+        )}
       </footer>
 
       {/* Modal 1: 3D Character Selection Studio, Customization & Co-op Room */}
@@ -302,7 +366,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       outfitStyle={outfitStyle}
                       accessory={accessory}
                       animState="idle"
-                      className="w-full h-52 rounded-lg bg-gradient-to-b from-[#dbeafe] via-[#ecfccb] to-[#d9f99d] border border-[#b58b57]"
+                      className={`w-full rounded-lg bg-gradient-to-b from-[#dbeafe] via-[#ecfccb] to-[#d9f99d] border border-[#b58b57] ${
+                        isShortLandscape ? 'h-32' : 'h-52'
+                      }`}
                     />
                     <div className="mt-2.5 flex items-center justify-between gap-2">
                       <div>
@@ -349,7 +415,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       outfitStyle={outfitStyle}
                       accessory={accessory}
                       animState="idle"
-                      className="w-full h-52 rounded-lg bg-gradient-to-b from-[#fce7f3] via-[#fef9c3] to-[#dcfce7] border border-[#b58b57]"
+                      className={`w-full rounded-lg bg-gradient-to-b from-[#fce7f3] via-[#fef9c3] to-[#dcfce7] border border-[#b58b57] ${
+                        isShortLandscape ? 'h-32' : 'h-52'
+                      }`}
                     />
                     <div className="mt-2.5 flex items-center justify-between gap-2">
                       <div>

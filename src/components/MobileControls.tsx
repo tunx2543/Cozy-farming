@@ -1,25 +1,25 @@
 import React, { useRef, useState } from 'react';
-import { Backpack, Footprints, MessageCircle, RotateCcw, RotateCw, Sparkles, ArrowUp } from 'lucide-react';
+import { ArrowUp, Footprints, MessageCircle, RotateCcw, RotateCw, Sparkles } from 'lucide-react';
 
 interface MobileControlsProps {
   isRunning: boolean;
+  isShortLandscape?: boolean;
   actionLabel?: string;
   onJoystickMove: (x: number, y: number) => void;
   onAction: () => void;
   onJump: () => void;
   onToggleRun: () => void;
-  onOpenBag: () => void;
   onRotateCamera: (deltaYaw: number) => void;
 }
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
   isRunning,
+  isShortLandscape = false,
   actionLabel = 'ใช้งาน',
   onJoystickMove,
   onAction,
   onJump,
   onToggleRun,
-  onOpenBag,
   onRotateCamera,
 }) => {
   const baseRef = useRef<HTMLDivElement | null>(null);
@@ -55,9 +55,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-20 sm:bottom-24 z-30 pointer-events-none flex items-end justify-between px-3 sm:px-6 select-none">
+    <div
+      className={`fixed inset-x-0 z-30 pointer-events-none flex items-end justify-between select-none pl-[max(0.5rem,var(--sal))] pr-[max(0.5rem,var(--sar))] ${
+        isShortLandscape
+          ? 'bottom-1.5 pb-[max(0.2rem,var(--sab))]'
+          : 'bottom-[74px] sm:bottom-[82px] px-3 sm:px-6'
+      }`}
+    >
       {/* Left Virtual Thumbstick */}
-      <div className="pointer-events-auto flex flex-col items-center gap-1.5">
+      <div className="pointer-events-auto flex flex-col items-center gap-1">
         <div
           ref={baseRef}
           onPointerDown={(e) => {
@@ -77,91 +83,103 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             if (pointerIdRef.current === e.pointerId) resetStick();
           }}
           aria-label="จอยสติ๊กเดิน"
-          className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-[#2c1708]/75 border-[3px] border-[#d8be90] shadow-xl touch-none flex items-center justify-center"
+          className={`relative rounded-full bg-[#2c1708]/72 border-[3px] border-[#d8be90] shadow-xl touch-none flex items-center justify-center ${
+            isShortLandscape ? 'w-[94px] h-[94px]' : 'w-26 h-26 sm:w-30 sm:h-30'
+          }`}
         >
-          <div className="w-20 h-20 rounded-full border border-dashed border-[#f5d08a]/35 pointer-events-none" />
           <div
-            className="absolute w-12 h-12 rounded-full bg-gradient-to-b from-[#fce09b] to-[#d97706] border-2 border-[#4d2c14] shadow-lg pointer-events-none"
+            className={`rounded-full border border-dashed border-[#f5d08a]/35 pointer-events-none ${
+              isShortLandscape ? 'w-14 h-14' : 'w-18 h-18'
+            }`}
+          />
+          <div
+            className={`absolute rounded-full bg-gradient-to-b from-[#fce09b] to-[#d97706] border-2 border-[#4d2c14] shadow-lg pointer-events-none ${
+              isShortLandscape ? 'w-10 h-10' : 'w-11 h-11 sm:w-12 sm:h-12'
+            }`}
             style={{
               transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
             }}
           />
         </div>
-        <span className="text-[10px] font-bold text-[#fff8e1] bg-[#2c1708]/80 px-2 py-0.5 rounded-full border border-[#8d5b34]">
-          ลากเพื่อเดิน
-        </span>
+        {!isShortLandscape && (
+          <span className="text-[10px] font-bold text-[#fff8e1] bg-[#2c1708]/80 px-2 py-0.5 rounded-full border border-[#8d5b34]">
+            ลากเพื่อเดิน
+          </span>
+        )}
       </div>
 
-      {/* Right Action Cluster + Camera Turn */}
-      <div className="pointer-events-auto flex flex-col items-end gap-2">
+      {/* Right Action Cluster + Camera Turn (compact so it never overlaps dock or hotbar) */}
+      <div className={`pointer-events-auto flex flex-col items-end ${isShortLandscape ? 'gap-1.5' : 'gap-2'}`}>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => onRotateCamera(-0.45)}
             aria-label="หมุนกล้องซ้าย"
-            className="w-10 h-10 rounded-full bg-[#3b2210]/90 border-2 border-[#d8be90] text-[#fff8e1] flex items-center justify-center active:scale-95 shadow-md touch-manipulation cursor-pointer"
+            className={`rounded-full bg-[#3b2210]/88 border-2 border-[#d8be90] text-[#fff8e1] flex items-center justify-center active:scale-95 shadow-md touch-manipulation cursor-pointer ${
+              isShortLandscape ? 'w-8 h-8' : 'w-9 h-9'
+            }`}
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => onRotateCamera(0.45)}
             aria-label="หมุนกล้องขวา"
-            className="w-10 h-10 rounded-full bg-[#3b2210]/90 border-2 border-[#d8be90] text-[#fff8e1] flex items-center justify-center active:scale-95 shadow-md touch-manipulation cursor-pointer"
+            className={`rounded-full bg-[#3b2210]/88 border-2 border-[#d8be90] text-[#fff8e1] flex items-center justify-center active:scale-95 shadow-md touch-manipulation cursor-pointer ${
+              isShortLandscape ? 'w-8 h-8' : 'w-9 h-9'
+            }`}
           >
-            <RotateCw className="w-4 h-4" />
+            <RotateCw className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 items-end">
-          <button
-            type="button"
-            onClick={onOpenBag}
-            aria-label="เปิดกระเป๋า"
-            className="w-12 h-12 rounded-full bg-[#f4dbb0] border-[3px] border-[#6b3e1b] text-[#3b200d] flex flex-col items-center justify-center shadow-lg active:scale-95 touch-manipulation cursor-pointer"
-          >
-            <Backpack className="w-4 h-4" />
-            <span className="text-[9px] font-bold leading-none mt-0.5">กระเป๋า</span>
-          </button>
+        <div className="flex items-end gap-1.5">
+          <div className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleRun}
+              aria-label="สลับวิ่ง/เดิน"
+              className={`rounded-full border-[2.5px] flex flex-col items-center justify-center shadow-lg active:scale-95 touch-manipulation cursor-pointer ${
+                isShortLandscape ? 'w-10 h-10' : 'w-11 h-11'
+              } ${
+                isRunning
+                  ? 'bg-[#16a34a] border-[#14532d] text-white'
+                  : 'bg-[#f4dbb0] border-[#6b3e1b] text-[#3b200d]'
+              }`}
+            >
+              <Footprints className="w-3.5 h-3.5" />
+              <span className="text-[8px] font-bold leading-none mt-0.5">
+                {isRunning ? 'วิ่ง' : 'เดิน'}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onToggleRun}
-            aria-label="สลับวิ่ง/เดิน"
-            className={`w-12 h-12 rounded-full border-[3px] flex flex-col items-center justify-center shadow-lg active:scale-95 touch-manipulation cursor-pointer ${
-              isRunning
-                ? 'bg-[#16a34a] border-[#14532d] text-white'
-                : 'bg-[#f4dbb0] border-[#6b3e1b] text-[#3b200d]'
-            }`}
-          >
-            <Footprints className="w-4 h-4" />
-            <span className="text-[9px] font-bold leading-none mt-0.5">
-              {isRunning ? 'วิ่ง' : 'เดิน'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onJump}
-            aria-label="กระโดด"
-            className="w-12 h-12 rounded-full bg-[#38bdf8] border-[3px] border-[#0c4a6e] text-[#082f49] flex flex-col items-center justify-center shadow-lg active:scale-95 touch-manipulation cursor-pointer"
-          >
-            <ArrowUp className="w-4 h-4" />
-            <span className="text-[9px] font-bold leading-none mt-0.5">โดด</span>
-          </button>
+            <button
+              type="button"
+              onClick={onJump}
+              aria-label="กระโดด"
+              className={`rounded-full bg-[#38bdf8] border-[2.5px] border-[#0c4a6e] text-[#082f49] flex flex-col items-center justify-center shadow-lg active:scale-95 touch-manipulation cursor-pointer ${
+                isShortLandscape ? 'w-10 h-10' : 'w-11 h-11'
+              }`}
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+              <span className="text-[8px] font-bold leading-none mt-0.5">โดด</span>
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={onAction}
             aria-label={actionLabel}
-            className="w-16 h-16 rounded-full bg-gradient-to-b from-[#fde047] to-[#d97706] border-[3px] border-[#4d2c14] text-[#2c1708] flex flex-col items-center justify-center shadow-xl active:scale-95 touch-manipulation cursor-pointer"
+            className={`rounded-full bg-gradient-to-b from-[#fde047] to-[#d97706] border-[3px] border-[#4d2c14] text-[#2c1708] flex flex-col items-center justify-center shadow-xl active:scale-95 touch-manipulation cursor-pointer ${
+              isShortLandscape ? 'w-[60px] h-[60px]' : 'w-16 h-16'
+            }`}
           >
             {actionLabel.includes('คุย') ? (
-              <MessageCircle className="w-5 h-5" />
+              <MessageCircle className={isShortLandscape ? 'w-4 h-4' : 'w-5 h-5'} />
             ) : (
-              <Sparkles className="w-5 h-5" />
+              <Sparkles className={isShortLandscape ? 'w-4 h-4' : 'w-5 h-5'} />
             )}
-            <span className="text-[10px] font-display font-bold leading-tight mt-0.5 text-center px-1 truncate max-w-[58px]">
+            <span className="text-[9px] font-display font-bold leading-tight mt-0.5 text-center px-1 truncate max-w-[54px]">
               {actionLabel}
             </span>
           </button>

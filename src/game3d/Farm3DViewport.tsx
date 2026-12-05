@@ -1458,26 +1458,63 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         if (document.hidden) clearHeldInputs();
       };
 
-      let dragActive = false;
+      const activePointers = new Map<number, { x: number; y: number }>();
+      let primaryPointerId: number | null = null;
       let dragMoved = false;
       let dragStartX = 0;
       let dragStartY = 0;
       let prevDragX = 0;
       let prevDragY = 0;
+      let pinchLastDist: number | null = null;
       const raycaster = new THREE.Raycaster();
       const ndc = new THREE.Vector2();
 
+      const getPinchDistance = (): number | null => {
+        if (activePointers.size < 2) return null;
+        const pts = Array.from(activePointers.values());
+        return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      };
+
       const onPointerDown = (e: PointerEvent) => {
         if (propsRef.current.mode !== 'playing' || propsRef.current.paused) return;
-        dragActive = true;
-        dragMoved = false;
-        dragStartX = e.clientX;
-        dragStartY = e.clientY;
-        prevDragX = e.clientX;
-        prevDragY = e.clientY;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1) {
+          primaryPointerId = e.pointerId;
+          dragMoved = false;
+          dragStartX = e.clientX;
+          dragStartY = e.clientY;
+          prevDragX = e.clientX;
+          prevDragY = e.clientY;
+          pinchLastDist = null;
+        } else if (activePointers.size === 2) {
+          dragMoved = true;
+          primaryPointerId = null;
+          pinchLastDist = getPinchDistance();
+        }
       };
       const onPointerMove = (e: PointerEvent) => {
-        if (!dragActive) return;
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size >= 2) {
+          const dist = getPinchDistance();
+          if (dist !== null && pinchLastDist !== null && propsRef.current.onCameraZoomChange) {
+            const deltaDist = dist - pinchLastDist;
+            if (Math.abs(deltaDist) > 1) {
+              const nextZoom = THREE.MathUtils.clamp(
+                propsRef.current.cameraZoom + deltaDist * 0.004,
+                0.65,
+                1.65
+              );
+              propsRef.current.onCameraZoomChange(Number(nextZoom.toFixed(2)));
+            }
+          }
+          pinchLastDist = dist;
+          dragMoved = true;
+          return;
+        }
+
+        if (primaryPointerId !== e.pointerId) return;
         const dx = e.clientX - prevDragX;
         const dy = e.clientY - prevDragY;
         if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 7) {
@@ -1491,9 +1528,16 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         prevDragY = e.clientY;
       };
       const onPointerUp = (e: PointerEvent) => {
-        if (!dragActive) return;
-        dragActive = false;
-        if (dragMoved) return;
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) {
+          pinchLastDist = null;
+        }
+        const wasPrimary = primaryPointerId === e.pointerId;
+        if (activePointers.size === 0) {
+          primaryPointerId = null;
+        }
+        if (!wasPrimary || dragMoved || e.type === 'pointercancel') return;
         if (propsRef.current.mode !== 'playing' || propsRef.current.paused) return;
 
         // Raycast click against ground or interior floor
@@ -1622,17 +1666,26 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       renderer.domElement.addEventListener('pointerdown', onPointerDown);
       window.addEventListener('pointermove', onPointerMove);
       window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
       renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
       const onResize = () => {
         if (!container) return;
-        const w = container.clientWidth || window.innerWidth;
-        const h = container.clientHeight || window.innerHeight;
+        const w = Math.max(1, container.clientWidth || window.innerWidth);
+        const h = Math.max(1, container.clientHeight || window.innerHeight);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
       };
+      const onOrientationResize = () => {
+        onResize();
+        window.setTimeout(onResize, 180);
+      };
+      const resizeObserver =
+        typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => onResize()) : null;
+      resizeObserver?.observe(container);
       window.addEventListener('resize', onResize);
+      window.addEventListener('orientationchange', onOrientationResize);
 
       // Helper to resolve current context prompt
       const computeContextPrompt = (): ContextPrompt | null => {
@@ -2669,8 +2722,11 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
         renderer.domElement.removeEventListener('wheel', onWheel);
+        resizeObserver?.disconnect();
         window.removeEventListener('resize', onResize);
+        window.removeEventListener('orientationchange', onOrientationResize);
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
         playerRig.dispose?.();
