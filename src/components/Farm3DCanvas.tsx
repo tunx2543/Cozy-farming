@@ -65,17 +65,18 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,paused,camer
   let raf=0,last=performance.now();
   const frame=(now:number)=>{const dt=Math.min(.05,(now-last)/1000);last=now;const p=props.current,r=p.room;
    if(r&&!p.paused){const k=keys.current;let dx=Number(k.has('d')||k.has('arrowright'))-Number(k.has('a')||k.has('arrowleft')),dy=Number(k.has('s')||k.has('arrowdown'))-Number(k.has('w')||k.has('arrowup'));if(dx||dy){const len=Math.hypot(dx,dy);dx/=len;dy/=len;const nx=Math.max(.25,Math.min(r.width-.25,pos.current.x+dx*dt*3.1)),ny=Math.max(.25,Math.min(r.height-.25,pos.current.y+dy*dt*3.1));const tile=r.tiles.find(t=>t.x===Math.floor(nx)&&t.y===Math.floor(ny));if(tile&&tile.kind!=='water'&&tile.kind!=='building'){pos.current.x=nx;pos.current.y=ny;}pos.current.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');p.onPlayerMove(pos.current.x,pos.current.y,pos.current.dir);}}
-   const verts:number[]=[];const draw=(x:number,y:number,z:number,w:number,h:number,d:number)=>box(verts,x,y,z,w,h,d);
-   const tiles=r?.tiles||[];for(const t of tiles){const x=t.x,z=t.y;let color:V3=t.kind==='water'?[.24,.55,.69]:t.kind==='path'?[.66,.52,.34]:t.kind==='farmable'?[.43,.29,.17]:t.kind==='plaza'?[.67,.59,.42]:[.35,.57,.29];draw(x+.5,-.12,z+.5,.98,.18,.98);gl.uniform3fv(loc.tint,color);uploadDraw(verts);verts.length=0;
-    if(t.tilled||t.crop){draw(x+.5,.015,z+.5,.72,.04,.72);gl.uniform3f(loc.tint,.28,.18,.1);uploadDraw(verts);verts.length=0;}
-    if(t.buildingId){draw(x+.5,.12,z+.5,.9,.7,.9);gl.uniform3f(loc.tint,.77,.61,.39);uploadDraw(verts);verts.length=0;draw(x+.5,.82,z+.5,1.05,.48,1.05);gl.uniform3f(loc.tint,.57,.25,.18);uploadDraw(verts);verts.length=0;}
-    if(t.kind==='tree'){draw(x+.5,.08,z+.5,.24,1.1,.24);gl.uniform3f(loc.tint,.34,.22,.12);uploadDraw(verts);verts.length=0;draw(x+.5,1.0,z+.5,.9,.95,.9);gl.uniform3f(loc.tint,.19,.43,.22);uploadDraw(verts);verts.length=0;}
+   const calls:{data:number[];color:V3}[]=[];let verts:number[]=[];const draw=(x:number,y:number,z:number,w:number,h:number,d:number)=>{verts=[];box(verts,x,y,z,w,h,d);};const submit=(color:V3)=>{calls.push({data:verts,color});};
+   const tiles=r?.tiles||[];for(const t of tiles){const x=t.x,z=t.y;let color:V3=t.kind==='water'?[.24,.55,.69]:t.kind==='path'?[.66,.52,.34]:t.kind==='farmable'?[.43,.29,.17]:t.kind==='plaza'?[.67,.59,.42]:[.35,.57,.29];draw(x+.5,-.12,z+.5,.98,.18,.98);submit(color);
+    if(t.tilled||t.crop){draw(x+.5,.015,z+.5,.72,.04,.72);submit([.28,.18,.1]);}
+    if(t.buildingId){draw(x+.5,.12,z+.5,.9,.7,.9);submit([.77,.61,.39]);draw(x+.5,.82,z+.5,1.05,.48,1.05);submit([.57,.25,.18]);}
+    if(t.kind==='tree'){draw(x+.5,.08,z+.5,.24,1.1,.24);submit([.34,.22,.12]);draw(x+.5,1.0,z+.5,.9,.95,.9);submit([.19,.43,.22]);}
    }
-   if(r)for(const a of r.animals){draw(a.x+.5,.04,a.y+.5,.45,.42,.55);gl.uniform3f(loc.tint,a.kind==='chicken'?.94:.88,.82,.68);uploadDraw(verts);verts.length=0;draw(a.x+.5,.35,a.y+.5,.25,.25,.25);gl.uniform3f(loc.tint,.95,.86,.72);uploadDraw(verts);verts.length=0;}
-   const px=pos.current.x,pz=pos.current.y;const mesh=model.current;if(mesh.length){const scale=.55;for(let i=0;i<mesh.length;i+=3)verts.push(mesh[i]*scale+px,mesh[i+1]*scale,pz+mesh[i+2]*scale); }else{draw(px,.03,pz,.42,.72,.34);gl.uniform3f(loc.tint,.23,.43,.72);uploadDraw(verts);verts.length=0;draw(px,.76,pz,.38,.38,.38);gl.uniform3f(loc.tint,.88,.68,.48);uploadDraw(verts);verts.length=0;draw(px,1.08,pz,.48,.12,.48);gl.uniform3f(loc.tint,.83,.61,.2);uploadDraw(verts);verts.length=0;}
-   if(mesh.length){gl.uniform3f(loc.tint,.83,.67,.48);uploadDraw(verts);verts.length=0;}
-   gl.uniform2f(loc.camera,px,pz);gl.uniform1f(loc.zoom,Math.max(.65,Math.min(1.8,p.cameraZoom||1)));gl.uniform1f(loc.angle,0);gl.uniform2f(loc.resolution,canvas.width,canvas.height);
+   if(r)for(const a of r.animals){draw(a.x+.5,.04,a.y+.5,.45,.42,.55);submit([a.kind==='chicken'?.94:.88,.82,.68]);draw(a.x+.5,.35,a.y+.5,.25,.25,.25);submit([.95,.86,.72]);}
+   const px=pos.current.x,pz=pos.current.y;const mesh=model.current;if(mesh.length){const scale=.55;for(let i=0;i<mesh.length;i+=3)verts.push(mesh[i]*scale+px,mesh[i+1]*scale,pz+mesh[i+2]*scale); }else{draw(px,.03,pz,.42,.72,.34);submit([.23,.43,.72]);draw(px,.76,pz,.38,.38,.38);submit([.88,.68,.48]);draw(px,1.08,pz,.48,.12,.48);submit([.83,.61,.2]);}
+   if(mesh.length){submit([.83,.67,.48]);}
+   gl.useProgram(program!);gl.uniform2f(loc.camera,px,pz);gl.uniform1f(loc.zoom,Math.max(.65,Math.min(1.8,p.cameraZoom||1)));gl.uniform1f(loc.angle,0);gl.uniform2f(loc.resolution,canvas.width,canvas.height);
    gl.clearColor(.55,.72,.48,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+   for(const call of calls){gl.uniform3fv(loc.tint,call.color);uploadDraw(call.data);}
    // Scene is rebuilt each frame to keep tile edits and multiplayer state live.
    raf=requestAnimationFrame(frame);
   };
