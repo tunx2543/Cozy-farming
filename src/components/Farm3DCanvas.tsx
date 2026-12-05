@@ -69,8 +69,8 @@ function parseObj(text:string):MeshPart[]{
 }
 export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayers,paused,cameraZoom=1,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract})=>{
  const canvasRef=useRef<HTMLCanvasElement>(null),pos=useRef({x:7.5,y:8.5,dir:'down' as 'down'|'up'|'left'|'right'}),keys=useRef(new Set<string>()),model=useRef<MeshPart[]>([]),houseModel=useRef<MeshPart[]>([]),chickenModel=useRef<MeshPart[]>([]);
- const props=useRef({room,player,onlinePlayers,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract});
- props.current={room,player,onlinePlayers,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract};
+ const props=useRef({room,player,onlinePlayers,paused,isRunning,timeOfDay,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract});
+ props.current={room,player,onlinePlayers,paused,isRunning,timeOfDay,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract};
  useEffect(()=>{const load=async(path:string,target:React.MutableRefObject<MeshPart[]>)=>{try{const response=await fetch(path);if(!response.ok)throw Error(path);target.current=parseObj(await response.text());}catch{target.current=[];}};void load('/assets/models/farmer_lowpoly.obj',model);void load('/assets/models/farmhouse_lowpoly.obj',houseModel);void load('/assets/models/chicken_lowpoly.obj',chickenModel);},[]);
  useEffect(()=>{
   const canvas=canvasRef.current;if(!canvas)return;const gl=canvas.getContext('webgl',{antialias:true,alpha:false}) as WebGLRenderingContext | null;if(!gl)return;const context:WebGLRenderingContext=gl;
@@ -83,7 +83,7 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
   let raf=0,last=performance.now(),lastMove=0,insideHouse=false;
   const interact=()=>{const p=pos.current,r=props.current.room;if(!r)return;if(insideHouse){insideHouse=false;return;}const tx=Math.floor(p.x+(p.dir==='right'?1:p.dir==='left'?-1:0)),ty=Math.floor(p.y+(p.dir==='down'?1:p.dir==='up'?-1:0));const tile=r.tiles.find(t=>t.x===tx&&t.y===ty);if(tile?.buildingId){insideHouse=true;return;}const villager=Object.values(VILLAGERS).find((v,index)=>{const q=villagerPosition(v,index,performance.now(),r.width,r.height);return Math.hypot(q.x-tx,q.y-ty)<1.2;});if(villager){props.current.onVillagerInteract(villager.id);return;}const animal=r.animals.find(a=>Math.hypot(a.x-tx,a.y-ty)<1.2);if(animal)props.current.onAnimalInteract(animal);else props.current.onTileInteract(tx,ty);};
   const frame=(now:number)=>{const dt=Math.min(.05,(now-last)/1000);last=now;const p=props.current,r=p.room;
-   if(r&&!p.paused&&!insideHouse){const k=keys.current;let dx=Number(k.has('d')||k.has('arrowright'))-Number(k.has('a')||k.has('arrowleft')),dy=Number(k.has('s')||k.has('arrowdown'))-Number(k.has('w')||k.has('arrowup'));if(dx||dy){const len=Math.hypot(dx,dy);dx/=len;dy/=len;const nx=Math.max(.25,Math.min(r.width-.25,pos.current.x+dx*dt*3.1)),ny=Math.max(.25,Math.min(r.height-.25,pos.current.y+dy*dt*3.1));const tile=r.tiles.find(t=>t.x===Math.floor(nx)&&t.y===Math.floor(ny));if(tile&&tile.kind!=='water'&&tile.kind!=='building'){pos.current.x=nx;pos.current.y=ny;}pos.current.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');if(now-lastMove>100){lastMove=now;p.onPlayerMove(pos.current.x,pos.current.y,pos.current.dir);}}}
+   if(r&&!p.paused&&!insideHouse){const k=keys.current;let dx=Number(k.has('d')||k.has('arrowright'))-Number(k.has('a')||k.has('arrowleft')),dy=Number(k.has('s')||k.has('arrowdown'))-Number(k.has('w')||k.has('arrowup'));if(dx||dy){const len=Math.hypot(dx,dy);dx/=len;dy/=len;const moveSpeed=p.isRunning?5.0:3.1;const nx=Math.max(.25,Math.min(r.width-.25,pos.current.x+dx*dt*moveSpeed)),ny=Math.max(.25,Math.min(r.height-.25,pos.current.y+dy*dt*moveSpeed));const tile=r.tiles.find(t=>t.x===Math.floor(nx)&&t.y===Math.floor(ny));if(tile&&tile.kind!=='water'&&tile.kind!=='building'){pos.current.x=nx;pos.current.y=ny;}pos.current.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');if(now-lastMove>100){lastMove=now;p.onPlayerMove(pos.current.x,pos.current.y,pos.current.dir);}}}
    const calls:{data:number[];color:V3}[]=[];let verts:number[]=[];const addMesh=(mesh:MeshPart[],x:number,y:number,z:number,scale:number,color:V3)=>{for(const part of mesh){const data:number[]=[];for(let i=0;i<part.data.length;i+=3)data.push(part.data[i]*scale+x,part.data[i+1]*scale+y,part.data[i+2]*scale+z);calls.push({data,color:part.color||color});}};const draw=(x:number,y:number,z:number,w:number,h:number,d:number)=>{verts=[];box(verts,x,y,z,w,h,d);};const submit=(color:V3)=>{calls.push({data:verts,color});};
    const person=(x:number,z:number,phase:number,shirt:V3,skin:V3,hair:V3,walking:boolean)=>{
     const swing=walking?Math.sin(phase)*.22:Math.sin(phase*.25)*.015;
@@ -103,6 +103,7 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
     part([x-.25-swing,.43+bob,z-.015],[x-.26-swing,.34+bob,z-.045],.09,.10,skin);
     part([x+.25+swing,.43+bob,z-.015],[x+.26+swing,.34+bob,z-.045],.09,.10,skin);
    };
+   const px=pos.current.x,pz=pos.current.y;
    if(insideHouse){
     // A self-contained cozy cabin interior; gameplay state remains untouched.
     const cx=px,cz=pz;
@@ -132,8 +133,8 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
     if(t.kind==='tree'){draw(x+.5,.08,z+.5,.24,1.1,.24);submit([.34,.22,.12]);draw(x+.5,1.0,z+.5,.9,.95,.9);submit([.19,.43,.22]);}
    }
    if(r)for(const a of r.animals){if(a.kind==='chicken'&&chickenModel.current.length)addMesh(chickenModel.current,a.x+.5,0,a.y+.5,.55,[.94,.84,.68]);else{draw(a.x+.5,.04,a.y+.5,.45,.42,.55);submit([a.kind==='chicken'?.94:.88,.82,.68]);draw(a.x+.5,.35,a.y+.5,.25,.25,.25);submit([.95,.86,.72]);}}
-   const px=pos.current.x,pz=pos.current.y;const moving=keys.current.size>0&&!insideHouse;person(px,pz,now/135,[.30,.55,.78],[.91,.69,.51],[.24,.14,.09],moving);
-   if(r){for(const other of p.onlinePlayers){if(other.id===p.player.playerId)continue;const bob=Math.sin(now/180+other.x)*.035;draw(other.x,.03+bob,other.y,.38,.7,.32);submit([.22,.48,.72]);draw(other.x,.75+bob,other.y,.34,.34,.34);submit([.88,.69,.51]);draw(other.x-.075,.83+bob,other.y-.17,.045,.055,.025);submit([.12,.10,.09]);draw(other.x+.075,.83+bob,other.y-.17,.045,.055,.025);submit([.12,.10,.09]);}
+   const moving=keys.current.size>0&&!insideHouse;person(px,pz,now/(p.isRunning?88:135),[.30,.55,.78],[.91,.69,.51],[.24,.14,.09],moving);
+   if(r){for(const other of p.onlinePlayers){if(other.id===p.player.playerId)continue;person(other.x,other.y,now/155+other.x,[.22,.48,.72],[.88,.69,.51],[.18,.12,.09],false);}
     for(const [index,villager] of Object.values(VILLAGERS).entries()){
       // Each villager follows a gentle, deterministic daily walking loop around their home.
       const phase=now/4200+index*2.17;
