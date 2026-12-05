@@ -14,7 +14,7 @@ import type {
   WeatherType,
   WorldMapId,
 } from '../game/types';
-import { WORLD_MAPS } from '../game/worldMaps';
+import { WORLD_MAPS, WORLD_MAP_ROUTES } from '../game/worldMaps';
 import {
   createHumanoidRig,
   getNpcAppearance,
@@ -128,19 +128,8 @@ interface PortalDef {
   accentColor: string;
 }
 
-// Explicit valley route graph. Each exit has a deliberate destination instead of
-// cycling through biome IDs, so the signposts, portal labels and travel flow stay predictable.
-const PORTAL_ROUTES: Record<WorldMapId, { north: WorldMapId; east: WorldMapId; south: WorldMapId }> = {
-  meadow: { north: 'whisperwood', east: 'goldenfield', south: 'moonlake' },
-  whisperwood: { north: 'frostpeak', east: 'suncoast', south: 'meadow' },
-  moonlake: { north: 'meadow', east: 'suncoast', south: 'goldenfield' },
-  goldenfield: { north: 'frostpeak', east: 'suncoast', south: 'meadow' },
-  frostpeak: { north: 'suncoast', east: 'goldenfield', south: 'whisperwood' },
-  suncoast: { north: 'frostpeak', east: 'moonlake', south: 'goldenfield' },
-};
-
 function getPortalsForMap(mapId: WorldMapId): PortalDef[] {
-  const routes = PORTAL_ROUTES[mapId] || PORTAL_ROUTES.meadow;
+  const routes = WORLD_MAP_ROUTES[mapId] || WORLD_MAP_ROUTES.meadow;
   const getMeta = (id: WorldMapId) => WORLD_MAPS.find((m) => m.id === id) || WORLD_MAPS[0];
 
   return [
