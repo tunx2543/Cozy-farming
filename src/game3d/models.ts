@@ -828,77 +828,99 @@ export function createTreeModel(
   const group = new THREE.Group();
   const barkMat = new THREE.MeshStandardMaterial({
     map: tex.getBark(variant === 'palm' ? '#8c6239' : '#633e22'),
-    roughness: 0.88,
+    roughness: 0.9,
   });
+  const addMesh = (mesh: THREE.Mesh, x: number, y: number, z: number) => {
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
 
   if (variant === 'pine') {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 1.6, 8), barkMat);
-    trunk.position.y = 0.8;
-    const leafHex = season === 'winter' ? '#cbd5e1' : '#1e5631';
-    const leafMat = new THREE.MeshStandardMaterial({ map: tex.getFoliage(leafHex), roughness: 0.85 });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 2.25, 12), barkMat);
+    trunk.position.y = 1.12;
+    addMesh(trunk, 0, 1.12, 0);
+    const leafHex = season === 'winter' ? '#dbeafe' : '#245b38';
+    const leafMat = new THREE.MeshStandardMaterial({ map: tex.getFoliage(leafHex), roughness: 0.92 });
     [
-      { y: 1.9, r: 1.25, h: 1.6 },
-      { y: 2.9, r: 0.95, h: 1.4 },
-      { y: 3.75, r: 0.62, h: 1.1 },
-    ].forEach((tier) => {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(tier.r, tier.h, 10), leafMat);
+      { y: 1.65, r: 1.28, h: 1.75 },
+      { y: 2.55, r: 1.02, h: 1.62 },
+      { y: 3.35, r: 0.74, h: 1.42 },
+      { y: 4.02, r: 0.42, h: 1.02 },
+    ].forEach((tier, index) => {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(tier.r, tier.h, 14, 3), leafMat);
       cone.position.y = tier.y;
-      group.add(cone);
+      cone.rotation.y = index * 0.38;
+      addMesh(cone, 0, tier.y, 0);
     });
-    group.add(trunk);
   } else if (variant === 'palm') {
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0.15, 1.4, 0.05),
-      new THREE.Vector3(0.32, 2.9, 0.1),
+      new THREE.Vector3(0.1, 1.35, 0.04),
+      new THREE.Vector3(0.28, 2.8, 0.1),
     ]);
-    const trunk = new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.19, 8, false), barkMat);
-    const leafMat = new THREE.MeshStandardMaterial({ map: tex.getFoliage('#22c55e'), roughness: 0.72, side: THREE.DoubleSide });
-    for (let i = 0; i < 6; i++) {
-      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.6, 5), leafMat);
-      frond.position.set(0.32, 2.9, 0.1);
-      frond.rotation.z = Math.PI * 0.62;
-      frond.rotation.y = (i * Math.PI) / 3;
-      frond.translateY(0.7);
-      group.add(frond);
+    const trunk = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.2, 10, false), barkMat);
+    addMesh(trunk, 0, 0, 0);
+    const crown = new THREE.Vector3(0.28, 2.8, 0.1);
+    const leafMat = new THREE.MeshStandardMaterial({ map: tex.getFoliage('#27894b'), roughness: 0.78, side: THREE.DoubleSide });
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const end = new THREE.Vector3(crown.x + Math.cos(a) * 1.55, 2.2 + Math.sin(i * 1.7) * 0.18, crown.z + Math.sin(a) * 1.55);
+      const curveLeaf = new THREE.QuadraticBezierCurve3(crown, new THREE.Vector3(crown.x + Math.cos(a) * 0.95, 3.65, crown.z + Math.sin(a) * 0.95), end);
+      const frond = new THREE.Mesh(new THREE.TubeGeometry(curveLeaf, 14, 0.045, 6, false), leafMat);
+      addMesh(frond, 0, 0, 0);
+      for (let j = 1; j <= 5; j++) {
+        const t = j / 6;
+        const p = curveLeaf.getPoint(t);
+        const leaflet = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.62, 5), leafMat);
+        leaflet.position.copy(p);
+        leaflet.rotation.z = Math.cos(a) * 0.7 + 0.4;
+        leaflet.rotation.x = Math.sin(a) * 0.7;
+        addMesh(leaflet, p.x, p.y, p.z);
+      }
     }
-    group.add(trunk);
   } else {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, 1.85, 8), barkMat);
-    trunk.position.y = 0.925;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 2.05, 12), barkMat);
+    addMesh(trunk, 0, 1.025, 0);
+    const branchMat = barkMat;
+    const branchAngles = [0.4, 2.1, 3.8, 5.4];
+    branchAngles.forEach((a, i) => {
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.095, 1.15, 8), branchMat);
+      branch.position.set(Math.cos(a) * 0.38, 1.82 + (i % 2) * 0.22, Math.sin(a) * 0.38);
+      branch.rotation.z = Math.cos(a) * 0.72;
+      branch.rotation.x = Math.sin(a) * 0.72;
+      addMesh(branch, branch.position.x, branch.position.y, branch.position.z);
+    });
     let leafColor = '#4c9f38';
-    if (variant === 'sakura' || (season === 'spring' && variant === 'oak')) {
-      leafColor = variant === 'sakura' ? '#f472b6' : '#4fa83b';
-    } else if (variant === 'maple' || season === 'autumn') {
-      leafColor = '#d97706';
-    } else if (season === 'winter') {
-      leafColor = '#bfdbfe';
-    }
-    const leafMat = new THREE.MeshStandardMaterial({ map: tex.getFoliage(leafColor), roughness: 0.82 });
-    const crowns = [
-      [0, 2.55, 0, 1.08],
-      [-0.65, 2.25, 0.35, 0.76],
-      [0.65, 2.25, -0.25, 0.78],
-      [0.15, 2.45, 0.6, 0.72],
+    if (variant === 'sakura') leafColor = '#f5a5c8';
+    else if (variant === 'maple' || season === 'autumn') leafColor = '#d97706';
+    else if (season === 'winter') leafColor = '#bfdbfe';
+    const leafMat = new THREE.MeshStandardMaterial({ map: tex.getFoliage(leafColor), roughness: 0.84 });
+    const crownShape = [
+      [0, 3.05, 0, 1.08], [-0.72, 2.72, 0.28, 0.78], [0.72, 2.72, -0.28, 0.8],
+      [0.12, 2.82, 0.72, 0.76], [-0.18, 2.86, -0.72, 0.74],
+      [-0.48, 3.38, -0.32, 0.68], [0.48, 3.42, 0.34, 0.72],
+      [0.05, 3.72, 0.02, 0.68], [0.82, 3.08, 0.48, 0.56],
     ];
-    crowns.forEach(([cx, cy, cz, cr]) => {
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 1), leafMat);
-      puff.position.set(cx, cy, cz);
-      group.add(puff);
+    crownShape.forEach(([x, y, z, r], i) => {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), leafMat);
+      puff.scale.set(1 + (i % 3) * 0.08, 0.82 + (i % 2) * 0.12, 0.94);
+      addMesh(puff, x, y, z);
     });
     if (variant === 'apple' && fruitReady) {
-      const appleMat = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.35 });
-      [
-        [-0.6, 2.0, 0.78],
-        [0.55, 2.1, 0.68],
-        [0.05, 1.85, 0.9],
-      ].forEach(([ax, ay, az]) => {
-        const apple = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), appleMat);
-        apple.position.set(ax, ay, az);
-        group.add(apple);
+      const appleMat = new THREE.MeshStandardMaterial({ color: '#dc3434', roughness: 0.32 });
+      const leafAccent = new THREE.MeshStandardMaterial({ color: '#3d8b42', roughness: 0.78 });
+      [[-0.72, 2.65, 0.68], [0.62, 2.9, 0.62], [0.05, 2.42, 0.94], [-0.2, 3.35, -0.72], [0.7, 3.2, -0.35]].forEach(([x, y, z]) => {
+        const apple = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), appleMat);
+        addMesh(apple, x, y, z);
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), leafAccent);
+        leaf.scale.set(1.8, 0.35, 0.8);
+        leaf.rotation.z = -0.4;
+        addMesh(leaf, x + 0.06, y + 0.13, z);
       });
     }
-    group.add(trunk);
   }
 
   group.traverse((o) => {
