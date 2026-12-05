@@ -1,0 +1,100 @@
+import React, { useEffect, useRef } from 'react';
+import type { AnimalEntity, OnlinePlayer, PlayerProgress, RoomState } from '../game/types';
+
+export interface Farm3DCanvasProps {
+  room: RoomState | null; player: PlayerProgress; onlinePlayers: OnlinePlayer[]; paused: boolean;
+  timeOfDay: number; isRunning?: boolean; cameraZoom?: number;
+  onPlayerMove: (x:number,y:number,dir:'down'|'up'|'left'|'right')=>void;
+  onTileInteract: (tx:number,ty:number)=>void; onAnimalInteract:(animal:AnimalEntity)=>void;
+  onVillagerInteract:(villagerId:string)=>void; onBuildingInteract:(buildingId:string)=>void;
+}
+
+type V3=[number,number,number];
+const VERT = `
+attribute vec3 position;
+uniform vec2 resolution;
+uniform vec2 camera;
+uniform float zoom;
+uniform float angle;
+uniform float time;
+varying float shade;
+void main(){
+  vec3 p=position;
+  float dx=p.x-camera.x, dz=p.z-camera.y;
+  float c=cos(angle), s=sin(angle);
+  float sx=dx*c-dz*s;
+  float depth=dx*s+dz*c;
+  float tilt=0.72;
+  float sy=p.y*cos(tilt)-depth*sin(tilt);
+  float d=p.y*sin(tilt)+depth*cos(tilt)+18.0;
+  float aspect=resolution.x/max(1.0,resolution.y);
+  gl_Position=vec4(sx*zoom/(d*0.72*aspect), sy*zoom/(d*0.72), (d-4.0)/55.0, 1.0);
+  shade=0.72+0.28*clamp(p.y*0.2+0.7,0.0,1.0);
+  gl_PointSize=3.0;
+}`;
+const FRAG=`precision mediump float; uniform vec3 tint; varying float shade; void main(){gl_FragColor=vec4(tint*shade,1.0);}`;
+function shader(gl:WebGLRenderingContext,type:number,src:string){const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s)||'shader');return s;}
+function box(out:number[],x:number,y:number,z:number,w:number,h:number,d:number){
+ const x0=x-w/2,x1=x+w/2,y0=y,y1=y+h,z0=z-d/2,z1=z+d/2;
+ const faces=[[x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y0,z1,x1,y1,z1,x0,y1,z1],
+ [x1,y0,z0,x0,y0,z0,x0,y1,z0,x1,y0,z0,x0,y1,z0,x1,y1,z0],
+ [x0,y0,z0,x0,y0,z1,x0,y1,z1,x0,y0,z0,x0,y1,z1,x0,y1,z0],
+ [x1,y0,z1,x1,y0,z0,x1,y1,z0,x1,y0,z1,x1,y1,z0,x1,y1,z1],
+ [x0,y1,z1,x1,y1,z1,x1,y1,z0,x0,y1,z1,x1,y1,z0,x0,y1,z0],
+ [x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z0,x1,y0,z1,x0,y0,z1]];
+ for(const f of faces)out.push(...f);
+}
+function parseObj(text:string):number[]{
+ const verts:V3[]=[],out:number[]=[];
+ for(const line of text.split(/\r?\n/)){const p=line.trim().split(/\s+/);if(p[0]==='v')verts.push([+p[1],+p[2],+p[3]]);else if(p[0]==='f'){const ids=p.slice(1).map(v=>Number(v.split('/')[0])).map(i=>i<0?verts.length+i:i-1);for(let i=1;i<ids.length-1;i++)for(const n of [ids[0],ids[i],ids[i+1]]){const v=verts[n];if(v)out.push(v[0],v[1],v[2]);}}}
+ return out;
+}
+export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,paused,cameraZoom=1,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract})=>{
+ const canvasRef=useRef<HTMLCanvasElement>(null),pos=useRef({x:7.5,y:8.5,dir:'down' as 'down'|'up'|'left'|'right'}),keys=useRef(new Set<string>()),model=useRef<number[]>([]);
+ const props=useRef({room,player,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract});
+ props.current={room,player,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract};
+ useEffect(()=>{fetch('/assets/models/farmer_lowpoly.obj').then(r=>{if(!r.ok)throw Error('model missing');return r.text()}).then(t=>{model.current=parseObj(t)}).catch(()=>{model.current=[]});},[]);
+ useEffect(()=>{
+  const canvas=canvasRef.current;if(!canvas)return;const gl=canvas.getContext('webgl',{antialias:true,alpha:false});if(!gl)return;
+  let program:WebGLProgram,buffer:WebGLBuffer;
+  try{program=gl.createProgram()!;gl.attachShader(program,shader(gl,gl.VERTEX_SHADER,VERT));gl.attachShader(program,shader(gl,gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('link');buffer=gl.createBuffer()!;}catch(e){console.error('3D renderer:',e);return;}
+  const loc={position:gl.getAttribLocation(program!,'position'),resolution:gl.getUniformLocation(program!,'resolution'),camera:gl.getUniformLocation(program!,'camera'),zoom:gl.getUniformLocation(program!,'zoom'),angle:gl.getUniformLocation(program!,'angle'),tint:gl.getUniformLocation(program!,'tint')};
+  const resize=()=>{const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.max(320,Math.floor(r.width*d));canvas.height=Math.max(240,Math.floor(r.height*d));gl.viewport(0,0,canvas.width,canvas.height);};resize();const ro=new ResizeObserver(resize);ro.observe(canvas);
+  const down=(e:KeyboardEvent)=>{const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k))keys.current.add(k);if((k==='e'||k===' ')&&!e.repeat){const p=pos.current,r=props.current.room;if(!r)return;const tx=Math.floor(p.x+(p.dir==='right'?1:p.dir==='left'?-1:0)),ty=Math.floor(p.y+(p.dir==='down'?1:p.dir==='up'?-1:0));const tile=r.tiles.find(t=>t.x===tx&&t.y===ty);if(tile?.buildingId)props.current.onBuildingInteract(tile.buildingId);else{const animal=r.animals.find(a=>Math.hypot(a.x-tx,a.y-ty)<1.2);if(animal)props.current.onAnimalInteract(animal);else props.current.onTileInteract(tx,ty);}}};
+  const up=(e:KeyboardEvent)=>keys.current.delete(e.key.toLowerCase());window.addEventListener('keydown',down);window.addEventListener('keyup',up);
+  let raf=0,last=performance.now();
+  const frame=(now:number)=>{const dt=Math.min(.05,(now-last)/1000);last=now;const p=props.current,r=p.room;
+   if(r&&!p.paused){const k=keys.current;let dx=Number(k.has('d')||k.has('arrowright'))-Number(k.has('a')||k.has('arrowleft')),dy=Number(k.has('s')||k.has('arrowdown'))-Number(k.has('w')||k.has('arrowup'));if(dx||dy){const len=Math.hypot(dx,dy);dx/=len;dy/=len;const nx=Math.max(.25,Math.min(r.width-.25,pos.current.x+dx*dt*3.1)),ny=Math.max(.25,Math.min(r.height-.25,pos.current.y+dy*dt*3.1));const tile=r.tiles.find(t=>t.x===Math.floor(nx)&&t.y===Math.floor(ny));if(tile&&tile.kind!=='water'&&tile.kind!=='building'){pos.current.x=nx;pos.current.y=ny;}pos.current.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');p.onPlayerMove(pos.current.x,pos.current.y,pos.current.dir);}}
+   const verts:number[]=[];const draw=(x:number,y:number,z:number,w:number,h:number,d:number)=>box(verts,x,y,z,w,h,d);
+   const tiles=r?.tiles||[];for(const t of tiles){const x=t.x,z=t.y;let color:V3=t.kind==='water'?[.24,.55,.69]:t.kind==='path'?[.66,.52,.34]:t.kind==='farmable'?[.43,.29,.17]:t.kind==='plaza'?[.67,.59,.42]:[.35,.57,.29];draw(x+.5,-.12,z+.5,.98,.18,.98);gl.uniform3fv(loc.tint,color);uploadDraw(verts);verts.length=0;
+    if(t.tilled||t.crop){draw(x+.5,.015,z+.5,.72,.04,.72);gl.uniform3f(loc.tint,.28,.18,.1);uploadDraw(verts);verts.length=0;}
+    if(t.buildingId){draw(x+.5,.12,z+.5,.9,.7,.9);gl.uniform3f(loc.tint,.77,.61,.39);uploadDraw(verts);verts.length=0;draw(x+.5,.82,z+.5,1.05,.48,1.05);gl.uniform3f(loc.tint,.57,.25,.18);uploadDraw(verts);verts.length=0;}
+    if(t.kind==='tree'){draw(x+.5,.08,z+.5,.24,1.1,.24);gl.uniform3f(loc.tint,.34,.22,.12);uploadDraw(verts);verts.length=0;draw(x+.5,1.0,z+.5,.9,.95,.9);gl.uniform3f(loc.tint,.19,.43,.22);uploadDraw(verts);verts.length=0;}
+   }
+   if(r)for(const a of r.animals){draw(a.x+.5,.04,a.y+.5,.45,.42,.55);gl.uniform3f(loc.tint,a.kind==='chicken'?.94:.88,.82,.68);uploadDraw(verts);verts.length=0;draw(a.x+.5,.35,a.y+.5,.25,.25,.25);gl.uniform3f(loc.tint,.95,.86,.72);uploadDraw(verts);verts.length=0;}
+   const px=pos.current.x,pz=pos.current.y;const mesh=model.current;if(mesh.length){const scale=.55;for(let i=0;i<mesh.length;i+=3)verts.push(mesh[i]*scale+px,mesh[i+1]*scale,pz+mesh[i+2]*scale); }else{draw(px,.03,pz,.42,.72,.34);gl.uniform3f(loc.tint,.23,.43,.72);uploadDraw(verts);verts.length=0;draw(px,.76,pz,.38,.38,.38);gl.uniform3f(loc.tint,.88,.68,.48);uploadDraw(verts);verts.length=0;draw(px,1.08,pz,.48,.12,.48);gl.uniform3f(loc.tint,.83,.61,.2);uploadDraw(verts);verts.length=0;}
+   if(mesh.length){gl.uniform3f(loc.tint,.83,.67,.48);uploadDraw(verts);verts.length=0;}
+   gl.uniform2f(loc.camera,px,pz);gl.uniform1f(loc.zoom,Math.max(.65,Math.min(1.8,p.cameraZoom||1)));gl.uniform1f(loc.angle,0);gl.uniform2f(loc.resolution,canvas.width,canvas.height);
+   gl.clearColor(.55,.72,.48,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+   // Scene is rebuilt each frame to keep tile edits and multiplayer state live.
+   raf=requestAnimationFrame(frame);
+  };
+  function uploadDraw(data:number[]){if(!data.length)return;gl.useProgram(program!);gl.bindBuffer(gl.ARRAY_BUFFER,buffer!);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(loc.position);gl.vertexAttribPointer(loc.position,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,data.length/3);}
+  // Render after all uniforms are set; draw callback updates the current mesh color.
+  raf=requestAnimationFrame(frame);
+  const tap=(e:PointerEvent)=>{const r=props.current.room;if(!r||props.current.paused)return;const rect=canvas.getBoundingClientRect();const x=pos.current.x+(e.clientX-rect.left-rect.width/2)/Math.max(20,rect.width/5);const y=pos.current.y+(e.clientY-rect.top-rect.height/2)/Math.max(20,rect.height/5);const tx=Math.max(0,Math.min(r.width-1,Math.floor(x))),ty=Math.max(0,Math.min(r.height-1,Math.floor(y)));const tile=r.tiles.find(t=>t.x===tx&&t.y===ty);if(tile?.buildingId)props.current.onBuildingInteract(tile.buildingId);else{const a=r.animals.find(v=>Math.hypot(v.x-tx,v.y-ty)<1.1);if(a)props.current.onAnimalInteract(a);else props.current.onTileInteract(tx,ty);}};
+  canvas.addEventListener('pointerdown',tap);
+  return()=>{cancelAnimationFrame(raf);ro.disconnect();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);canvas.removeEventListener('pointerdown',tap);gl.deleteBuffer(buffer!);gl.deleteProgram(program!);};
+ },[]);
+ return <div className="relative h-full w-full overflow-hidden bg-[#8caf78]" data-testid="farm-3d-container">
+  <canvas ref={canvasRef} className="block h-full w-full touch-none select-none" aria-label="โลกฟาร์มสามมิติ" />
+  <div className="pointer-events-none absolute left-3 top-3 rounded-xl bg-black/40 px-3 py-2 text-xs font-semibold text-white">3D FARM · WASD / แตะฉากเพื่อทำกิจกรรม</div>
+  <div className="absolute bottom-4 right-4 grid grid-cols-3 gap-1 sm:hidden">
+   <span/><button className="h-11 w-11 rounded-xl bg-black/45 text-white" onPointerDown={()=>keys.current.add('arrowup')} onPointerUp={()=>keys.current.delete('arrowup')}>▲</button><span/>
+   <button className="h-11 w-11 rounded-xl bg-black/45 text-white" onPointerDown={()=>keys.current.add('arrowleft')} onPointerUp={()=>keys.current.delete('arrowleft')}>◀</button>
+   <button className="h-11 w-11 rounded-xl bg-black/45 text-white" onClick={()=>{const p=pos.current,r=props.current.room;if(!r)return;const tx=Math.floor(p.x+(p.dir==='right'?1:p.dir==='left'?-1:0)),ty=Math.floor(p.y+(p.dir==='down'?1:p.dir==='up'?-1:0));props.current.onTileInteract(tx,ty);}}>E</button>
+   <button className="h-11 w-11 rounded-xl bg-black/45 text-white" onPointerDown={()=>keys.current.add('arrowright')} onPointerUp={()=>keys.current.delete('arrowright')}>▶</button>
+   <span/><button className="h-11 w-11 rounded-xl bg-black/45 text-white" onPointerDown={()=>keys.current.add('arrowdown')} onPointerUp={()=>keys.current.delete('arrowdown')}>▼</button><span/>
+  </div>
+ </div>;
+};
