@@ -278,7 +278,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.16;
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -298,7 +298,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       // Scene & Studio Environment
       const scene = new THREE.Scene();
       scene.background = new THREE.Color('#8ecae6');
-      scene.fog = new THREE.FogExp2('#a8d8ea', 0.011);
+      scene.fog = new THREE.FogExp2('#b9dfd0', 0.0075);
 
       const pmrem = new THREE.PMREMGenerator(renderer);
       scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -312,13 +312,13 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       );
 
       // Lighting Rig (Key Sun + Cool Hemisphere Fill + Rim)
-      const hemiLight = new THREE.HemisphereLight('#bfe6ff', '#5b7a3d', 0.72);
+      const hemiLight = new THREE.HemisphereLight('#d8f0ff', '#587b43', 0.92);
       scene.add(hemiLight);
 
-      const sunLight = new THREE.DirectionalLight('#fff2d6', 1.65);
+      const sunLight = new THREE.DirectionalLight('#fff0d2', 2.05);
       sunLight.position.set(18, 28, 16);
       sunLight.castShadow = !isSoftwareGl;
-      sunLight.shadow.mapSize.set(1024, 1024);
+      sunLight.shadow.mapSize.set(isSoftwareGl ? 512 : 1536, isSoftwareGl ? 512 : 1536);
       const sd = 26;
       sunLight.shadow.camera.left = -sd;
       sunLight.shadow.camera.right = sd;
@@ -1878,7 +1878,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             playerRig.update(delta);
 
             // Third-person Elevated Follow Camera with Building Collision Clamping
-            const baseDist = 13.5 / p.cameraZoom;
+            const baseDist = 17.0 / p.cameraZoom;
             const horizDist = Math.cos(camPitchRef.current) * baseDist;
             const vertDist = Math.sin(camPitchRef.current) * baseDist + 1.6;
             _camTarget.set(wp.x, groundY + pp.heightY + 1.15, wp.z);
