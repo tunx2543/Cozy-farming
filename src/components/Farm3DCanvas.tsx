@@ -80,7 +80,7 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,paused,camer
    // Scene is rebuilt each frame to keep tile edits and multiplayer state live.
    raf=requestAnimationFrame(frame);
   };
-  function uploadDraw(data:number[]){if(!data.length)return;gl.useProgram(program!);gl.bindBuffer(gl.ARRAY_BUFFER,buffer!);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(loc.position);gl.vertexAttribPointer(loc.position,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,data.length/3);}
+  function uploadDraw(data:number[]){if(!data.length)return;const ctx=gl as WebGLRenderingContext;ctx.useProgram(program!);ctx.bindBuffer(ctx.ARRAY_BUFFER,buffer!);ctx.bufferData(ctx.ARRAY_BUFFER,new Float32Array(data),ctx.DYNAMIC_DRAW);ctx.enableVertexAttribArray(loc.position);ctx.vertexAttribPointer(loc.position,3,ctx.FLOAT,false,0,0);ctx.drawArrays(ctx.TRIANGLES,0,data.length/3);}
   // Render after all uniforms are set; draw callback updates the current mesh color.
   raf=requestAnimationFrame(frame);
   const tap=(e:PointerEvent)=>{const r=props.current.room;if(!r||props.current.paused)return;const rect=canvas.getBoundingClientRect();const x=pos.current.x+(e.clientX-rect.left-rect.width/2)/Math.max(20,rect.width/5);const y=pos.current.y+(e.clientY-rect.top-rect.height/2)/Math.max(20,rect.height/5);const tx=Math.max(0,Math.min(r.width-1,Math.floor(x))),ty=Math.max(0,Math.min(r.height-1,Math.floor(y)));const tile=r.tiles.find(t=>t.x===tx&&t.y===ty);if(tile?.buildingId)props.current.onBuildingInteract(tile.buildingId);else{const a=r.animals.find(v=>Math.hypot(v.x-tx,v.y-ty)<1.1);if(a)props.current.onAnimalInteract(a);else props.current.onTileInteract(tx,ty);}};
