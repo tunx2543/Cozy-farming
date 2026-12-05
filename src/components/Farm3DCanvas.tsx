@@ -77,7 +77,23 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
    }
    if(r)for(const a of r.animals){if(a.kind==='chicken'&&chickenModel.current.length)addMesh(chickenModel.current,a.x+.5,0,a.y+.5,.55,[.94,.84,.68]);else{draw(a.x+.5,.04,a.y+.5,.45,.42,.55);submit([a.kind==='chicken'?.94:.88,.82,.68]);draw(a.x+.5,.35,a.y+.5,.25,.25,.25);submit([.95,.86,.72]);}}
    const px=pos.current.x,pz=pos.current.y;const mesh=model.current;if(mesh.length){addMesh(mesh,px,0,pz,.55,[.35,.62,.4]);}else{draw(px,.03,pz,.42,.72,.34);submit([.23,.43,.72]);draw(px,.76,pz,.38,.38,.38);submit([.88,.68,.48]);draw(px,1.08,pz,.48,.12,.48);submit([.83,.61,.2]);}
-   if(r){for(const other of p.onlinePlayers){if(other.id===p.player.playerId)continue;draw(other.x,.03,other.y,.38,.7,.32);submit([.22,.48,.72]);draw(other.x,.75,other.y,.34,.34,.34);submit([.88,.69,.51]);}for(const villager of Object.values(VILLAGERS)){const near=Math.hypot(villager.homeX-px,villager.homeY-pz);draw(villager.homeX,.03,villager.homeY,.36,.7,.32);submit([.72,.42,.3]);draw(villager.homeX,.75,villager.homeY,.34,.34,.34);submit([.91,.73,.56]);if(near<1.6){/* nearby NPC interaction is handled by the interact key */}}}
+   if(r){for(const other of p.onlinePlayers){if(other.id===p.player.playerId)continue;const bob=Math.sin(now/180+other.x)*.035;draw(other.x,.03+bob,other.y,.38,.7,.32);submit([.22,.48,.72]);draw(other.x,.75+bob,other.y,.34,.34,.34);submit([.88,.69,.51]);draw(other.x-.075,.83+bob,other.y-.17,.045,.055,.025);submit([.12,.10,.09]);draw(other.x+.075,.83+bob,other.y-.17,.045,.055,.025);submit([.12,.10,.09]);}
+    for(const [index,villager] of Object.values(VILLAGERS).entries()){
+      // Each villager follows a gentle, deterministic daily walking loop around their home.
+      const phase=now/4200+index*2.17, radius=1.05+(index%3)*.22;
+      const vx=Math.max(.5,Math.min(r.width-.5,villager.homeX+Math.cos(phase)*radius));
+      const vz=Math.max(.5,Math.min(r.height-.5,villager.homeY+Math.sin(phase*.83)*radius));
+      const moving=Math.abs(Math.sin(phase))>.22, bob=moving?Math.abs(Math.sin(now/115+index))*.07:Math.sin(now/700+index)*.012;
+      const near=Math.hypot(vx-px,vz-pz);
+      draw(vx,.02+bob,vz,.34,.68,.3);submit([.72,.42,.3]);
+      draw(vx,.70+bob,vz,.35,.35,.34);submit([.91,.73,.56]);
+      // Eyes, hair and a small outfit accent make the NPCs readable at gameplay zoom.
+      draw(vx-.075,.76+bob,vz-.175,.045,.055,.025);submit([.12,.09,.07]);
+      draw(vx+.075,.76+bob,vz-.175,.045,.055,.025);submit([.12,.09,.07]);
+      draw(vx,.94+bob,vz,.38,.10,.37);submit([.28,.17,.12]);
+      draw(vx,.34+bob,vz-.165,.20,.16,.035);submit([.91,.78,.43]);
+      if(near<1.6){/* interaction key targets the villager's current home area */ }
+    }}
    gl.useProgram(program!);gl.uniform2f(loc.camera,px,pz);gl.uniform1f(loc.zoom,Math.max(.65,Math.min(1.8,p.cameraZoom||1)));gl.uniform1f(loc.angle,0);gl.uniform2f(loc.resolution,canvas.width,canvas.height);
    gl.clearColor(.55,.72,.48,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
    for(const call of calls){gl.uniform3fv(loc.tint,call.color);uploadDraw(call.data);}
