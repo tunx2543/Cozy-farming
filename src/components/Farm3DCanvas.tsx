@@ -55,7 +55,7 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,paused,camer
  props.current={room,player,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract};
  useEffect(()=>{fetch('/assets/models/farmer_lowpoly.obj').then(r=>{if(!r.ok)throw Error('model missing');return r.text()}).then(t=>{model.current=parseObj(t)}).catch(()=>{model.current=[]});},[]);
  useEffect(()=>{
-  const canvas=canvasRef.current;if(!canvas)return;const gl=canvas.getContext('webgl',{antialias:true,alpha:false});if(!gl)return;
+  const canvas=canvasRef.current;if(!canvas)return;const gl=canvas.getContext('webgl',{antialias:true,alpha:false}) as WebGLRenderingContext | null;if(!gl)return;const context:WebGLRenderingContext=gl;
   let program:WebGLProgram,buffer:WebGLBuffer;
   try{program=gl.createProgram()!;gl.attachShader(program,shader(gl,gl.VERTEX_SHADER,VERT));gl.attachShader(program,shader(gl,gl.FRAGMENT_SHADER,FRAG));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('link');buffer=gl.createBuffer()!;}catch(e){console.error('3D renderer:',e);return;}
   const loc={position:gl.getAttribLocation(program!,'position'),resolution:gl.getUniformLocation(program!,'resolution'),camera:gl.getUniformLocation(program!,'camera'),zoom:gl.getUniformLocation(program!,'zoom'),angle:gl.getUniformLocation(program!,'angle'),tint:gl.getUniformLocation(program!,'tint')};
