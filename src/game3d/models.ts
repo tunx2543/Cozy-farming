@@ -987,6 +987,43 @@ export function createTreeModel(
     }
   }
 
+  // Layered canopy finish: varied leaf clusters add silhouette depth and catch sunlight.
+  // Geometry is shared within each tree to keep the added detail lightweight.
+  if (variant !== 'palm') {
+    const canopyHex =
+      variant === 'sakura' ? '#f8b4d0' :
+      variant === 'maple' || season === 'autumn' ? '#e99a32' :
+      season === 'winter' ? '#dceaf2' :
+      variant === 'pine' ? '#2e7045' : '#5da94a';
+    const clusterGeo = new THREE.IcosahedronGeometry(0.38, 1);
+    const clusterCount = variant === 'pine' ? 8 : 14;
+    for (let i = 0; i < clusterCount; i++) {
+      const angle = (i / clusterCount) * Math.PI * 2 + 0.18;
+      const radius = variant === 'pine' ? 0.55 + (i % 2) * 0.16 : 0.78 + (i % 3) * 0.12;
+      const y = variant === 'pine' ? 1.9 + (i % 4) * 0.58 : 2.55 + (i % 4) * 0.31;
+      const tint = new THREE.Color(canopyHex).multiplyScalar(0.88 + (i % 5) * 0.055);
+      const clusterMat = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.88 });
+      const cluster = new THREE.Mesh(clusterGeo, clusterMat);
+      cluster.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+      const scale = 0.72 + (i % 4) * 0.13;
+      cluster.scale.set(scale * 1.12, scale * 0.78, scale);
+      cluster.rotation.set((i % 3) * 0.17, angle, (i % 4) * 0.11);
+      cluster.castShadow = true;
+      cluster.receiveShadow = true;
+      group.add(cluster);
+    }
+    if (variant === 'sakura') {
+      const petalMat = new THREE.MeshStandardMaterial({ color: '#ffe0ed', roughness: 0.72 });
+      for (let i = 0; i < 18; i++) {
+        const a = i * 2.399963;
+        const petal = new THREE.Mesh(new THREE.SphereGeometry(0.045, 7, 6), petalMat);
+        petal.scale.set(1.5, 0.35, 0.8);
+        petal.position.set(Math.cos(a) * (0.48 + (i % 4) * 0.19), 2.65 + (i % 5) * 0.2, Math.sin(a) * (0.48 + (i % 4) * 0.19));
+        group.add(petal);
+      }
+    }
+  }
+
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;
