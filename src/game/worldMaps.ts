@@ -62,3 +62,17 @@ export const WORLD_MAPS: {
 export function isWorldMapId(value: string): value is WorldMapId {
   return WORLD_MAPS.some((map) => map.id === value);
 }
+// The same route graph drives both the 3D gates and the world-map travel UI.
+// Players can only select the current region or a region connected by a visible exit.
+export const WORLD_MAP_ROUTES: Record<WorldMapId, { north: WorldMapId; east: WorldMapId; south: WorldMapId }> = {
+  meadow: { north: 'whisperwood', east: 'goldenfield', south: 'moonlake' },
+  whisperwood: { north: 'frostpeak', east: 'suncoast', south: 'meadow' },
+  moonlake: { north: 'meadow', east: 'suncoast', south: 'goldenfield' },
+  goldenfield: { north: 'frostpeak', east: 'suncoast', south: 'meadow' },
+  frostpeak: { north: 'suncoast', east: 'goldenfield', south: 'whisperwood' },
+  suncoast: { north: 'frostpeak', east: 'moonlake', south: 'goldenfield' },
+};
+
+export function getConnectedWorldMaps(mapId: WorldMapId): WorldMapId[] {
+  return [...new Set(Object.values(WORLD_MAP_ROUTES[mapId] || WORLD_MAP_ROUTES.meadow))];
+}
