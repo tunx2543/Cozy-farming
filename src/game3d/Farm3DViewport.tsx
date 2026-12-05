@@ -1623,10 +1623,22 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               hana: 'hoe',
               somchai: 'hand',
             };
+            const workAnimationByNpc: Record<string, HumanoidAnimState> = {
+              mina: 'watering',
+              lila: 'planting',
+              hana: 'hoeing',
+              somchai: 'wave',
+            };
             rig.setHeldTool(npc.state === 'work' ? (workToolByNpc[npc.id] || 'hand') : '');
             const anim: HumanoidAnimState =
-              npc.state === 'walk' ? 'walk' : npc.state === 'work' ? 'work' : 'idle';
-            rig.playAnimation(anim, npc.state === 'work' ? 0.22 : 0.16);
+              npc.state === 'walk'
+                ? 'walk'
+                : npc.state === 'work'
+                  ? (workAnimationByNpc[npc.id] || 'work')
+                  : npc.state === 'sleep'
+                    ? 'idle'
+                    : 'idle';
+            rig.playAnimation(anim, npc.state === 'work' ? 0.24 : 0.18);
             rig.update(delta);
           });
         }
