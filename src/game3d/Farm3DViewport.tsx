@@ -885,6 +885,119 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           addFootpath(18, 9, 26, 9);
           addFootpath(18, 9, 13, 16);
 
+          // Biome atmosphere: each region has its own sky and distant haze.
+          const biomeAtmosphere: Record<WorldMapId, { sky: string; fog: string }> = {
+            meadow: { sky: '#8ecae6', fog: '#b9dfd0' },
+            whisperwood: { sky: '#789b86', fog: '#91aa8b' },
+            moonlake: { sky: '#91c4dc', fog: '#b0d2d8' },
+            goldenfield: { sky: '#e8c98e', fog: '#d8bd83' },
+            frostpeak: { sky: '#c5e2f4', fog: '#c2d8e8' },
+            suncoast: { sky: '#8ed8db', fog: '#b9d9c9' },
+          };
+          const atmosphere = biomeAtmosphere[mapId];
+          scene.background = new THREE.Color(atmosphere.sky);
+          if (scene.fog instanceof THREE.FogExp2) scene.fog.color.set(atmosphere.fog);
+
+          // Small, non-blocking biome landmarks. Only place ground props on free grass
+          // so they never cover crops, buildings, paths, or the three portal lanes.
+          const freeGrass = new Set(
+            room.tiles
+              .filter((t) => t.kind === 'grass' && !t.gadget && !t.crop && !t.weed && !t.rock)
+              .map((t) => `${t.x},${t.y}`)
+          );
+          const addGroundCluster = (
+            tx: number,
+            ty: number,
+            kind: 'mushroom' | 'wheat' | 'crystal' | 'flower' | 'shell'
+          ) => {
+            if (!freeGrass.has(`${tx},${ty}`)) return;
+            const wp = tileToWorld(tx, ty);
+            const cluster = new THREE.Group();
+            const stemMat = new THREE.MeshStandardMaterial({
+              color: kind === 'crystal' ? '#b9e8f7' : kind === 'wheat' ? '#c99a35' : '#e8dfc8',
+              roughness: 0.72,
+              metalness: kind === 'crystal' ? 0.18 : 0,
+              emissive: kind === 'crystal' ? '#3b91bd' : '#000000',
+              emissiveIntensity: kind === 'crystal' ? 0.28 : 0,
+            });
+            const accentMat = new THREE.MeshStandardMaterial({
+              color:
+                kind === 'mushroom' ? '#d98acb'
+                  : kind === 'wheat' ? '#f2c65d'
+                    : kind === 'crystal' ? '#e0f7ff'
+                      : kind === 'shell' ? '#f2a78f' : '#f5a9c8',
+              roughness: 0.58,
+              emissive: kind === 'mushroom' ? '#6c286d' : '#000000',
+              emissiveIntensity: kind === 'mushroom' ? 0.55 : 0,
+            });
+            if (kind === 'mushroom') {
+              for (let i = 0; i < 3; i++) {
+                const x = (i - 1) * 0.42;
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.32, 7), stemMat);
+                stem.position.set(x, 0.16, (i % 2) * 0.16);
+                const cap = new THREE.Mesh(new THREE.SphereGeometry(0.19 - i * 0.018, 9, 7), accentMat);
+                cap.scale.y = 0.48;
+                cap.position.set(x, 0.34, (i % 2) * 0.16);
+                cluster.add(stem, cap);
+              }
+            } else if (kind === 'wheat') {
+              for (let i = 0; i < 5; i++) {
+                const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.026, 0.9 + (i % 3) * 0.12, 5), stemMat);
+                stalk.position.set((i - 2) * 0.12, 0.48, (i % 2) * 0.12 - 0.06);
+                stalk.rotation.z = (i - 2) * 0.08;
+                const head = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 5), accentMat);
+                head.position.set((i - 2) * 0.12, 0.98 + (i % 3) * 0.12, (i % 2) * 0.12 - 0.06);
+                cluster.add(stalk, head);
+              }
+            } else if (kind === 'crystal') {
+              for (let i = 0; i < 3; i++) {
+                const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.22 + i * 0.05, 0), accentMat);
+                shard.position.set((i - 1) * 0.28, 0.48 + i * 0.08, (i % 2) * 0.18);
+                shard.rotation.z = (i - 1) * 0.16;
+                cluster.add(shard);
+              }
+            } else {
+              const bloom = new THREE.Mesh(
+                kind === 'shell' ? new THREE.SphereGeometry(0.2, 8, 5) : new THREE.SphereGeometry(0.13, 8, 6),
+                accentMat
+              );
+              bloom.scale.set(kind === 'shell' ? 1.25 : 1, 0.42, 0.8);
+              bloom.position.y = 0.11;
+              cluster.add(bloom);
+              if (kind === 'flower') {
+                const center = new THREE.Mesh(new THREE.SphereGeometry(0.055, 7, 5), stemMat);
+                center.position.y = 0.15;
+                cluster.add(center);
+              }
+            }
+            cluster.position.set(wp.x, kind === 'shell' ? 0.035 : 0, wp.z);
+            cluster.rotation.y = ((tx * 13 + ty * 7) % 8) * 0.72;
+            terrainGroup.add(cluster);
+          };
+
+          const biomeProps: Record<WorldMapId, Array<[number, number, 'mushroom' | 'wheat' | 'crystal' | 'flower' | 'shell']>> = {
+            meadow: [[3, 3, 'flower'], [5, 14, 'flower'], [22, 3, 'flower'], [24, 14, 'flower']],
+            whisperwood: [[3, 3, 'mushroom'], [5, 13, 'mushroom'], [22, 3, 'mushroom'], [24, 14, 'mushroom']],
+            moonlake: [[3, 3, 'flower'], [5, 13, 'flower'], [22, 3, 'flower'], [23, 14, 'flower']],
+            goldenfield: [[3, 3, 'wheat'], [5, 13, 'wheat'], [22, 3, 'wheat'], [24, 14, 'wheat']],
+            frostpeak: [[3, 3, 'crystal'], [5, 13, 'crystal'], [22, 3, 'crystal'], [24, 14, 'crystal']],
+            suncoast: [[3, 3, 'shell'], [5, 13, 'shell'], [22, 3, 'shell'], [24, 14, 'shell']],
+          };
+          biomeProps[mapId].forEach(([x, y, kind]) => addGroundCluster(x, y, kind));
+
+          // Floating lily pads make the moon lake shoreline read as a real destination.
+          if (mapId === 'moonlake') {
+            const lilyMat = new THREE.MeshStandardMaterial({ color: '#4f9b78', roughness: 0.8 });
+            const lilyGeo = new THREE.CircleGeometry(0.34, 10);
+            lilyGeo.rotateX(-Math.PI / 2);
+            room.tiles.filter((t) => t.kind === 'water').slice(0, 8).forEach((tile, i) => {
+              const wp = tileToWorld(tile.x, tile.y);
+              const pad = new THREE.Mesh(lilyGeo, lilyMat);
+              pad.position.set(wp.x + (i % 2) * 0.28, -0.025, wp.z + (i % 3) * 0.2);
+              terrainGroup.add(pad);
+            });
+          }
+
           // Connected Map Portals
           currentPortals = getPortalsForMap(mapId);
           currentPortals.forEach((p) => {
