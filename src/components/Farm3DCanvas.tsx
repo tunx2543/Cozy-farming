@@ -50,10 +50,10 @@ function parseObj(text:string):number[]{
  for(const line of text.split(/\r?\n/)){const p=line.trim().split(/\s+/);if(p[0]==='v')verts.push([+p[1],+p[2],+p[3]]);else if(p[0]==='f'){const ids=p.slice(1).map(v=>Number(v.split('/')[0])).map(i=>i<0?verts.length+i:i-1);for(let i=1;i<ids.length-1;i++)for(const n of [ids[0],ids[i],ids[i+1]]){const v=verts[n];if(v)out.push(v[0],v[1],v[2]);}}}
  return out;
 }
-export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,paused,cameraZoom=1,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract})=>{
+export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayers,paused,cameraZoom=1,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract})=>{
  const canvasRef=useRef<HTMLCanvasElement>(null),pos=useRef({x:7.5,y:8.5,dir:'down' as 'down'|'up'|'left'|'right'}),keys=useRef(new Set<string>()),model=useRef<number[]>([]),houseModel=useRef<number[]>([]),chickenModel=useRef<number[]>([]);
- const props=useRef({room,player,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract});
- props.current={room,player,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract};
+ const props=useRef({room,player,onlinePlayers,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract});
+ props.current={room,player,onlinePlayers,paused,cameraZoom,onPlayerMove,onTileInteract,onAnimalInteract,onVillagerInteract,onBuildingInteract};
  useEffect(()=>{const load=async(path:string,target:React.MutableRefObject<number[]>)=>{try{const response=await fetch(path);if(!response.ok)throw Error(path);target.current=parseObj(await response.text());}catch{target.current=[];}};void load('/assets/models/farmer_lowpoly.obj',model);void load('/assets/models/farmhouse_lowpoly.obj',houseModel);void load('/assets/models/chicken_lowpoly.obj',chickenModel);},[]);
  useEffect(()=>{
   const canvas=canvasRef.current;if(!canvas)return;const gl=canvas.getContext('webgl',{antialias:true,alpha:false}) as WebGLRenderingContext | null;if(!gl)return;const context:WebGLRenderingContext=gl;
