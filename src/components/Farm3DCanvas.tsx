@@ -138,7 +138,7 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
   <div className="absolute bottom-4 right-4 grid grid-cols-3 gap-1 sm:hidden">
    <span/><button className="h-11 w-11 rounded-xl bg-black/45 text-white" onPointerDown={()=>keys.current.add('arrowup')} onPointerUp={()=>keys.current.delete('arrowup')}>▲</button><span/>
    <button className="h-11 w-11 rounded-xl bg-black/45 text-white" onPointerDown={()=>keys.current.add('arrowleft')} onPointerUp={()=>keys.current.delete('arrowleft')}>◀</button>
-   <button className="h-11 w-11 rounded-xl bg-black/45 text-white" onClick={()=>{const p=pos.current,r=props.current.room;if(!r)return;const tx=Math.floor(p.x+(p.dir==='right'?1:p.dir==='left'?-1:0)),ty=Math.floor(p.y+(p.dir==='down'?1:p.dir==='up'?-1:0));props.current.onTileInteract(tx,ty);}}>E</button>
+   <button className="h-11 w-11 rounded-xl bg-black/45 text-white" onClick={interact}>E</button>
    <button className="h-11 w-11 rounded-xl bg-black/45 text-white" onPointerDown={()=>keys.current.add('arrowright')} onPointerUp={()=>keys.current.delete('arrowright')}>▶</button>
    <span/><button className="h-11 w-11 rounded-xl bg-black/45 text-white" onPointerDown={()=>keys.current.add('arrowdown')} onPointerUp={()=>keys.current.delete('arrowdown')}>▼</button><span/>
   </div>
