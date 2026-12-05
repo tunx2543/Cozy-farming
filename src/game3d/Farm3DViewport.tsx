@@ -817,6 +817,30 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             }
           });
 
+          // Scenic footpaths physically lead from the farm/town hub to each world exit.
+          // These are visual ground strips aligned to the same tile coordinates used by portal interaction.
+          const addFootpath = (fromX: number, fromY: number, toX: number, toY: number) => {
+            const steps = Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY));
+            for (let step = 0; step <= steps; step++) {
+              const t = steps === 0 ? 0 : step / steps;
+              const tx = fromX + (toX - fromX) * t;
+              const ty = fromY + (toY - fromY) * t;
+              const wp = tileToWorld(tx, ty);
+              const slab = new THREE.Mesh(
+                new THREE.BoxGeometry(2.05, 0.035, 1.55),
+                pathMat
+              );
+              slab.position.set(wp.x, 0.012, wp.z);
+              slab.receiveShadow = true;
+              terrainGroup.add(slab);
+            }
+          };
+          // Farm gate to village square, then branching paths to the three exits.
+          addFootpath(10, 8, 18, 9);
+          addFootpath(18, 9, 13, 1);
+          addFootpath(18, 9, 26, 9);
+          addFootpath(18, 9, 13, 16);
+
           // Connected Map Portals
           currentPortals = getPortalsForMap(mapId);
           currentPortals.forEach((p) => {
