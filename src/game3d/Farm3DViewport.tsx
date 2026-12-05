@@ -128,47 +128,33 @@ interface PortalDef {
   accentColor: string;
 }
 
+// Explicit valley route graph. Each exit has a deliberate destination instead of
+// cycling through biome IDs, so the signposts, portal labels and travel flow stay predictable.
+const PORTAL_ROUTES: Record<WorldMapId, { north: WorldMapId; east: WorldMapId; south: WorldMapId }> = {
+  meadow: { north: 'whisperwood', east: 'goldenfield', south: 'moonlake' },
+  whisperwood: { north: 'frostpeak', east: 'suncoast', south: 'meadow' },
+  moonlake: { north: 'meadow', east: 'suncoast', south: 'goldenfield' },
+  goldenfield: { north: 'frostpeak', east: 'suncoast', south: 'meadow' },
+  frostpeak: { north: 'suncoast', east: 'goldenfield', south: 'whisperwood' },
+  suncoast: { north: 'frostpeak', east: 'moonlake', south: 'goldenfield' },
+};
+
 function getPortalsForMap(mapId: WorldMapId): PortalDef[] {
-  const mapOrder: WorldMapId[] = [
-    'meadow',
-    'whisperwood',
-    'moonlake',
-    'goldenfield',
-    'frostpeak',
-    'suncoast',
-  ];
-  const idx = Math.max(0, mapOrder.indexOf(mapId));
-  const northMap = mapOrder[(idx + 1) % mapOrder.length];
-  const eastMap = mapOrder[(idx + 2) % mapOrder.length];
-  const southMap = mapOrder[(idx + 4) % mapOrder.length];
+  const routes = PORTAL_ROUTES[mapId] || PORTAL_ROUTES.meadow;
   const getMeta = (id: WorldMapId) => WORLD_MAPS.find((m) => m.id === id) || WORLD_MAPS[0];
 
   return [
-    {
-      id: 'north',
-      tx: 13,
-      ty: 1,
-      targetMapId: northMap,
-      labelTh: `เดินทางไป ${getMeta(northMap).nameTh}`,
-      accentColor: getMeta(northMap).accentColor,
-    },
-    {
-      id: 'east',
-      tx: 26,
-      ty: 9,
-      targetMapId: eastMap,
-      labelTh: `เดินทางไป ${getMeta(eastMap).nameTh}`,
-      accentColor: getMeta(eastMap).accentColor,
-    },
-    {
-      id: 'south',
-      tx: 13,
-      ty: 16,
-      targetMapId: southMap,
-      labelTh: `เดินทางไป ${getMeta(southMap).nameTh}`,
-      accentColor: getMeta(southMap).accentColor,
-    },
-  ];
+    { id: 'north', tx: 13, ty: 1, targetMapId: routes.north },
+    { id: 'east', tx: 26, ty: 9, targetMapId: routes.east },
+    { id: 'south', tx: 13, ty: 16, targetMapId: routes.south },
+  ].map((portal) => {
+    const destination = getMeta(portal.targetMapId);
+    return {
+      ...portal,
+      labelTh: `เดินทางไป ${destination.nameTh}`,
+      accentColor: destination.accentColor,
+    };
+  });
 }
 
 // Module-scoped scratch math objects (Zero-GC render loop)
