@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowUpCircle, X } from 'lucide-react';
+import { ArrowUpCircle, Shirt, X } from 'lucide-react';
 import { ANIMAL_SPRITE_MAP, GENERATED_ART } from '../game/assets';
 import { ANIMAL_PRICES, CROPS, ITEMS, SEASON_INFO, SHOP_UPGRADE_REQUIREMENTS } from '../game/catalog';
 import { calculateSellPrice, canUpgradeShop } from '../game/rules';
@@ -17,6 +17,7 @@ interface ShopModalProps {
   onUpgradeShop: () => void;
   onUpgradeWateringCan: () => void;
   onBuyAnimal: (kind: AnimalKind) => void;
+  onOpenWardrobe?: () => void;
 }
 
 type BuyCategory = 'all' | 'seed' | 'decor' | 'furniture' | 'consumable';
@@ -32,6 +33,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onUpgradeShop,
   onUpgradeWateringCan,
   onBuyAnimal,
+  onOpenWardrobe,
 }) => {
   const [tab, setTab] = useState<'buy' | 'animals' | 'sell'>('buy');
   const [buyCategory, setBuyCategory] = useState<BuyCategory>('all');
@@ -114,6 +116,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 ขายผลผลิต ({sellableSlots.length})
               </button>
             </div>
+            {onOpenWardrobe && (
+              <button
+                type="button"
+                onClick={onOpenWardrobe}
+                className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#fce7f3] text-[#831843] border border-[#f472b6] hover:bg-[#fbcfe8] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Shirt className="w-3.5 h-3.5" />
+                <span>ชุดแฟชั่น 3D</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

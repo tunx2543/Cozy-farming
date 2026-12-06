@@ -1,7 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Check, Maximize2, Minimize2, Play, RotateCcw, Sparkles, UserCheck, Users, X } from 'lucide-react';
+import { BookOpen, Check, Lock, Maximize2, Minimize2, Play, RotateCcw, Sparkles, UserCheck, Users, X } from 'lucide-react';
 import { SPRITE_BASE } from '../game/assets';
-import type { AccessoryStyle, CharacterId, HatStyle, OutfitStyle } from '../game/types';
+import {
+  DEFAULT_OWNED_FASHION_IDS,
+  FASHION_CATALOG,
+  FASHION_COLOR_SWATCHES,
+  isFashionUnlocked,
+  type FashionSlotCategory,
+} from '../game/fashionCatalog';
+import type {
+  AccessoryStyle,
+  AuraStyle,
+  CharacterId,
+  EyewearStyle,
+  HatStyle,
+  OutfitStyle,
+} from '../game/types';
 import { useViewportLayout } from '../game/useViewportLayout';
 import { CharacterPreview3D } from './CharacterPreview3D';
 import { FarmerAvatar } from './FarmerAvatar';
@@ -14,6 +28,9 @@ interface TitleScreenProps {
   hatStyle: HatStyle;
   outfitStyle: OutfitStyle;
   accessory: AccessoryStyle;
+  eyewear: EyewearStyle;
+  aura: AuraStyle;
+  ownedFashionIds?: string[];
   hasSavedGame: boolean;
   onChangeName: (name: string) => void;
   onChangeRoom: (room: string) => void;
@@ -22,14 +39,22 @@ interface TitleScreenProps {
     color: string,
     hatStyle: HatStyle,
     outfitStyle: OutfitStyle,
-    accessory: AccessoryStyle
+    accessory: AccessoryStyle,
+    eyewear: EyewearStyle,
+    aura: AuraStyle
   ) => void;
   onContinueGame: () => void;
   onNewGame: () => void;
   onToggleLandscapeFullscreen?: () => void;
 }
 
-const AVATAR_SWATCHES = ['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6', '#ec4899'];
+const SETUP_FASHION_TABS: Array<{ id: FashionSlotCategory; label: string }> = [
+  { id: 'outfit', label: 'ชุด' },
+  { id: 'hat', label: 'หมวก' },
+  { id: 'eyewear', label: 'แว่น' },
+  { id: 'accessory', label: 'พร็อพ/ปีก' },
+  { id: 'aura', label: 'ออร่า' },
+];
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   playerName,
@@ -39,6 +64,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   hatStyle,
   outfitStyle,
   accessory,
+  eyewear,
+  aura,
+  ownedFashionIds = DEFAULT_OWNED_FASHION_IDS,
   hasSavedGame,
   onChangeName,
   onChangeRoom,
@@ -49,6 +77,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onToggleLandscapeFullscreen,
 }) => {
   const [panel, setPanel] = useState<'none' | 'setup' | 'guide'>('none');
+  const [setupFashionTab, setSetupFashionTab] = useState<FashionSlotCategory>('outfit');
   const { isShortLandscape, isTouchDevice, isFullscreen } = useViewportLayout();
 
   const displayRoom = roomId.includes('::') ? roomId.split('::')[1] || 'sunvale-1' : roomId || 'sunvale-1';
@@ -318,7 +347,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         >
           <div className="wood-panel w-full max-w-3xl max-h-[90vh] rounded-2xl flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-5 py-3 bg-[#4d2c14] text-[#fdf3dc] border-b-2 border-[#8d5b34]">
-              <h2 className="font-display text-lg font-bold">เลือกตัวละครชาวไร่ 3D & ตั้งค่าผู้เล่น</h2>
+              <h2 className="font-display text-lg font-bold">เลือกตัวละครชาวไร่ 3D · แต่งตัวแฟชั่น & ตั้งค่าห้องออนไลน์</h2>
               <button
                 type="button"
                 onClick={() => setPanel('none')}
@@ -337,7 +366,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     เลือกตัวละครของคุณ (ลากซ้าย-ขวาบนตัวละครเพื่อหมุนดู 360°)
                   </div>
                   <div className="text-[11px] font-semibold text-[#15803d]">
-                    เลือกเพศตัวละครได้ที่หน้าสร้างตัวละครหน้าเกมนี้เท่านั้น
+                    แต่งชุด 3D ได้ทั้งชายและหญิง · แสดงผลให้เพื่อนเห็นเมื่อเข้าห้องออนไลน์
                   </div>
                 </div>
 
@@ -365,6 +394,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       hatStyle={hatStyle}
                       outfitStyle={outfitStyle}
                       accessory={accessory}
+                      eyewear={eyewear}
+                      aura={aura}
                       animState="idle"
                       className={`w-full rounded-lg bg-gradient-to-b from-[#dbeafe] via-[#ecfccb] to-[#d9f99d] border border-[#b58b57] ${
                         isShortLandscape ? 'h-32' : 'h-52'
@@ -376,7 +407,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           ชาวไร่ชาย · Male Farmer
                         </div>
                         <div className="text-[11px] text-[#6e4c2f]">
-                          ปรับสีชุด หมวก และพร็อพได้อิสระ
+                          ปรับสีชุด หมวก แว่น ปีก และออร่า 3D
                         </div>
                       </div>
                       <span
@@ -414,6 +445,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       hatStyle={hatStyle}
                       outfitStyle={outfitStyle}
                       accessory={accessory}
+                      eyewear={eyewear}
+                      aura={aura}
                       animState="idle"
                       className={`w-full rounded-lg bg-gradient-to-b from-[#fce7f3] via-[#fef9c3] to-[#dcfce7] border border-[#b58b57] ${
                         isShortLandscape ? 'h-32' : 'h-52'
@@ -425,7 +458,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           ชาวไร่หญิง · Female Farmer
                         </div>
                         <div className="text-[11px] text-[#6e4c2f]">
-                          โมเดล 3D ต้นฉบับ พร้อมทรงผมและชุดเอกลักษณ์
+                          ปรับชุด หมวก แว่น ปีก และออร่า 3D ได้ครบ
                         </div>
                       </div>
                       <span
@@ -443,118 +476,103 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
-                {/* Customization (for Male Farmer) or Original Model Badge (for Female Farmer) */}
-                <div className="sm:col-span-6 p-3 rounded-xl bg-[#eedec0] border-2 border-[#b58b57] space-y-2.5">
-                  {characterId === 'farmer_female' ? (
-                    <div className="space-y-2 text-xs text-[#4d2c14]">
-                      <div className="flex items-center gap-1.5 font-display font-bold text-sm text-[#9d174d]">
-                        <Sparkles className="w-4 h-4 shrink-0" />
-                        <span>โมเดลชาวไร่หญิง 3D ต้นฉบับ</span>
-                      </div>
-                      <p className="text-[11px] text-[#5a3820] leading-relaxed">
-                        ใช้โมเดล 3 มิติ ทรงผม สีหน้า ชุด และเท็กซ์เจอร์ต้นฉบับโดยตรงอย่างครบถ้วน
-                        พร้อมระบบเดิน วิ่ง ขุดดิน รดน้ำ หว่านเมล็ด เก็บเกี่ยว และโต้ตอบชาวบ้านครบทุกท่าทาง
-                      </p>
+                {/* Full 3D Fashion Customization (Works for both Male and Female Farmers) */}
+                <div className="sm:col-span-7 p-3 rounded-xl bg-[#eedec0] border-2 border-[#b58b57] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="text-xs font-bold text-[#4d2c14] flex items-center gap-1">
+                      <Sparkles className="w-3.5 h-3.5 text-[#d97706]" />
+                      <span>สีและชุดแฟชั่น 3D ({characterId === 'farmer_female' ? 'หญิง' : 'ชาย'})</span>
                     </div>
-                  ) : (
-                    <>
-                      <div className="space-y-1.5 min-w-0">
-                        <div className="text-xs font-bold text-[#4d2c14]">สีเสื้อชาวไร่ชาย</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {AVATAR_SWATCHES.map((c) => (
-                            <button
-                              key={c}
-                              type="button"
-                              aria-label={`เลือกสีชุด ${c}`}
-                              onClick={() => onChangeAppearance(c, hatStyle, outfitStyle, accessory)}
-                              className={`w-6 h-6 rounded border cursor-pointer ${
-                                avatarColor === c ? 'border-[#2c1708] scale-110 ring-2 ring-[#fde047]' : 'border-[#754f2f]'
-                              }`}
-                              style={{ backgroundColor: c }}
-                            />
-                          ))}
-                        </div>
-                      </div>
+                    <div className="text-[10px] font-semibold text-[#6e4c2f]">
+                      ไอเทมที่ล็อกซื้อเพิ่มในตู้เสื้อผ้า 3D ในเกม
+                    </div>
+                  </div>
 
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-bold text-[#4d2c14]">ชุด · หมวก · เครื่องประดับ</div>
-                        <div className="flex flex-wrap gap-1">
-                          {(
-                            [
-                              { id: 'overalls', label: 'เอี๊ยม' },
-                              { id: 'tunic', label: 'ลินิน' },
-                              { id: 'vest', label: 'เสื้อกั๊ก' },
-                            ] as const
-                          ).map((o) => (
-                            <button
-                              key={o.id}
-                              type="button"
-                              onClick={() => onChangeAppearance(avatarColor, hatStyle, o.id, accessory)}
-                              className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                                outfitStyle === o.id
-                                  ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
-                                  : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074]'
-                              }`}
-                            >
-                              {o.label}
-                            </button>
-                          ))}
-                        </div>
+                  {/* Color Swatches */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {FASHION_COLOR_SWATCHES.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        title={c.nameTh}
+                        aria-label={`เลือกสีชุด ${c.nameTh}`}
+                        onClick={() =>
+                          onChangeAppearance(c.hex, hatStyle, outfitStyle, accessory, eyewear, aura)
+                        }
+                        className={`w-6 h-6 rounded border cursor-pointer ${
+                          avatarColor.toLowerCase() === c.hex.toLowerCase()
+                            ? 'border-[#2c1708] scale-110 ring-2 ring-[#fde047]'
+                            : 'border-[#754f2f]'
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
 
-                        <div className="flex flex-wrap gap-1">
-                          {(
-                            [
-                              { id: 'straw', label: 'หมวกฟาง' },
-                              { id: 'bandana', label: 'เข้าชุด' },
-                              { id: 'lucky', label: 'นำโชค' },
-                              { id: 'none', label: 'ไม่สวมหมวก' },
-                            ] as const
-                          ).map((h) => (
-                            <button
-                              key={h.id}
-                              type="button"
-                              onClick={() => onChangeAppearance(avatarColor, h.id, outfitStyle, accessory)}
-                              className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                                hatStyle === h.id
-                                  ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708]'
-                                  : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074]'
-                              }`}
-                            >
-                              {h.label}
-                            </button>
-                          ))}
-                        </div>
+                  {/* Fashion Category Tabs */}
+                  <div className="flex flex-wrap gap-1 p-1 rounded-lg bg-[#4d2c14]">
+                    {SETUP_FASHION_TABS.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSetupFashionTab(t.id)}
+                        className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                          setupFashionTab === t.id
+                            ? 'bg-[#e89b3c] text-[#2c1708]'
+                            : 'text-[#f3e6cb] hover:bg-[#6e3d19]'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
 
-                        <div className="flex flex-wrap gap-1">
-                          {(
-                            [
-                              { id: 'none', label: 'ไม่มีพร็อพ' },
-                              { id: 'scarf', label: 'ผ้าพันคอ' },
-                              { id: 'backpack', label: 'กระเป๋าเป้' },
-                              { id: 'flower_pin', label: 'ดอกไม้' },
-                            ] as const
-                          ).map((acc) => (
-                            <button
-                              key={acc.id}
-                              type="button"
-                              onClick={() => onChangeAppearance(avatarColor, hatStyle, outfitStyle, acc.id)}
-                              className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                                accessory === acc.id
-                                  ? 'bg-[#15803d] text-white border-[#14532d]'
-                                  : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074]'
-                              }`}
-                            >
-                              {acc.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  )}
+                  {/* Fashion Options in Current Category */}
+                  <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pixel-scroll pr-1">
+                    {FASHION_CATALOG.filter((item) => item.category === setupFashionTab).map((item) => {
+                      const unlocked = isFashionUnlocked(ownedFashionIds, item.category, item.styleValue);
+                      const active =
+                        (item.category === 'hat' && hatStyle === item.styleValue) ||
+                        (item.category === 'outfit' && outfitStyle === item.styleValue) ||
+                        (item.category === 'eyewear' && eyewear === item.styleValue) ||
+                        (item.category === 'accessory' && accessory === item.styleValue) ||
+                        (item.category === 'aura' && aura === item.styleValue);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={unlocked ? item.descriptionTh : `${item.nameTh} · ปลดล็อกในเกม (${item.priceGold}G)`}
+                          onClick={() => {
+                            if (!unlocked) return;
+                            onChangeAppearance(
+                              avatarColor,
+                              item.category === 'hat' ? (item.styleValue as HatStyle) : hatStyle,
+                              item.category === 'outfit' ? (item.styleValue as OutfitStyle) : outfitStyle,
+                              item.category === 'accessory' ? (item.styleValue as AccessoryStyle) : accessory,
+                              item.category === 'eyewear' ? (item.styleValue as EyewearStyle) : eyewear,
+                              item.category === 'aura' ? (item.styleValue as AuraStyle) : aura
+                            );
+                          }}
+                          className={`px-2 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${
+                            !unlocked
+                              ? 'bg-[#e5d5b5]/70 text-[#7c5e41] border-[#bfa074] opacity-75 cursor-not-allowed'
+                              : active
+                                ? 'bg-[#4d2c14] text-[#fde047] border-[#2c1708] cursor-pointer'
+                                : 'bg-[#fffaf0] text-[#5a3820] border-[#bfa074] hover:bg-[#fff7d6] cursor-pointer'
+                          }`}
+                        >
+                          {!unlocked && <Lock className="w-3 h-3 shrink-0" />}
+                          <span>{item.nameTh}</span>
+                          {!unlocked && <span className="text-[10px] font-mono-num">({item.priceGold}G)</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Farmer Name & Room Input */}
-                <div className="sm:col-span-6 space-y-2.5">
+                <div className="sm:col-span-5 space-y-2.5">
                   <div>
                     <label htmlFor="player-name-input" className="block text-xs font-bold text-[#5a3820] mb-1">
                       ชื่อชาวไร่ของคุณ

@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { Gamepad2, Maximize2, Minimize2, Settings, Volume2, VolumeX, X } from 'lucide-react';
-import type { AccessoryStyle, HatStyle, OutfitStyle, PlayerProgress } from '../game/types';
+import type {
+  AccessoryStyle,
+  AuraStyle,
+  EyewearStyle,
+  HatStyle,
+  OutfitStyle,
+  PlayerProgress,
+} from '../game/types';
+import { FASHION_COLOR_SWATCHES } from '../game/fashionCatalog';
 
 interface SettingsModalProps {
   player: PlayerProgress;
@@ -22,8 +30,11 @@ interface SettingsModalProps {
     color: string,
     hatStyle: HatStyle,
     outfitStyle: OutfitStyle,
-    accessory: AccessoryStyle
+    accessory: AccessoryStyle,
+    eyewear: EyewearStyle,
+    aura: AuraStyle
   ) => void;
+  onOpenWardrobe?: () => void;
   onBackToTitle: () => void;
 }
 
@@ -44,6 +55,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeName,
   onChangeRoom,
   onChangeAppearance,
+  onOpenWardrobe,
   onBackToTitle,
 }) => {
   const [nameInput, setNameInput] = useState(player.playerName);
@@ -213,27 +225,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#c89e64]">
               <div className="flex flex-wrap items-center gap-1.5">
-                {player.characterId !== 'farmer_female' && (
-                  <>
-                    <span className="text-xs font-bold text-[#4d2c14]">สีชุดด่วน:</span>
-                    {['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6'].map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        aria-label={`เปลี่ยนสีชุด ${c}`}
-                        onClick={() =>
-                          onChangeAppearance(
-                            c,
-                            player.hatStyle || 'straw',
-                            player.outfitStyle || 'overalls',
-                            player.accessory || 'none'
-                          )
-                        }
-                        className="w-5 h-5 rounded border border-[#2c1708] cursor-pointer"
-                        style={{ backgroundColor: c }}
-                      />
-                    ))}
-                  </>
+                <span className="text-xs font-bold text-[#4d2c14]">สีชุดด่วน:</span>
+                {FASHION_COLOR_SWATCHES.slice(0, 6).map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    aria-label={`เปลี่ยนสีชุด ${c.nameTh}`}
+                    title={c.nameTh}
+                    onClick={() =>
+                      onChangeAppearance(
+                        c.hex,
+                        player.hatStyle || 'straw',
+                        player.outfitStyle || 'overalls',
+                        player.accessory || 'none',
+                        player.eyewear || 'none',
+                        player.aura || 'none'
+                      )
+                    }
+                    className={`w-5 h-5 rounded border cursor-pointer ${
+                      player.avatarColor.toLowerCase() === c.hex.toLowerCase()
+                        ? 'border-[#2c1708] ring-2 ring-[#f59e0b]'
+                        : 'border-[#2c1708]'
+                    }`}
+                    style={{ backgroundColor: c.hex }}
+                  />
+                ))}
+                {onOpenWardrobe && (
+                  <button
+                    type="button"
+                    onClick={onOpenWardrobe}
+                    className="ml-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-[#fff7d6] border border-[#d97706] text-[#92400e] hover:bg-[#fde68a] cursor-pointer"
+                  >
+                    ตู้เสื้อผ้า 3D
+                  </button>
                 )}
               </div>
 

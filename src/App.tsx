@@ -18,6 +18,7 @@ import {
   Save,
   Settings,
   Shield,
+  Shirt,
   Sofa,
   Sprout,
   Store,
@@ -70,12 +71,19 @@ import {
   pickWeatherForSeason,
 } from './game/rules';
 import { CURRENT_LAYOUT_VERSION, createRegionGrid } from './game/worldLayouts';
+import {
+  DEFAULT_OWNED_FASHION_IDS,
+  FASHION_CATALOG,
+  isFashionUnlocked,
+} from './game/fashionCatalog';
 import { soundFx } from './game/soundFx';
 import type {
   AccessoryStyle,
   AnimalEntity,
   AnimalKind,
+  AuraStyle,
   ChatMessage,
+  EyewearStyle,
   FarmTile,
   FurnitureKind,
   GameScreenState,
@@ -163,6 +171,9 @@ function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
     hatStyle: 'straw',
     outfitStyle: 'overalls',
     accessory: 'none',
+    eyewear: 'none',
+    aura: 'none',
+    ownedFashionIds: [...DEFAULT_OWNED_FASHION_IDS],
     characterId: 'farmer_male',
     furniture: [{ id: 'furn_init_1', kind: 'plant_pot', x: 3.6, z: -2.9, rotation: 0 }],
     npcMemories: {},
@@ -213,6 +224,14 @@ function loadPlayerProgress(): PlayerProgress {
           hatStyle: parsed.hatStyle || 'straw',
           outfitStyle: parsed.outfitStyle || 'overalls',
           accessory: parsed.accessory || 'none',
+          eyewear: parsed.eyewear || 'none',
+          aura: parsed.aura || 'none',
+          ownedFashionIds: Array.from(
+            new Set([
+              ...DEFAULT_OWNED_FASHION_IDS,
+              ...(Array.isArray(parsed.ownedFashionIds) ? parsed.ownedFashionIds : []),
+            ])
+          ),
           characterId: parsed.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
           furniture: Array.isArray(parsed.furniture)
             ? parsed.furniture
@@ -466,6 +485,8 @@ export default function App() {
             hatStyle: playerRef.current.hatStyle || 'straw',
             outfitStyle: playerRef.current.outfitStyle || 'overalls',
             accessory: playerRef.current.accessory || 'none',
+            eyewear: playerRef.current.eyewear || 'none',
+            aura: playerRef.current.aura || 'none',
             characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
           })
         );
@@ -752,12 +773,25 @@ export default function App() {
   const handleNewGame = useCallback(() => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     const fresh = createDefaultPlayer(playerRef.current.playerName.trim() || 'ต้นกล้า');
-    fresh.avatarColor = playerRef.current.avatarColor;
-    fresh.hatStyle = playerRef.current.hatStyle || 'straw';
-    fresh.outfitStyle = playerRef.current.outfitStyle || 'overalls';
-    fresh.accessory = playerRef.current.accessory || 'none';
+    const cur = playerRef.current;
+    fresh.avatarColor = cur.avatarColor;
+    fresh.hatStyle = isFashionUnlocked(DEFAULT_OWNED_FASHION_IDS, 'hat', cur.hatStyle || 'straw')
+      ? cur.hatStyle || 'straw'
+      : 'straw';
+    fresh.outfitStyle = isFashionUnlocked(DEFAULT_OWNED_FASHION_IDS, 'outfit', cur.outfitStyle || 'overalls')
+      ? cur.outfitStyle || 'overalls'
+      : 'overalls';
+    fresh.accessory = isFashionUnlocked(DEFAULT_OWNED_FASHION_IDS, 'accessory', cur.accessory || 'none')
+      ? cur.accessory || 'none'
+      : 'none';
+    fresh.eyewear = isFashionUnlocked(DEFAULT_OWNED_FASHION_IDS, 'eyewear', cur.eyewear || 'none')
+      ? cur.eyewear || 'none'
+      : 'none';
+    fresh.aura = isFashionUnlocked(DEFAULT_OWNED_FASHION_IDS, 'aura', cur.aura || 'none')
+      ? cur.aura || 'none'
+      : 'none';
     fresh.characterId =
-      playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
+      cur.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
     setPlayer(fresh);
     setSceneLocation('exterior');
     setTimeOfDay(0.28);
@@ -797,6 +831,8 @@ export default function App() {
         hatStyle: playerRef.current.hatStyle || 'straw',
         outfitStyle: playerRef.current.outfitStyle || 'overalls',
         accessory: playerRef.current.accessory || 'none',
+        eyewear: playerRef.current.eyewear || 'none',
+        aura: playerRef.current.aura || 'none',
         characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
       });
     },
@@ -908,18 +944,87 @@ export default function App() {
   );
 
   const handleUpdateAppearance = useCallback(
-    (color: string, hatStyle: HatStyle, outfitStyle: OutfitStyle, accessory: AccessoryStyle) => {
+    (
+      color: string,
+      hatStyle: HatStyle,
+      outfitStyle: OutfitStyle,
+      accessory: AccessoryStyle,
+      eyewear: EyewearStyle,
+      aura: AuraStyle
+    ) => {
       setPlayer((prev) => ({
         ...prev,
         avatarColor: color,
         hatStyle,
         outfitStyle,
         accessory,
+        eyewear,
+        aura,
       }));
-      sendWs({ type: 'player_move', color, hatStyle, outfitStyle, accessory });
-      showToast('อัปเดตชุดและเครื่องประดับตัวละคร 3D เรียบร้อย!');
+      sendWs({
+        type: 'player_move',
+        color,
+        hatStyle,
+        outfitStyle,
+        accessory,
+        eyewear,
+        aura,
+        characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
+      });
+      showToast('อัปเดตชุดและแฟชั่นตัวละคร 3D เรียบร้อย!');
     },
     [sendWs, showToast]
+  );
+
+  const handleBuyFashion = useCallback(
+    (fashionId: string) => {
+      const def = FASHION_CATALOG.find((item) => item.id === fashionId);
+      if (!def) return;
+      const cur = playerRef.current;
+      const ownedSet = new Set([...DEFAULT_OWNED_FASHION_IDS, ...(cur.ownedFashionIds || [])]);
+      if (ownedSet.has(fashionId) || def.priceGold <= 0) {
+        const nextHat = def.category === 'hat' ? (def.styleValue as HatStyle) : cur.hatStyle || 'straw';
+        const nextOutfit = def.category === 'outfit' ? (def.styleValue as OutfitStyle) : cur.outfitStyle || 'overalls';
+        const nextAcc = def.category === 'accessory' ? (def.styleValue as AccessoryStyle) : cur.accessory || 'none';
+        const nextEye = def.category === 'eyewear' ? (def.styleValue as EyewearStyle) : cur.eyewear || 'none';
+        const nextAura = def.category === 'aura' ? (def.styleValue as AuraStyle) : cur.aura || 'none';
+        handleUpdateAppearance(cur.avatarColor, nextHat, nextOutfit, nextAcc, nextEye, nextAura);
+        return;
+      }
+      if (cur.gold < def.priceGold) {
+        showToast(`ทองไม่พอ! ต้องใช้ ${def.priceGold}G สำหรับ ${def.nameTh}`);
+        return;
+      }
+      const nextHat = def.category === 'hat' ? (def.styleValue as HatStyle) : cur.hatStyle || 'straw';
+      const nextOutfit = def.category === 'outfit' ? (def.styleValue as OutfitStyle) : cur.outfitStyle || 'overalls';
+      const nextAcc = def.category === 'accessory' ? (def.styleValue as AccessoryStyle) : cur.accessory || 'none';
+      const nextEye = def.category === 'eyewear' ? (def.styleValue as EyewearStyle) : cur.eyewear || 'none';
+      const nextAura = def.category === 'aura' ? (def.styleValue as AuraStyle) : cur.aura || 'none';
+      ownedSet.add(fashionId);
+      setPlayer((prev) => ({
+        ...prev,
+        gold: prev.gold - def.priceGold,
+        ownedFashionIds: Array.from(ownedSet),
+        hatStyle: nextHat,
+        outfitStyle: nextOutfit,
+        accessory: nextAcc,
+        eyewear: nextEye,
+        aura: nextAura,
+      }));
+      sendWs({
+        type: 'player_move',
+        color: cur.avatarColor,
+        hatStyle: nextHat,
+        outfitStyle: nextOutfit,
+        accessory: nextAcc,
+        eyewear: nextEye,
+        aura: nextAura,
+        characterId: cur.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
+      });
+      soundFx.playFanfare();
+      showToast(`ซื้อและสวมใส่ ${def.nameTh} เรียบร้อย! (-${def.priceGold}G)`);
+    },
+    [handleUpdateAppearance, sendWs, showToast]
   );
 
   // Fishing flow
@@ -1912,15 +2017,37 @@ export default function App() {
           hatStyle={player.hatStyle || 'straw'}
           outfitStyle={player.outfitStyle || 'overalls'}
           accessory={player.accessory || 'none'}
+          eyewear={player.eyewear || 'none'}
+          aura={player.aura || 'none'}
+          ownedFashionIds={player.ownedFashionIds}
           hasSavedGame={hasSavedGame}
           onChangeName={(name) => setPlayer((p) => ({ ...p, playerName: name }))}
           onChangeRoom={(r) => setRoomId(r)}
-          onChangeCharacter={(characterId) =>
-            setPlayer((p) => ({ ...p, characterId }))
-          }
-          onChangeAppearance={(color, hatStyle, outfitStyle, accessory) =>
-            setPlayer((p) => ({ ...p, avatarColor: color, hatStyle, outfitStyle, accessory }))
-          }
+          onChangeCharacter={(characterId) => {
+            setPlayer((p) => ({ ...p, characterId }));
+            sendWs({ type: 'player_move', characterId });
+          }}
+          onChangeAppearance={(color, hatStyle, outfitStyle, accessory, eyewear, aura) => {
+            setPlayer((p) => ({
+              ...p,
+              avatarColor: color,
+              hatStyle,
+              outfitStyle,
+              accessory,
+              eyewear,
+              aura,
+            }));
+            sendWs({
+              type: 'player_move',
+              color,
+              hatStyle,
+              outfitStyle,
+              accessory,
+              eyewear,
+              aura,
+              characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
+            });
+          }}
           onContinueGame={handleContinueGame}
           onNewGame={handleNewGame}
           onToggleLandscapeFullscreen={handleToggleLandscapeFullscreen}
@@ -2435,6 +2562,17 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setMoreMenuOpen(false);
+                          setActiveModal({ type: 'bag', tab: 'outfit' });
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#831843] bg-[#fdf2f8] hover:bg-[#fce7f3] flex items-center gap-2 cursor-pointer"
+                      >
+                        <Shirt className="w-4 h-4 text-[#db2777]" />
+                        <span>แต่งตัว & แฟชั่น 3D</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
                           setActiveModal({ type: 'romance', tab: 'villagers' });
                         }}
                         className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
@@ -2805,6 +2943,17 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setMoreMenuOpen(false);
+                          setActiveModal({ type: 'bag', tab: 'outfit' });
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#831843] bg-[#fdf2f8] hover:bg-[#fce7f3] flex items-center gap-2 cursor-pointer"
+                      >
+                        <Shirt className="w-4 h-4 text-[#db2777]" />
+                        <span>แต่งตัว & แฟชั่น 3D</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
                           setActiveModal({ type: 'romance', tab: 'villagers' });
                         }}
                         className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
@@ -3051,6 +3200,7 @@ export default function App() {
           onUpgradeShop={handleUpgradeShop}
           onUpgradeWateringCan={handleUpgradeWateringCan}
           onBuyAnimal={handleBuyAnimal}
+          onOpenWardrobe={() => setActiveModal({ type: 'bag', tab: 'outfit' })}
         />
       )}
 
@@ -3138,6 +3288,7 @@ export default function App() {
           onDepositToStorage={handleDepositToStorage}
           onWithdrawFromStorage={handleWithdrawFromStorage}
           onUpdateAppearance={handleUpdateAppearance}
+          onBuyFashion={handleBuyFashion}
         />
       )}
 
@@ -3317,6 +3468,8 @@ export default function App() {
               hatStyle: playerRef.current.hatStyle || 'straw',
               outfitStyle: playerRef.current.outfitStyle || 'overalls',
               accessory: playerRef.current.accessory || 'none',
+              eyewear: playerRef.current.eyewear || 'none',
+              aura: playerRef.current.aura || 'none',
               characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
             });
             showToast(`เปลี่ยนชื่อเป็น ${name} แล้ว`);
@@ -3326,6 +3479,7 @@ export default function App() {
             showToast(`ย้ายไปยังห้อง ${nextRoom}`);
           }}
           onChangeAppearance={handleUpdateAppearance}
+          onOpenWardrobe={() => setActiveModal({ type: 'bag', tab: 'outfit' })}
           onBackToTitle={() => {
             setActiveModal(null);
             setSceneLocation('exterior');

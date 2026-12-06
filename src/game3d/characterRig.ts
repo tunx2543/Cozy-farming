@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import type { AccessoryStyle, AuraStyle, EyewearStyle, HatStyle, OutfitStyle } from '../game/types';
+import {
+  buildAccessoryFashionMeshes,
+  buildAuraFashionMesh,
+  buildEyewearFashionMesh,
+  buildHatFashionMesh,
+  disposeFashionGroup,
+} from './fashionMesh';
 
 export type HumanoidAnimState =
   | 'idle'
@@ -313,91 +320,242 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   hips.add(pelvis);
   pelvis.castShadow = true;
 
-  const outfitGroup = new THREE.Group();
-  outfitGroup.name = 'OutfitGroup';
-  chest.add(outfitGroup);
+  const accentClothMat = new THREE.MeshStandardMaterial({
+    color: initialAppearance.shirtColor || '#d97706',
+    roughness: 0.65,
+    metalness: 0.04,
+  });
+  const creamClothMat = new THREE.MeshStandardMaterial({
+    color: initialAppearance.apronColor || '#f5ecd9',
+    roughness: 0.75,
+  });
+  const leatherMat = new THREE.MeshStandardMaterial({ color: '#784824', roughness: 0.72 });
+  const goldTrimMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    roughness: 0.26,
+    metalness: 0.76,
+  });
+  const darkFabricMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.75 });
+  const sakuraPinkMat = new THREE.MeshStandardMaterial({ color: '#f472b6', roughness: 0.52 });
+  const sakuraSoftMat = new THREE.MeshStandardMaterial({ color: '#fbcfe8', roughness: 0.58 });
 
+  // Chest-mounted 3D Clothing Layer
+  const outfitChestGroup = new THREE.Group();
+  outfitChestGroup.name = 'OutfitChestGroup';
+  chest.add(outfitChestGroup);
+
+  // Hips-mounted 3D Clothing Layer (moves naturally with lower body)
+  const outfitHipsGroup = new THREE.Group();
+  outfitHipsGroup.name = 'OutfitHipsGroup';
+  hips.add(outfitHipsGroup);
+
+  // 1. Overalls (ชุดเอี๊ยมฟาร์ม)
+  const overallsChest = new THREE.Group();
   const overallsBib = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), pantsMat);
-  overallsBib.name = 'OverallsBib';
-  overallsBib.scale.set(0.17, 0.14, 0.145);
-  overallsBib.position.set(0, -0.16, 0.035);
-  const strapL = new THREE.Mesh(new THREE.CapsuleGeometry(0.027, 0.19, 4, 8), pantsMat);
-  strapL.name = 'StrapL';
+  overallsBib.scale.set(0.175, 0.145, 0.148);
+  overallsBib.position.set(0, -0.16, 0.032);
+  const overallsPocket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.03), pantsMat);
+  overallsPocket.position.set(0, -0.13, 0.145);
+  const strapL = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.2, 4, 8), pantsMat);
   strapL.position.set(-0.11, 0.02, 0.035);
   strapL.rotation.z = -0.08;
   const strapR = strapL.clone();
-  strapR.name = 'StrapR';
   strapR.position.x = 0.11;
   strapR.rotation.z = 0.08;
-  const tunicSkirt = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.21, 0.28, 0.24, 12),
-    new THREE.MeshStandardMaterial({ color: initialAppearance.apronColor || '#f5ecd9', roughness: 0.75 })
-  );
-  tunicSkirt.name = 'TunicSkirt';
-  tunicSkirt.position.set(0, -0.28, 0);
-  const vestPanelL = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.36, 0.28),
-    new THREE.MeshStandardMaterial({ color: '#784824', roughness: 0.7 })
-  );
-  vestPanelL.name = 'VestPanelL';
-  vestPanelL.position.set(-0.13, -0.02, 0.005);
+  [-0.105, 0.105].forEach((bx) => {
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.014, 8), goldTrimMat);
+    btn.rotation.x = Math.PI / 2;
+    btn.position.set(bx, -0.06, 0.142);
+    overallsChest.add(btn);
+  });
+  overallsChest.add(overallsBib, overallsPocket, strapL, strapR);
+
+  const overallsHips = new THREE.Group();
+  const overallsBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.212, 0.215, 0.048, 16), leatherMat);
+  overallsBelt.scale.set(1, 1, 0.72);
+  overallsBelt.position.set(0, 0.025, 0);
+  const overallsBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.056, 0.024), goldTrimMat);
+  overallsBuckle.position.set(0, 0.025, 0.155);
+  overallsHips.add(overallsBelt, overallsBuckle);
+
+  // 2. Tunic (ชุดลินินยาว)
+  const tunicChest = new THREE.Group();
+  const tunicCollar = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.026, 8, 16), creamClothMat);
+  tunicCollar.rotation.x = Math.PI / 2;
+  tunicCollar.position.set(0, 0.11, 0.012);
+  const tunicLapel = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.18, 0.025), creamClothMat);
+  tunicLapel.position.set(0, 0.0, 0.125);
+  tunicChest.add(tunicCollar, tunicLapel);
+
+  const tunicHips = new THREE.Group();
+  const tunicSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.295, 0.28, 16), creamClothMat);
+  tunicSkirt.scale.set(1, 1, 0.78);
+  tunicSkirt.position.set(0, -0.08, 0);
+  const tunicHem = new THREE.Mesh(new THREE.CylinderGeometry(0.288, 0.302, 0.042, 16), accentClothMat);
+  tunicHem.scale.set(1, 1, 0.78);
+  tunicHem.position.set(0, -0.2, 0);
+  const tunicSash = new THREE.Mesh(new THREE.CylinderGeometry(0.216, 0.22, 0.068, 16), accentClothMat);
+  tunicSash.scale.set(1, 1, 0.74);
+  tunicSash.position.set(0, 0.04, 0);
+  const sashTailL = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.18, 0.022), accentClothMat);
+  sashTailL.position.set(-0.08, -0.06, 0.16);
+  sashTailL.rotation.z = 0.15;
+  const sashTailR = sashTailL.clone();
+  sashTailR.position.x = 0.08;
+  sashTailR.rotation.z = -0.15;
+  tunicHips.add(tunicSkirt, tunicHem, tunicSash, sashTailL, sashTailR);
+
+  // 3. Vest (ชุดกั๊กนักผจญภัย)
+  const vestChest = new THREE.Group();
+  const vestPanelL = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.36, 0.285), leatherMat);
+  vestPanelL.position.set(-0.125, -0.04, 0.005);
   const vestPanelR = vestPanelL.clone();
-  vestPanelR.name = 'VestPanelR';
-  vestPanelR.position.x = 0.13;
-  outfitGroup.add(overallsBib, strapL, strapR, tunicSkirt, vestPanelL, vestPanelR);
+  vestPanelR.position.x = 0.125;
+  const vestBack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.08), leatherMat);
+  vestBack.position.set(0, -0.04, -0.105);
+  const vestCollar = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.024, 8, 16), creamClothMat);
+  vestCollar.rotation.x = Math.PI / 2;
+  vestCollar.position.set(0, 0.11, 0.012);
+  [-0.02, -0.1, -0.18].forEach((by) => {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), goldTrimMat);
+    b.position.set(-0.075, by, 0.152);
+    vestChest.add(b);
+  });
+  vestChest.add(vestPanelL, vestPanelR, vestBack, vestCollar);
 
-  // Accessory group on Chest
-  const accessoryGroup = new THREE.Group();
-  chest.add(accessoryGroup);
-  const scarfTorus = new THREE.Mesh(
-    new THREE.TorusGeometry(0.17, 0.045, 8, 16),
-    new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.78 })
-  );
-  scarfTorus.rotation.x = Math.PI / 2;
-  scarfTorus.position.set(0, 0.16, 0.01);
-  const scarfTail = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.22, 0.04),
-    scarfTorus.material as THREE.Material
-  );
-  scarfTail.position.set(0.08, 0.04, 0.14);
-  scarfTail.rotation.z = -0.18;
+  const vestHips = new THREE.Group();
+  const vestBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.214, 0.218, 0.045, 16), darkFabricMat);
+  vestBelt.scale.set(1, 1, 0.72);
+  vestBelt.position.set(0, 0.03, 0);
+  const vestBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.052, 0.024), goldTrimMat);
+  vestBuckle.position.set(0, 0.03, 0.158);
+  vestHips.add(vestBelt, vestBuckle);
 
-  const backpack = new THREE.Group();
-  const packMain = new THREE.Mesh(
-    new THREE.BoxGeometry(0.3, 0.32, 0.16),
-    new THREE.MeshStandardMaterial({ color: '#8d5524', roughness: 0.75 })
-  );
-  const packFlap = new THREE.Mesh(
-    new THREE.BoxGeometry(0.31, 0.1, 0.175),
-    new THREE.MeshStandardMaterial({ color: '#6b3e1b', roughness: 0.7 })
-  );
-  packFlap.position.set(0, 0.12, 0);
-  const packBuckle = new THREE.Mesh(
-    new THREE.BoxGeometry(0.06, 0.05, 0.185),
-    new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.7, roughness: 0.3 })
-  );
-  packBuckle.position.set(0, 0.07, 0);
-  backpack.add(packMain, packFlap, packBuckle);
-  backpack.position.set(0, -0.02, -0.18);
+  // 4. Explorer (ชุดนักสำรวจหุบเขา)
+  const explorerChest = new THREE.Group();
+  const expFlapL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.35, 0.28), accentClothMat);
+  expFlapL.position.set(-0.118, -0.05, 0.004);
+  const expFlapR = expFlapL.clone();
+  expFlapR.position.x = 0.118;
+  const expCollar = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.03, 8, 16), leatherMat);
+  expCollar.rotation.x = Math.PI / 2;
+  expCollar.position.set(0, 0.105, 0.01);
+  const bandolier = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.29), leatherMat);
+  bandolier.position.set(0, -0.03, 0.006);
+  bandolier.rotation.z = 0.56;
+  const compass = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.024, 12), goldTrimMat);
+  compass.rotation.x = Math.PI / 2;
+  compass.position.set(0.07, -0.04, 0.155);
+  const expBadge = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), sakuraPinkMat);
+  expBadge.position.set(-0.085, 0.055, 0.148);
+  explorerChest.add(expFlapL, expFlapR, expCollar, bandolier, compass, expBadge);
 
-  const flowerPin = new THREE.Group();
-  const pinCenter = new THREE.Mesh(
-    new THREE.SphereGeometry(0.035, 8, 8),
-    new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.5 })
-  );
-  for (let p = 0; p < 5; p++) {
-    const a = (p / 5) * Math.PI * 2;
-    const petal = new THREE.Mesh(
-      new THREE.SphereGeometry(0.03, 8, 8),
-      new THREE.MeshStandardMaterial({ color: '#fb7185', roughness: 0.5 })
-    );
-    petal.position.set(Math.cos(a) * 0.045, Math.sin(a) * 0.045, 0);
-    flowerPin.add(petal);
-  }
-  flowerPin.add(pinCenter);
-  flowerPin.position.set(-0.12, 0.08, 0.155);
+  const explorerHips = new THREE.Group();
+  const expBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.218, 0.222, 0.055, 16), leatherMat);
+  expBelt.scale.set(1, 1, 0.74);
+  expBelt.position.set(0, 0.03, 0);
+  const expPouchL = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.11, 0.075), leatherMat);
+  expPouchL.position.set(-0.21, -0.01, 0.04);
+  const expPouchR = expPouchL.clone();
+  expPouchR.position.x = 0.21;
+  const expSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.255, 0.18, 16), accentClothMat);
+  expSkirt.scale.set(1, 1, 0.75);
+  expSkirt.position.set(0, -0.04, 0);
+  explorerHips.add(expBelt, expPouchL, expPouchR, expSkirt);
 
-  accessoryGroup.add(scarfTorus, scarfTail, backpack, flowerPin);
+  // 5. Sakura (ชุดโอบิซากุระ / กิโมโน)
+  const sakuraChest = new THREE.Group();
+  const kimonoWrapL = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.32, 0.28), sakuraSoftMat);
+  kimonoWrapL.position.set(-0.045, -0.03, 0.008);
+  kimonoWrapL.rotation.z = -0.35;
+  const kimonoWrapR = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.32, 0.285), accentClothMat);
+  kimonoWrapR.position.set(0.045, -0.03, 0.01);
+  kimonoWrapR.rotation.z = 0.35;
+  const kimonoInnerCollar = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.025, 8, 16), creamClothMat);
+  kimonoInnerCollar.rotation.x = Math.PI / 2;
+  kimonoInnerCollar.position.set(0, 0.105, 0.012);
+  sakuraChest.add(kimonoWrapL, kimonoWrapR, kimonoInnerCollar);
+
+  const sakuraHips = new THREE.Group();
+  const sakuraSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.305, 0.34, 18), accentClothMat);
+  sakuraSkirt.scale.set(1, 1, 0.78);
+  sakuraSkirt.position.set(0, -0.12, 0);
+  const sakuraHem = new THREE.Mesh(new THREE.CylinderGeometry(0.296, 0.312, 0.055, 18), sakuraSoftMat);
+  sakuraHem.scale.set(1, 1, 0.78);
+  sakuraHem.position.set(0, -0.26, 0);
+  const obiBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.222, 0.225, 0.125, 18), sakuraPinkMat);
+  obiBelt.scale.set(1, 1, 0.75);
+  obiBelt.position.set(0, 0.035, 0);
+  const obiCord = new THREE.Mesh(new THREE.CylinderGeometry(0.226, 0.226, 0.026, 18), goldTrimMat);
+  obiCord.scale.set(1, 1, 0.76);
+  obiCord.position.set(0, 0.035, 0);
+  const obiKnot = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), sakuraPinkMat);
+  obiKnot.position.set(0, 0.035, -0.175);
+  const obiLoopL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.075, 0.035), sakuraSoftMat);
+  obiLoopL.position.set(-0.085, 0.045, -0.178);
+  obiLoopL.rotation.z = 0.22;
+  const obiLoopR = obiLoopL.clone();
+  obiLoopR.position.x = 0.085;
+  obiLoopR.rotation.z = -0.22;
+  sakuraHips.add(sakuraSkirt, sakuraHem, obiBelt, obiCord, obiKnot, obiLoopL, obiLoopR);
+
+  // 6. Royal (ชุดยศขุนนางแห่งหุบเขา)
+  const royalChest = new THREE.Group();
+  [-0.225, 0.225].forEach((ex) => {
+    const ep = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.15), goldTrimMat);
+    ep.position.set(ex, 0.115, 0);
+    royalChest.add(ep);
+  });
+  const royalSash = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.42, 0.29), accentClothMat);
+  royalSash.position.set(0, -0.03, 0.008);
+  royalSash.rotation.z = -0.54;
+  const royalCrest = new THREE.Mesh(new THREE.OctahedronGeometry(0.038, 0), goldTrimMat);
+  royalCrest.position.set(0.085, 0.04, 0.155);
+  const royalCollar = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.028, 8, 16), goldTrimMat);
+  royalCollar.rotation.x = Math.PI / 2;
+  royalCollar.position.set(0, 0.11, 0.012);
+  royalChest.add(royalSash, royalCrest, royalCollar);
+
+  const royalHips = new THREE.Group();
+  const royalBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.218, 0.222, 0.055, 16), goldTrimMat);
+  royalBelt.scale.set(1, 1, 0.74);
+  royalBelt.position.set(0, 0.03, 0);
+  const royalCoat = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.224, 0.295, 0.28, 16, 1, false, Math.PI * 0.2, Math.PI * 1.6),
+    darkFabricMat
+  );
+  royalCoat.scale.set(1, 1, 0.78);
+  royalCoat.position.set(0, -0.09, 0);
+  const royalCoatTrim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.29, 0.302, 0.038, 16, 1, false, Math.PI * 0.2, Math.PI * 1.6),
+    goldTrimMat
+  );
+  royalCoatTrim.scale.set(1, 1, 0.78);
+  royalCoatTrim.position.set(0, -0.22, 0);
+  royalHips.add(royalBelt, royalCoat, royalCoatTrim);
+
+  outfitChestGroup.add(overallsChest, tunicChest, vestChest, explorerChest, sakuraChest, royalChest);
+  outfitHipsGroup.add(overallsHips, tunicHips, vestHips, explorerHips, sakuraHips, royalHips);
+
+  // Calibrated 3D fashion sockets (matching fashionMesh.ts builders for hats, eyewear, wings/cape/tail, auras)
+  const fashionNeckSocket = new THREE.Group();
+  fashionNeckSocket.position.set(0, 0.175, 0.01);
+  fashionNeckSocket.scale.setScalar(1.38);
+  chest.add(fashionNeckSocket);
+
+  const fashionBackSocket = new THREE.Group();
+  fashionBackSocket.position.set(0, 0.02, -0.135);
+  fashionBackSocket.scale.setScalar(1.28);
+  chest.add(fashionBackSocket);
+
+  const fashionWaistSocket = new THREE.Group();
+  fashionWaistSocket.position.set(0, -0.01, -0.02);
+  fashionWaistSocket.scale.setScalar(1.18);
+  hips.add(fashionWaistSocket);
+
+  const fashionAuraSocket = new THREE.Group();
+  fashionAuraSocket.scale.setScalar(1.12);
+  root.add(fashionAuraSocket);
 
   // Head assembly
   const headGroup = new THREE.Group();
@@ -436,57 +594,26 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   hairCrown.position.set(0, 0.22, -0.01);
   const hairBack = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), hairMat);
   hairBack.name = 'HairBack';
-  hairBack.scale.set(0.19, initialAppearance.isFemale ? 0.19 : 0.13, 0.11);
-  hairBack.position.set(0, initialAppearance.isFemale ? 0.08 : 0.15, -0.17);
+  hairBack.scale.set(0.19, initialAppearance.isFemale ? 0.21 : 0.13, 0.11);
+  hairBack.position.set(0, initialAppearance.isFemale ? 0.06 : 0.15, -0.17);
   const bangs = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), hairMat);
   bangs.name = 'Bangs';
   bangs.scale.set(0.17, 0.055, 0.065);
   bangs.position.set(0, 0.34, 0.16);
   headGroup.add(cranium, eyeL, eyeR, cheekL, cheekR, nose, hairCrown, hairBack, bangs);
 
-  // Hats
-  const hatGroup = new THREE.Group();
-  hatGroup.name = 'HatGroup';
-  hatGroup.position.set(0, 0.38, 0);
-  headGroup.add(hatGroup);
+  // Calibrated Hat & Eyewear Sockets on Head
+  const fashionHatSocket = new THREE.Group();
+  fashionHatSocket.name = 'FashionHatSocket';
+  fashionHatSocket.position.set(0, 0.365, 0);
+  fashionHatSocket.scale.setScalar(1.48);
+  headGroup.add(fashionHatSocket);
 
-  const strawMat = new THREE.MeshStandardMaterial({ color: '#ecc96b', roughness: 0.78 });
-  const strawRibbonMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.65 });
-  const strawHat = new THREE.Group();
-  strawHat.name = 'StrawHat';
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.04, 18), strawMat);
-  brim.name = 'StrawHatBrim';
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.16, 16), strawMat);
-  crown.name = 'StrawHatCrown';
-  crown.position.y = 0.09;
-  const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.244, 0.244, 0.045, 16), strawRibbonMat);
-  ribbon.name = 'StrawHatRibbon';
-  ribbon.position.y = 0.04;
-  strawHat.add(brim, crown, ribbon);
-
-  const luckyHat = new THREE.Group();
-  const luckyMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.6 });
-  const luckyCrown = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.22, 18), luckyMat);
-  luckyCrown.position.y = 0.08;
-  const luckyStar = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.055, 0),
-    new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.4, metalness: 0.2 })
-  );
-  luckyStar.position.set(0, 0.1, 0.22);
-  luckyHat.add(luckyCrown, luckyStar);
-
-  const bandanaHat = new THREE.Group();
-  const bandanaCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.265, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    shirtMat
-  );
-  bandanaCap.position.y = -0.14;
-  const bandanaKnot = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 8), shirtMat);
-  bandanaKnot.rotation.x = -Math.PI * 0.6;
-  bandanaKnot.position.set(0, -0.06, -0.26);
-  bandanaHat.add(bandanaCap, bandanaKnot);
-
-  hatGroup.add(strawHat, luckyHat, bandanaHat);
+  const fashionEyewearSocket = new THREE.Group();
+  fashionEyewearSocket.name = 'FashionEyewearSocket';
+  fashionEyewearSocket.position.set(0, 0.212, 0.236);
+  fashionEyewearSocket.scale.setScalar(1.46);
+  headGroup.add(fashionEyewearSocket);
 
   // Arms & Hands
   const buildArm = (side: -1 | 1) => {
@@ -667,27 +794,91 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
   let currentState: HumanoidAnimState = 'idle';
   actions.idle.play();
 
+  let animatedFashionParts: THREE.Object3D[] = [];
+  let fashionAnimTime = 0;
+  let lastFashionSig = '';
+
+  const clearDynamicFashionSockets = () => {
+    disposeFashionGroup(fashionHatSocket);
+    disposeFashionGroup(fashionEyewearSocket);
+    disposeFashionGroup(fashionNeckSocket);
+    disposeFashionGroup(fashionBackSocket);
+    disposeFashionGroup(fashionWaistSocket);
+    disposeFashionGroup(fashionAuraSocket);
+    animatedFashionParts = [];
+  };
+
+  const OUTFIT_PANTS_PALETTE: Record<OutfitStyle, string> = {
+    overalls: '#2f4b7c',
+    tunic: '#d6ccb8',
+    vest: '#334155',
+    explorer: '#6b5b45',
+    sakura: '#312e81',
+    royal: '#1e293b',
+  };
+
   const applyAppearance = (appearance: CharacterAppearance) => {
-    shirtMat.color.set(appearance.shirtColor);
-    if (appearance.pantsColor) pantsMat.color.set(appearance.pantsColor);
+    const outfit = appearance.outfitStyle || 'overalls';
+    const hat = appearance.hatStyle || 'straw';
+    const accessory = appearance.accessory || 'none';
+    const eyewear = appearance.eyewear || 'none';
+    const aura = appearance.aura || 'none';
+    const shirtHex = appearance.shirtColor || '#d97706';
+
+    shirtMat.color.set(shirtHex);
+    accentClothMat.color.set(shirtHex);
+    if (appearance.pantsColor) {
+      pantsMat.color.set(appearance.pantsColor);
+    } else {
+      pantsMat.color.set(OUTFIT_PANTS_PALETTE[outfit] || '#2f4b7c');
+    }
+    if (appearance.apronColor) {
+      creamClothMat.color.set(appearance.apronColor);
+    } else {
+      creamClothMat.color.set('#f5ecd9');
+    }
     if (appearance.hairColor) hairMat.color.set(appearance.hairColor);
     if (appearance.skinColor) skinMat.color.set(appearance.skinColor);
 
-    strawHat.visible = appearance.hatStyle === 'straw';
-    luckyHat.visible = appearance.hatStyle === 'lucky';
-    bandanaHat.visible = appearance.hatStyle === 'bandana';
+    if (typeof appearance.isFemale === 'boolean') {
+      hairBack.scale.set(0.19, appearance.isFemale ? 0.21 : 0.13, 0.11);
+      hairBack.position.set(0, appearance.isFemale ? 0.06 : 0.15, -0.17);
+    }
 
-    overallsBib.visible = appearance.outfitStyle === 'overalls';
-    strapL.visible = appearance.outfitStyle === 'overalls';
-    strapR.visible = appearance.outfitStyle === 'overalls';
-    tunicSkirt.visible = appearance.outfitStyle === 'tunic';
-    vestPanelL.visible = appearance.outfitStyle === 'vest';
-    vestPanelR.visible = appearance.outfitStyle === 'vest';
+    overallsChest.visible = outfit === 'overalls';
+    overallsHips.visible = outfit === 'overalls';
+    tunicChest.visible = outfit === 'tunic';
+    tunicHips.visible = outfit === 'tunic';
+    vestChest.visible = outfit === 'vest';
+    vestHips.visible = outfit === 'vest';
+    explorerChest.visible = outfit === 'explorer';
+    explorerHips.visible = outfit === 'explorer';
+    sakuraChest.visible = outfit === 'sakura';
+    sakuraHips.visible = outfit === 'sakura';
+    royalChest.visible = outfit === 'royal';
+    royalHips.visible = outfit === 'royal';
 
-    scarfTorus.visible = appearance.accessory === 'scarf';
-    scarfTail.visible = appearance.accessory === 'scarf';
-    backpack.visible = appearance.accessory === 'backpack';
-    flowerPin.visible = appearance.accessory === 'flower_pin';
+    const sig = `${shirtHex}|${hat}|${outfit}|${accessory}|${eyewear}|${aura}`;
+    if (sig === lastFashionSig) return;
+    lastFashionSig = sig;
+    clearDynamicFashionSockets();
+
+    const hatMesh = buildHatFashionMesh(hat, shirtHex);
+    if (hatMesh) fashionHatSocket.add(hatMesh);
+
+    const eyeMesh = buildEyewearFashionMesh(eyewear);
+    if (eyeMesh) fashionEyewearSocket.add(eyeMesh);
+
+    const accBuild = buildAccessoryFashionMeshes(accessory, shirtHex);
+    if (accBuild.neckGroup) fashionNeckSocket.add(accBuild.neckGroup);
+    if (accBuild.backGroup) fashionBackSocket.add(accBuild.backGroup);
+    if (accBuild.waistGroup) fashionWaistSocket.add(accBuild.waistGroup);
+    if (accBuild.animatedParts.length > 0) {
+      animatedFashionParts.push(...accBuild.animatedParts);
+    }
+
+    const auraMesh = buildAuraFashionMesh(aura);
+    if (auraMesh) fashionAuraSocket.add(auraMesh);
   };
 
   applyAppearance(initialAppearance);
@@ -731,7 +922,33 @@ export function createHumanoidRig(initialAppearance: CharacterAppearance): Human
     setHeldTool,
     playAnimation,
     update(delta: number) {
+      fashionAnimTime += delta;
       mixer.update(delta);
+      for (let i = 0; i < animatedFashionParts.length; i++) {
+        const part = animatedFashionParts[i];
+        if (part.userData.isWing) {
+          const side = (part.userData.wingSide as number) || 1;
+          part.rotation.y = side * (0.12 + Math.sin(fashionAnimTime * 4.2) * 0.14);
+        } else if (part.userData.isCape) {
+          part.rotation.x = 0.08 + Math.sin(fashionAnimTime * 3.1) * 0.06;
+        } else if (part.userData.isTail) {
+          part.rotation.y = Math.sin(fashionAnimTime * 4.5) * 0.25;
+        }
+      }
+      if (fashionAuraSocket.children.length > 0) {
+        const auraObj = fashionAuraSocket.children[0];
+        auraObj.rotation.y += delta * 0.9;
+        for (let i = 0; i < auraObj.children.length; i++) {
+          const c = auraObj.children[i];
+          if (typeof c.userData.auraPhase === 'number') {
+            c.position.y += Math.sin(fashionAnimTime * 2.6 + c.userData.auraPhase) * delta * 0.14;
+          }
+        }
+      }
+    },
+    dispose() {
+      clearDynamicFashionSockets();
+      skeleton.dispose();
     },
   };
 }

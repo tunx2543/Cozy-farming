@@ -777,6 +777,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           accessory: propsRef.current.player.accessory || 'none',
           eyewear: propsRef.current.player.eyewear || 'none',
           aura: propsRef.current.player.aura || 'none',
+          isFemale: activeCharacterId === 'farmer_female',
         },
       });
       const contactShadowGeo = new THREE.PlaneGeometry(1.05, 1.05);
@@ -814,6 +815,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             accessory: pCur.player.accessory || 'none',
             eyewear: pCur.player.eyewear || 'none',
             aura: pCur.player.aura || 'none',
+            isFemale: nextCharId === 'farmer_female',
           },
         });
         playerRig.root.position.copy(prevPos);
@@ -889,8 +891,57 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         { rig: AnimalRig; wx: number; wz: number; targetX: number; targetZ: number; waitTimer: number; eating: boolean; resting: boolean }
       >();
 
-      // Online Remote Players Pool
-      const remoteRigs = new Map<string, { rig: HumanoidRig; characterId: CharacterModelId }>();
+      // Online Remote Players Pool + floating nameplates & chat bubbles
+      const remoteRigs = new Map<
+        string,
+        {
+          rig: HumanoidRig;
+          characterId: CharacterModelId;
+          plateSprite: THREE.Sprite;
+          plateCanvas: HTMLCanvasElement;
+          plateCtx: CanvasRenderingContext2D;
+          plateTexture: THREE.CanvasTexture;
+          lastPlateKey: string;
+        }
+      >();
+      const drawRemoteNameplate = (
+        ctx: CanvasRenderingContext2D,
+        canvas: HTMLCanvasElement,
+        name: string,
+        color: string,
+        chatText: string
+      ) => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (chatText) {
+          ctx.fillStyle = 'rgba(255, 250, 240, 0.96)';
+          ctx.strokeStyle = '#d97706';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.roundRect(14, 4, canvas.width - 28, 70, 20);
+          ctx.fill();
+          ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = 'bold 28px "Noto Sans Thai", sans-serif';
+          ctx.fillStyle = '#3f220d';
+          ctx.fillText(chatText, canvas.width / 2, 39, canvas.width - 56);
+        }
+        ctx.fillStyle = 'rgba(22, 34, 48, 0.86)';
+        ctx.strokeStyle = color || '#fbbf24';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.roundRect(50, 82, canvas.width - 100, 72, 22);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 38px "Noto Sans Thai", sans-serif';
+        ctx.fillStyle = '#fffbeb';
+        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+        ctx.shadowBlur = 4;
+        ctx.fillText(name, canvas.width / 2, 118, canvas.width - 132);
+        ctx.shadowBlur = 0;
+      };
 
       // Weather Particle System (Rain / Snow / Petals)
       const particleCount = isSoftwareGl ? 180 : 420;
@@ -2131,6 +2182,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           accessory: p.player.accessory || 'none',
           eyewear: p.player.eyewear || 'none',
           aura: p.player.aura || 'none',
+          isFemale: desiredCharacterId === 'farmer_female',
         });
         playerRig.setHeldTool(slot?.itemId || '');
 
@@ -2263,6 +2315,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
         // Update Online Remote Players
         const onlineIds = new Set<string>();
+        const nowMs = Date.now();
         p.onlinePlayers.forEach((op) => {
           if (op.id === p.player.playerId) return;
           onlineIds.add(op.id);
@@ -2271,6 +2324,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           let entry = remoteRigs.get(op.id);
           if (entry && entry.characterId !== opCharId) {
             exteriorGroup.remove(entry.rig.root);
+            entry.plateTexture.dispose();
+            (entry.plateSprite.material as THREE.SpriteMaterial).dispose();
             entry.rig.dispose?.();
             remoteRigs.delete(op.id);
             entry = undefined;
@@ -2285,13 +2340,53 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
                 accessory: op.accessory || 'none',
                 eyewear: op.eyewear || 'none',
                 aura: op.aura || 'none',
+                isFemale: opCharId === 'farmer_female',
               },
             });
+            const sh = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+            sh.position.y = 0.02;
+            rig.root.add(sh);
+
+            const plateCanvas = document.createElement('canvas');
+            plateCanvas.width = 640;
+            plateCanvas.height = 160;
+            const plateCtx = plateCanvas.getContext('2d')!;
+            const activeChat = op.chatBubble && op.chatExpiresAt && op.chatExpiresAt > nowMs ? op.chatBubble : '';
+            drawRemoteNameplate(plateCtx, plateCanvas, op.name || 'เพื่อนร่วมฟาร์ม', op.color || '#fbbf24', activeChat);
+            const plateTexture = new THREE.CanvasTexture(plateCanvas);
+            plateTexture.colorSpace = THREE.SRGBColorSpace;
+            const plateMaterial = new THREE.SpriteMaterial({
+              map: plateTexture,
+              transparent: true,
+              depthWrite: false,
+              sizeAttenuation: true,
+            });
+            const plateSprite = new THREE.Sprite(plateMaterial);
+            plateSprite.position.set(0, 2.65, 0);
+            plateSprite.scale.set(2.5, 0.64, 1);
+            plateSprite.renderOrder = 3;
+            rig.root.add(plateSprite);
+
             exteriorGroup.add(rig.root);
-            entry = { rig, characterId: opCharId };
+            entry = {
+              rig,
+              characterId: opCharId,
+              plateSprite,
+              plateCanvas,
+              plateCtx,
+              plateTexture,
+              lastPlateKey: `${op.name}|${op.color}|${activeChat}`,
+            };
             remoteRigs.set(op.id, entry);
           }
           const { rig } = entry;
+          const activeChat = op.chatBubble && op.chatExpiresAt && op.chatExpiresAt > nowMs ? op.chatBubble : '';
+          const plateKey = `${op.name}|${op.color}|${activeChat}`;
+          if (entry.lastPlateKey !== plateKey) {
+            drawRemoteNameplate(entry.plateCtx, entry.plateCanvas, op.name || 'เพื่อนร่วมฟาร์ม', op.color || '#fbbf24', activeChat);
+            entry.plateTexture.needsUpdate = true;
+            entry.lastPlateKey = plateKey;
+          }
           rig.setAppearance({
             shirtColor: op.color || '#3b82f6',
             hatStyle: op.hatStyle || 'straw',
@@ -2299,6 +2394,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             accessory: op.accessory || 'none',
             eyewear: op.eyewear || 'none',
             aura: op.aura || 'none',
+            isFemale: opCharId === 'farmer_female',
           });
           const wp = gridPosToWorld(op.x, op.y);
           const moved = Math.hypot(wp.x - rig.root.position.x, wp.z - rig.root.position.z) > 0.02;
@@ -2313,6 +2409,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         for (const [id, entry] of remoteRigs.entries()) {
           if (!onlineIds.has(id)) {
             exteriorGroup.remove(entry.rig.root);
+            entry.plateTexture.dispose();
+            (entry.plateSprite.material as THREE.SpriteMaterial).dispose();
             entry.rig.dispose?.();
             remoteRigs.delete(id);
           }
@@ -2801,6 +2899,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         }
         npcRigs.clear();
         for (const entry of remoteRigs.values()) {
+          entry.plateTexture.dispose();
+          (entry.plateSprite.material as THREE.SpriteMaterial).dispose();
           entry.rig.dispose?.();
         }
         remoteRigs.clear();
