@@ -44,6 +44,13 @@ const clients = new Map<WebSocket, ClientSession>();
 const roomChats = new Map<string, ChatMessage[]>();
 const guildChats = new Map<string, ChatMessage[]>();
 
+// Basic connection-level abuse protection. This is not a substitute for account
+// authentication or server-authoritative player inventories/economy.
+const messageWindows = new WeakMap<WebSocket, { startedAt: number; count: number; lastChatAt: number }>();
+const MAX_MESSAGE_BYTES = 8 * 1024;
+const MAX_MESSAGES_PER_SECOND = 30;
+const CHAT_COOLDOWN_MS = 650;
+
 function getRoomPlayers(roomId: string): OnlinePlayer[] {
   const list: OnlinePlayer[] = [];
   for (const session of clients.values()) {
@@ -89,8 +96,34 @@ async function startServer() {
 
   wss.on('connection', (ws) => {
     ws.on('message', (raw) => {
+      const now = Date.now();
+      if (raw.length > MAX_MESSAGE_BYTES) {
+        ws.close(1009, 'Message too large');
+        return;
+      }
+
+      const windowState = messageWindows.get(ws) || {
+        startedAt: now,
+        count: 0,
+        lastChatAt: 0,
+      };
+      if (now - windowState.startedAt >= 1000) {
+        windowState.startedAt = now;
+        windowState.count = 0;
+      }
+      windowState.count += 1;
+      if (windowState.count > MAX_MESSAGES_PER_SECOND) {
+        ws.close(1008, 'Rate limit exceeded');
+        return;
+      }
+
       try {
         const msg = JSON.parse(raw.toString());
+        if (msg?.type === 'chat_message') {
+          if (now - windowState.lastChatAt < CHAT_COOLDOWN_MS) return;
+          windowState.lastChatAt = now;
+        }
+        messageWindows.set(ws, windowState);
         handleWsMessage(ws, msg);
       } catch (err) {
         console.warn('Invalid WS message:', err);
