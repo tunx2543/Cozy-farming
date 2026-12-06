@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AccessoryStyle, HatStyle, OutfitStyle } from '../game/types';
+import type { AccessoryStyle, AuraStyle, EyewearStyle, HatStyle, OutfitStyle } from '../game/types';
 
 export type HumanoidAnimState =
   | 'idle'
@@ -24,6 +24,8 @@ export interface CharacterAppearance {
   hatStyle: HatStyle;
   outfitStyle: OutfitStyle;
   accessory: AccessoryStyle;
+  eyewear?: EyewearStyle;
+  aura?: AuraStyle;
   hairColor?: string;
   skinColor?: string;
   pantsColor?: string;

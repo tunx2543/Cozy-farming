@@ -8,6 +8,14 @@ import {
   type HumanoidAnimState,
   type HumanoidRig,
 } from './characterRig';
+import {
+  buildAccessoryFashionMeshes,
+  buildAuraFashionMesh,
+  buildEyewearFashionMesh,
+  buildHatFashionMesh,
+  buildOutfitAccentMesh,
+  disposeFashionGroup,
+} from './fashionMesh';
 
 export const MESHY_FARMER_GLB_URL = '/assets/models/cozy_farmer.glb';
 export const MESHY_FEMALE_FARMER_GLB_URL = '/assets/models/cozy_farmer_female.glb';
@@ -1156,17 +1164,33 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
   let toolSocket: THREE.Group = new THREE.Group();
   let ownedSkeletons: THREE.Skeleton[] = [];
 
-  const fallbackRig: HumanoidRig = createHumanoidRig({
+  // Calibrated 3D fashion sockets attached to GLB bones
+  const headHatSocket = new THREE.Group();
+  const headEyewearSocket = new THREE.Group();
+  const neckFashionSocket = new THREE.Group();
+  const backFashionSocket = new THREE.Group();
+  const torsoFashionSocket = new THREE.Group();
+  const waistFashionSocket = new THREE.Group();
+  const auraFashionSocket = new THREE.Group();
+  let animatedFashionParts: THREE.Object3D[] = [];
+  let fashionAnimTime = 0;
+
+  let latestAppearance: CharacterAppearance = {
     shirtColor: options.fallbackAppearance?.shirtColor || '#d97706',
     hatStyle: options.fallbackAppearance?.hatStyle || 'straw',
     outfitStyle: options.fallbackAppearance?.outfitStyle || 'overalls',
     accessory: options.fallbackAppearance?.accessory || 'none',
+    eyewear: options.fallbackAppearance?.eyewear || 'none',
+    aura: options.fallbackAppearance?.aura || 'none',
     hairColor: options.fallbackAppearance?.hairColor,
     skinColor: options.fallbackAppearance?.skinColor,
     pantsColor: options.fallbackAppearance?.pantsColor,
     apronColor: options.fallbackAppearance?.apronColor,
     isFemale: options.fallbackAppearance?.isFemale ?? profile.id === 'farmer_female',
-  });
+  };
+  let appliedAppearanceSig = '';
+
+  const fallbackRig: HumanoidRig = createHumanoidRig(latestAppearance);
   root.add(fallbackRig.root);
   options.onFallbackCreated?.(fallbackRig.root, fallbackRig);
 
@@ -1188,6 +1212,46 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
         }
       });
     }
+  };
+
+  const clearAllFashionSockets = () => {
+    disposeFashionGroup(headHatSocket);
+    disposeFashionGroup(headEyewearSocket);
+    disposeFashionGroup(neckFashionSocket);
+    disposeFashionGroup(backFashionSocket);
+    disposeFashionGroup(torsoFashionSocket);
+    disposeFashionGroup(waistFashionSocket);
+    disposeFashionGroup(auraFashionSocket);
+    animatedFashionParts = [];
+  };
+
+  const applyFashionToGlb = (app: CharacterAppearance) => {
+    const sig = `${app.shirtColor}|${app.hatStyle}|${app.outfitStyle}|${app.accessory}|${app.eyewear || 'none'}|${app.aura || 'none'}`;
+    if (sig === appliedAppearanceSig) return;
+    appliedAppearanceSig = sig;
+    clearAllFashionSockets();
+
+    const accent = app.shirtColor || '#d97706';
+    const hatMesh = buildHatFashionMesh(app.hatStyle || 'straw', accent);
+    if (hatMesh) headHatSocket.add(hatMesh);
+
+    const eyeMesh = buildEyewearFashionMesh(app.eyewear || 'none');
+    if (eyeMesh) headEyewearSocket.add(eyeMesh);
+
+    const outfitAccents = buildOutfitAccentMesh(app.outfitStyle || 'overalls', accent);
+    if (outfitAccents.torsoGroup) torsoFashionSocket.add(outfitAccents.torsoGroup);
+    if (outfitAccents.waistGroup) waistFashionSocket.add(outfitAccents.waistGroup);
+
+    const accBuild = buildAccessoryFashionMeshes(app.accessory || 'none', accent);
+    if (accBuild.neckGroup) neckFashionSocket.add(accBuild.neckGroup);
+    if (accBuild.backGroup) backFashionSocket.add(accBuild.backGroup);
+    if (accBuild.waistGroup) waistFashionSocket.add(accBuild.waistGroup);
+    if (accBuild.animatedParts.length > 0) {
+      animatedFashionParts.push(...accBuild.animatedParts);
+    }
+
+    const auraMesh = buildAuraFashionMesh(app.aura || 'none');
+    if (auraMesh) auraFashionSocket.add(auraMesh);
   };
 
   const applyToolToSocket = (toolId: string) => {
@@ -1280,6 +1344,68 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
       const { boneMap, allBones } = resolveMixamoBoneMap(cloned);
       options.onGlbCloned?.(cloned, boneMap);
       const restMap = captureRestPose(cloned, allBones);
+
+      // Calibrate upright fashion sockets onto Head, Neck, UpperChest (Spine2), and Hips
+      const alignSocketToUprightBone = (
+        socket: THREE.Group,
+        bone: THREE.Object3D,
+        offsetWorldX: number,
+        offsetWorldY: number,
+        offsetWorldZ: number
+      ) => {
+        const boneWorldQ = new THREE.Quaternion();
+        bone.getWorldQuaternion(boneWorldQ);
+        const invQ = boneWorldQ.clone().invert();
+        socket.quaternion.copy(invQ);
+        const localOffset = new THREE.Vector3(offsetWorldX, offsetWorldY, offsetWorldZ)
+          .divideScalar(scaleFactor)
+          .applyQuaternion(invQ);
+        socket.position.copy(localOffset);
+        socket.scale.setScalar(1 / scaleFactor);
+        bone.add(socket);
+      };
+
+      const headBone = boneMap.head || cloned;
+      let headSpanWorld = 0.25 * scaleFactor;
+      if (boneMap.head && boneMap.headTop) {
+        const hw = new THREE.Vector3();
+        const tw = new THREE.Vector3();
+        boneMap.head.getWorldPosition(hw);
+        boneMap.headTop.getWorldPosition(tw);
+        const measured = tw.y - hw.y;
+        if (measured > 0.14 && measured < 0.42) headSpanWorld = measured;
+      }
+      alignSocketToUprightBone(headHatSocket, headBone, 0, headSpanWorld * 0.84, -0.006);
+      alignSocketToUprightBone(
+        headEyewearSocket,
+        headBone,
+        0,
+        headSpanWorld * 0.5,
+        profile.id === 'farmer_female' ? 0.128 : 0.134
+      );
+      alignSocketToUprightBone(
+        neckFashionSocket,
+        boneMap.neck || boneMap.spine2 || cloned,
+        0,
+        0.01,
+        0.008
+      );
+      alignSocketToUprightBone(
+        backFashionSocket,
+        boneMap.spine2 || boneMap.spine1 || cloned,
+        0,
+        0.035,
+        -0.11
+      );
+      alignSocketToUprightBone(
+        torsoFashionSocket,
+        boneMap.spine2 || boneMap.spine1 || cloned,
+        0,
+        -0.02,
+        0
+      );
+      alignSocketToUprightBone(waistFashionSocket, boneMap.hips || cloned, 0, 0.0, 0);
+      root.add(auraFashionSocket);
 
       // Attach held tool socket to the actual RightHand bone and calibrate orientation
       // against the relaxed standing arm pose so held tools point naturally forward.
@@ -1386,6 +1512,7 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
         actions.idle.play();
       }
       mixer.update(0);
+      applyFashionToGlb(latestAppearance);
       if (currentToolId) {
         applyToolToSocket(currentToolId);
       }
@@ -1403,8 +1530,11 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
       return useFallback ? fallbackRig.currentState : currentState;
     },
     setAppearance(appearance: CharacterAppearance) {
+      latestAppearance = { ...latestAppearance, ...appearance };
       if (useFallback) {
-        fallbackRig.setAppearance(appearance);
+        fallbackRig.setAppearance(latestAppearance);
+      } else if (loaded) {
+        applyFashionToGlb(latestAppearance);
       }
     },
     setHeldTool(toolId: string) {
@@ -1420,10 +1550,32 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
       playAnimation(state, fadeDuration);
     },
     update(delta: number) {
+      fashionAnimTime += delta;
       if (useFallback) {
         fallbackRig.update(delta);
       } else if (loaded) {
         mixer.update(delta);
+        for (let i = 0; i < animatedFashionParts.length; i++) {
+          const part = animatedFashionParts[i];
+          if (part.userData.isWing) {
+            const side = (part.userData.wingSide as number) || 1;
+            part.rotation.y = side * (0.12 + Math.sin(fashionAnimTime * 4.2) * 0.14);
+          } else if (part.userData.isCape) {
+            part.rotation.x = 0.08 + Math.sin(fashionAnimTime * 3.1) * 0.06;
+          } else if (part.userData.isTail) {
+            part.rotation.y = Math.sin(fashionAnimTime * 4.5) * 0.25;
+          }
+        }
+        if (auraFashionSocket.children.length > 0) {
+          const auraObj = auraFashionSocket.children[0];
+          auraObj.rotation.y += delta * 0.9;
+          for (let i = 0; i < auraObj.children.length; i++) {
+            const c = auraObj.children[i];
+            if (typeof c.userData.auraPhase === 'number') {
+              c.position.y += Math.sin(fashionAnimTime * 2.6 + c.userData.auraPhase) * delta * 0.14;
+            }
+          }
+        }
       }
     },
     dispose() {
@@ -1434,6 +1586,7 @@ export function createGlbPlayerRig(options: CreateGlbPlayerRigOptions = {}): Hum
       mixer.stopAllAction();
       mixer.uncacheRoot(root);
       disposeToolChildren();
+      clearAllFashionSockets();
       for (const skel of ownedSkeletons) {
         skel.dispose();
       }

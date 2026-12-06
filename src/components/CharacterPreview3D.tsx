@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { AccessoryStyle, CharacterId, HatStyle, OutfitStyle } from '../game/types';
+import type {
+  AccessoryStyle,
+  AuraStyle,
+  CharacterId,
+  EyewearStyle,
+  HatStyle,
+  OutfitStyle,
+} from '../game/types';
 import type { HumanoidAnimState, HumanoidRig } from '../game3d/characterRig';
 import { createGlbPlayerRig } from '../game3d/meshyCharacter';
 
@@ -11,6 +18,8 @@ interface CharacterPreview3DProps {
   hatStyle: HatStyle;
   outfitStyle: OutfitStyle;
   accessory: AccessoryStyle;
+  eyewear?: EyewearStyle;
+  aura?: AuraStyle;
   animState?: HumanoidAnimState;
   interactive?: boolean;
   autoRotate?: boolean;
@@ -24,6 +33,8 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
   hatStyle,
   outfitStyle,
   accessory,
+  eyewear = 'none',
+  aura = 'none',
   animState = 'idle',
   interactive = true,
   autoRotate = true,
@@ -39,6 +50,8 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
     hatStyle,
     outfitStyle,
     accessory,
+    eyewear,
+    aura,
     animState,
     interactive,
     autoRotate,
@@ -49,6 +62,8 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
     hatStyle,
     outfitStyle,
     accessory,
+    eyewear,
+    aura,
     animState,
     interactive,
     autoRotate,
@@ -194,6 +209,8 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
           hatStyle: s.hatStyle,
           outfitStyle: s.outfitStyle,
           accessory: s.accessory,
+          eyewear: s.eyewear,
+          aura: s.aura,
           isFemale: charId === 'farmer_female',
         },
       });
@@ -285,6 +302,8 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
         hatStyle: cur.hatStyle,
         outfitStyle: cur.outfitStyle,
         accessory: cur.accessory,
+        eyewear: cur.eyewear,
+        aura: cur.aura,
         isFemale: activeCharId === 'farmer_female',
       });
       rig.playAnimation(cur.animState, 0.14);

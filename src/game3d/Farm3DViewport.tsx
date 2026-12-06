@@ -775,6 +775,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           hatStyle: propsRef.current.player.hatStyle || 'straw',
           outfitStyle: propsRef.current.player.outfitStyle || 'overalls',
           accessory: propsRef.current.player.accessory || 'none',
+          eyewear: propsRef.current.player.eyewear || 'none',
+          aura: propsRef.current.player.aura || 'none',
         },
       });
       const contactShadowGeo = new THREE.PlaneGeometry(1.05, 1.05);
@@ -810,6 +812,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             hatStyle: pCur.player.hatStyle || 'straw',
             outfitStyle: pCur.player.outfitStyle || 'overalls',
             accessory: pCur.player.accessory || 'none',
+            eyewear: pCur.player.eyewear || 'none',
+            aura: pCur.player.aura || 'none',
           },
         });
         playerRig.root.position.copy(prevPos);
@@ -2125,6 +2129,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           hatStyle: p.player.hatStyle || 'straw',
           outfitStyle: p.player.outfitStyle || 'overalls',
           accessory: p.player.accessory || 'none',
+          eyewear: p.player.eyewear || 'none',
+          aura: p.player.aura || 'none',
         });
         playerRig.setHeldTool(slot?.itemId || '');
 
@@ -2270,23 +2276,17 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             entry = undefined;
           }
           if (!entry) {
-            const rig =
-              opCharId === 'farmer_female'
-                ? createGlbPlayerRig({
-                    profileId: 'farmer_female',
-                    fallbackAppearance: {
-                      shirtColor: op.color || '#3b82f6',
-                      hatStyle: op.hatStyle || 'straw',
-                      outfitStyle: op.outfitStyle || 'overalls',
-                      accessory: op.accessory || 'none',
-                    },
-                  })
-                : createHumanoidRig({
-                    shirtColor: op.color || '#3b82f6',
-                    hatStyle: op.hatStyle || 'straw',
-                    outfitStyle: op.outfitStyle || 'overalls',
-                    accessory: op.accessory || 'none',
-                  });
+            const rig = createGlbPlayerRig({
+              profileId: opCharId,
+              fallbackAppearance: {
+                shirtColor: op.color || '#3b82f6',
+                hatStyle: op.hatStyle || 'straw',
+                outfitStyle: op.outfitStyle || 'overalls',
+                accessory: op.accessory || 'none',
+                eyewear: op.eyewear || 'none',
+                aura: op.aura || 'none',
+              },
+            });
             exteriorGroup.add(rig.root);
             entry = { rig, characterId: opCharId };
             remoteRigs.set(op.id, entry);
@@ -2297,6 +2297,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             hatStyle: op.hatStyle || 'straw',
             outfitStyle: op.outfitStyle || 'overalls',
             accessory: op.accessory || 'none',
+            eyewear: op.eyewear || 'none',
+            aura: op.aura || 'none',
           });
           const wp = gridPosToWorld(op.x, op.y);
           const moved = Math.hypot(wp.x - rig.root.position.x, wp.z - rig.root.position.z) > 0.02;

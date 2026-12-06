@@ -56,9 +56,30 @@ export type GadgetType =
   | 'flower_bed'
   | 'stone_well';
 
-export type HatStyle = 'straw' | 'lucky' | 'bandana' | 'none';
-export type OutfitStyle = 'overalls' | 'tunic' | 'vest';
-export type AccessoryStyle = 'none' | 'scarf' | 'backpack' | 'flower_pin';
+export type HatStyle =
+  | 'straw'
+  | 'lucky'
+  | 'bandana'
+  | 'flower_crown'
+  | 'beret'
+  | 'cat_ears'
+  | 'sun_visor'
+  | 'wizard'
+  | 'crown'
+  | 'none';
+export type OutfitStyle = 'overalls' | 'tunic' | 'vest' | 'royal' | 'sakura' | 'explorer';
+export type AccessoryStyle =
+  | 'none'
+  | 'scarf'
+  | 'backpack'
+  | 'flower_pin'
+  | 'angel_wings'
+  | 'fairy_wings'
+  | 'cape'
+  | 'ribbon_bow'
+  | 'cat_tail';
+export type EyewearStyle = 'none' | 'round_glasses' | 'sunglasses' | 'monocle' | 'star_shades';
+export type AuraStyle = 'none' | 'petals' | 'fireflies' | 'starlight' | 'heart_halo';
 export type CharacterId = 'farmer_male' | 'farmer_female';
 export type FurnitureKind = 'sofa' | 'dining_table' | 'lamp' | 'bookshelf' | 'plant_pot' | 'rug';
 
@@ -249,6 +270,8 @@ export interface OnlinePlayer {
   hatStyle?: HatStyle;
   outfitStyle?: OutfitStyle;
   accessory?: AccessoryStyle;
+  eyewear?: EyewearStyle;
+  aura?: AuraStyle;
   characterId?: CharacterId;
   lastAction?: string;
   lastActionAt?: number;
@@ -363,6 +386,9 @@ export interface PlayerProgress {
   hatStyle?: HatStyle;
   outfitStyle?: OutfitStyle;
   accessory?: AccessoryStyle;
+  eyewear?: EyewearStyle;
+  aura?: AuraStyle;
+  ownedFashionIds?: string[];
   characterId?: CharacterId;
   furniture?: PlacedFurniture[];
   npcMemories?: Record<string, string[]>;

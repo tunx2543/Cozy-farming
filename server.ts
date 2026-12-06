@@ -2,7 +2,22 @@ import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
-import type { ChatMessage, OnlinePlayer } from './src/game/types';
+import type {
+  AccessoryStyle,
+  AuraStyle,
+  ChatMessage,
+  EyewearStyle,
+  HatStyle,
+  OnlinePlayer,
+  OutfitStyle,
+} from './src/game/types';
+import {
+  VALID_ACCESSORY_STYLES,
+  VALID_AURA_STYLES,
+  VALID_EYEWEAR_STYLES,
+  VALID_HAT_STYLES,
+  VALID_OUTFIT_STYLES,
+} from './src/game/fashionCatalog';
 import { WorldStore } from './src/server/worldStore';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -94,16 +109,11 @@ async function startServer() {
       const playerName = String(msg.playerName || 'ชาวไร่').trim().slice(0, 24) || 'ชาวไร่';
       const color = String(msg.color || '#d97706');
       const hatColor = String(msg.hatColor || '#f59e0b');
-      const hatStyle =
-        msg.hatStyle === 'lucky' || msg.hatStyle === 'bandana' || msg.hatStyle === 'none'
-          ? msg.hatStyle
-          : 'straw';
-      const outfitStyle =
-        msg.outfitStyle === 'tunic' || msg.outfitStyle === 'vest' ? msg.outfitStyle : 'overalls';
-      const accessory =
-        msg.accessory === 'scarf' || msg.accessory === 'backpack' || msg.accessory === 'flower_pin'
-          ? msg.accessory
-          : 'none';
+      const hatStyle: HatStyle = VALID_HAT_STYLES.has(msg.hatStyle) ? msg.hatStyle : 'straw';
+      const outfitStyle: OutfitStyle = VALID_OUTFIT_STYLES.has(msg.outfitStyle) ? msg.outfitStyle : 'overalls';
+      const accessory: AccessoryStyle = VALID_ACCESSORY_STYLES.has(msg.accessory) ? msg.accessory : 'none';
+      const eyewear: EyewearStyle = VALID_EYEWEAR_STYLES.has(msg.eyewear) ? msg.eyewear : 'none';
+      const aura: AuraStyle = VALID_AURA_STYLES.has(msg.aura) ? msg.aura : 'none';
       const characterId = msg.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
 
       const player: OnlinePlayer = {
@@ -118,6 +128,8 @@ async function startServer() {
         hatStyle,
         outfitStyle,
         accessory,
+        eyewear,
+        aura,
         characterId,
       };
 
@@ -152,24 +164,20 @@ async function startServer() {
       session.player.y = Number(msg.y ?? session.player.y);
       session.player.dir = msg.dir || session.player.dir;
       if (typeof msg.color === 'string') session.player.color = msg.color;
-      if (
-        msg.hatStyle === 'straw' ||
-        msg.hatStyle === 'lucky' ||
-        msg.hatStyle === 'bandana' ||
-        msg.hatStyle === 'none'
-      ) {
+      if (VALID_HAT_STYLES.has(msg.hatStyle)) {
         session.player.hatStyle = msg.hatStyle;
       }
-      if (msg.outfitStyle === 'overalls' || msg.outfitStyle === 'tunic' || msg.outfitStyle === 'vest') {
+      if (VALID_OUTFIT_STYLES.has(msg.outfitStyle)) {
         session.player.outfitStyle = msg.outfitStyle;
       }
-      if (
-        msg.accessory === 'none' ||
-        msg.accessory === 'scarf' ||
-        msg.accessory === 'backpack' ||
-        msg.accessory === 'flower_pin'
-      ) {
+      if (VALID_ACCESSORY_STYLES.has(msg.accessory)) {
         session.player.accessory = msg.accessory;
+      }
+      if (VALID_EYEWEAR_STYLES.has(msg.eyewear)) {
+        session.player.eyewear = msg.eyewear;
+      }
+      if (VALID_AURA_STYLES.has(msg.aura)) {
+        session.player.aura = msg.aura;
       }
       if (msg.characterId === 'farmer_female' || msg.characterId === 'farmer_male') {
         session.player.characterId = msg.characterId;
