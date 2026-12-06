@@ -5,14 +5,17 @@ import {
   advanceAllTilesDay,
   advanceCalendarDay,
   calculateGuildLevel,
-  createCaveGrid,
   createInitialAnimals,
-  createInitialFarmGrid,
   createSeedGuilds,
   getGuildBuffs,
   pickWeatherForSeason,
-  seedCaveOres,
 } from '../game/rules';
+import {
+  CURRENT_LAYOUT_VERSION,
+  createRegionGrid,
+  seedRegionOres,
+  seedSeasonalForageables,
+} from '../game/worldLayouts';
 import { isCaveMapId, isWorldMapId } from '../game/worldMaps';
 import type {
   AnimalEntity,
@@ -84,72 +87,22 @@ function createFreshRoom(roomId: string): RoomState {
   const isCave = isCaveMapId(mapId);
 
   const season: RoomState['season'] =
-    mapId === 'frostpeak'
+    mapId === 'frostpeak' || mapId === 'ice_cavern'
       ? 'winter'
       : mapId === 'goldenfield'
         ? 'autumn'
-        : mapId === 'suncoast' || mapId === 'moonlake'
+        : mapId === 'suncoast' || mapId === 'starlight_island' || mapId === 'moonlake'
           ? 'summer'
           : 'spring';
 
-  if (isCave) {
-    return {
-      roomId,
-      mapId,
-      width: 28,
-      height: 18,
-      year: 1,
-      season: 'spring',
-      day: 1,
-      weather: 'sunny',
-      tomorrowWeather: 'sunny',
-      tiles: createCaveGrid(mapId),
-      animals: [],
-      festivalAttendees: [],
-      lastUpdated: Date.now(),
-    };
-  }
+  const tiles = createRegionGrid(mapId, season);
 
-  const tiles = createInitialFarmGrid();
-  const starterCrop =
-    mapId === 'frostpeak'
-      ? 'winter_radish'
-      : mapId === 'suncoast' || mapId === 'moonlake'
-        ? 'tomato'
-        : mapId === 'sakura_ridge'
-          ? 'strawberry'
-          : mapId === 'lavender_vale'
-            ? 'moonflower'
-            : 'turnip';
-  const starterPlot = tiles.find((tile) => tile.x === 5 && tile.y === 7);
-  if (starterPlot?.crop) starterPlot.crop.cropId = starterCrop;
-  const addTree = (x: number, y: number) => {
-    const tile = tiles.find((entry) => entry.x === x && entry.y === y);
-    if (tile && tile.kind === 'grass') tile.kind = 'tree';
-  };
-  const addWater = (x: number, y: number) => {
-    const tile = tiles.find((entry) => entry.x === x && entry.y === y);
-    if (tile && tile.kind === 'grass') tile.kind = 'water';
-  };
-  if (mapId === 'whisperwood') {
-    [[8, 1], [9, 1], [10, 1], [11, 1], [8, 2], [9, 3], [10, 4], [11, 5], [24, 5], [25, 5], [24, 6], [8, 15], [9, 15], [10, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
-  } else if (mapId === 'moonlake') {
-    [[24, 5], [25, 5], [26, 5], [24, 6], [25, 6], [26, 6], [24, 7], [25, 7], [26, 7], [8, 15], [9, 15], [10, 15]].forEach(([x, y]) => addWater(x, y));
-  } else if (mapId === 'goldenfield') {
-    [[8, 1], [9, 1], [10, 1], [24, 5], [25, 5], [8, 15], [9, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
-  } else if (mapId === 'frostpeak') {
-    [[8, 1], [9, 1], [10, 1], [11, 1], [24, 5], [25, 5], [8, 15], [9, 15], [10, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
-  } else if (mapId === 'suncoast') {
-    [[8, 1], [9, 1], [10, 1], [24, 5], [25, 5], [8, 15], [9, 15], [24, 15], [25, 15]].forEach(([x, y]) => addTree(x, y));
-    [[25, 11], [26, 11], [25, 12], [26, 12]].forEach(([x, y]) => addWater(x, y));
-  } else if (mapId === 'sakura_ridge') {
-    [[8, 1], [9, 1], [10, 1], [8, 3], [9, 4], [24, 5], [25, 5], [8, 15], [9, 15], [24, 14], [25, 15]].forEach(([x, y]) => addTree(x, y));
-  } else if (mapId === 'lavender_vale') {
-    [[8, 1], [9, 1], [10, 1], [11, 2], [24, 5], [25, 5], [24, 6], [8, 15], [9, 15], [24, 15]].forEach(([x, y]) => addTree(x, y));
-  }
   return {
     roomId,
     mapId,
+    layoutVersion: CURRENT_LAYOUT_VERSION,
+    expandedFarmUnlocked: false,
+    openedChests: [],
     width: 28,
     height: 18,
     year: 1,
@@ -158,7 +111,7 @@ function createFreshRoom(roomId: string): RoomState {
     weather: mapId === 'frostpeak' ? 'snow' : 'sunny',
     tomorrowWeather: pickWeatherForSeason(season),
     tiles,
-    animals: createInitialAnimals(),
+    animals: mapId === 'meadow' ? createInitialAnimals() : [],
     festivalAttendees: [],
     lastUpdated: Date.now(),
   };
@@ -173,72 +126,27 @@ export class WorldStore {
   }
 
   private upgradeRoomDefaults(room: RoomState): boolean {
-    if (isCaveMapId(room.mapId)) return false;
-    let changed = false;
-    // Ensure windmill exists on legacy saved rooms
-    const hasWindmill = room.tiles.some((t) => t.buildingId === 'windmill');
-    if (!hasWindmill) {
-      for (const tile of room.tiles) {
-        if (tile.x >= 17 && tile.x <= 18 && tile.y >= 2 && tile.y <= 4 && tile.kind === 'grass') {
-          tile.kind = 'building';
-          tile.buildingId = 'windmill';
-          changed = true;
+    if ((room.layoutVersion ?? 0) >= CURRENT_LAYOUT_VERSION) return false;
+    const mapId = room.mapId && isWorldMapId(room.mapId) ? room.mapId : 'meadow';
+
+    if (mapId === 'meadow') {
+      // Preserve player crops & tilled farmable soil on meadow while upgrading buildings/orchard/expandable strip
+      const fresh = createRegionGrid('meadow', room.season);
+      const oldByCoord = new Map(room.tiles.map((t) => [`${t.x},${t.y}`, t]));
+      room.tiles = fresh.map((ft) => {
+        const old = oldByCoord.get(`${ft.x},${ft.y}`);
+        if (old && old.kind === 'farmable' && ft.kind === 'farmable') {
+          return { ...ft, tilled: old.tilled, watered: old.watered, crop: old.crop, gadget: old.gadget, weed: old.weed, rock: old.rock };
         }
-      }
-    }
-    // Ensure starter fences, gate, stone well, hay bale, flower beds exist if no decorations yet
-    const hasProps = room.tiles.some(
-      (t) =>
-        t.gadget === 'fence' ||
-        t.gadget === 'gate' ||
-        t.gadget === 'stone_well' ||
-        t.gadget === 'hay_bale' ||
-        t.gadget === 'flower_bed'
-    );
-    if (!hasProps) {
-      const defaults = createInitialFarmGrid(room.width, room.height, () => 0.99);
-      for (const defTile of defaults) {
-        if (defTile.gadget) {
-          const target = room.tiles.find((t) => t.x === defTile.x && t.y === defTile.y);
-          if (target && target.kind === 'grass' && !target.gadget && !target.crop && !target.weed && !target.rock) {
-            target.gadget = defTile.gadget;
-            changed = true;
-          }
-        }
-      }
-    }
-    // Ensure starter duck & rabbit exist on legacy saved rooms
-    if (!room.animals.some((a) => a.kind === 'duck')) {
-      room.animals.push({
-        id: 'livestock_duck_1',
-        kind: 'duck',
-        nameTh: 'เป็ดก๊าบ',
-        x: 10,
-        y: 13,
-        affection: 1,
-        pettedToday: false,
-        fedToday: false,
-        productReady: true,
-        isPet: false,
+        return ft;
       });
-      changed = true;
+    } else {
+      room.tiles = createRegionGrid(mapId, room.season, 28, 18, Math.random, room.openedChests || []);
+      room.animals = [];
     }
-    if (!room.animals.some((a) => a.kind === 'rabbit')) {
-      room.animals.push({
-        id: 'livestock_rabbit_1',
-        kind: 'rabbit',
-        nameTh: 'ปุกปุย',
-        x: 8,
-        y: 14,
-        affection: 1,
-        pettedToday: false,
-        fedToday: false,
-        productReady: false,
-        isPet: false,
-      });
-      changed = true;
-    }
-    return changed;
+    room.layoutVersion = CURRENT_LAYOUT_VERSION;
+    room.lastUpdated = Date.now();
+    return true;
   }
 
   private loadFromDisk(): PersistedWorld {
@@ -294,10 +202,13 @@ export class WorldStore {
       this.scheduleSave();
     } else {
       const existing = this.data.rooms[cleanId];
+      if (this.upgradeRoomDefaults(existing)) {
+        this.scheduleSave();
+      }
       if (isCaveMapId(existing.mapId)) {
         const remainingOres = existing.tiles.filter((t) => t.rock && t.ore).length;
         if (remainingOres < 4) {
-          seedCaveOres(existing.tiles, existing.mapId!);
+          seedRegionOres(existing.tiles, existing.mapId!);
           this.scheduleSave();
         }
       }
@@ -324,7 +235,11 @@ export class WorldStore {
         | 'fertilize'
         | 'place_gadget'
         | 'clear'
-        | 'mine';
+        | 'mine'
+        | 'forage'
+        | 'harvest_tree'
+        | 'open_chest'
+        | 'expand_farm';
       tx: number;
       ty: number;
       itemId?: string;
@@ -378,7 +293,7 @@ export class WorldStore {
       const oreKind = tile.ore || 'stone';
       const itemId = oreKind === 'stone' ? 'stone_ore' : oreKind;
       const qty =
-        oreKind === 'stone' || oreKind === 'copper_ore' || oreKind === 'iron_ore'
+        oreKind === 'stone' || oreKind === 'copper_ore' || oreKind === 'iron_ore' || oreKind === 'silver_ore'
           ? Math.random() < 0.35
             ? 2
             : 1
@@ -391,6 +306,88 @@ export class WorldStore {
         ok: true,
         changedTiles: changed,
         harvested: { itemId, quantity: qty, qualityBonus: 0 },
+      };
+    }
+
+    if (payload.action === 'forage') {
+      if (!tile.forage || tile.forage.kind === 'treasure_chest') {
+        return { ok: false, changedTiles: [], messageTh: 'ตรงนี้ไม่มีของป่าหรือทรัพยากรให้เก็บ' };
+      }
+      const harvested = {
+        itemId: tile.forage.itemId,
+        quantity: tile.forage.quantity,
+        qualityBonus: tile.forage.rare ? 1 : 0,
+      };
+      tile.forage = null;
+      changed.push(tile);
+      this.scheduleSave();
+      return {
+        ok: true,
+        changedTiles: changed,
+        harvested,
+      };
+    }
+
+    if (payload.action === 'open_chest') {
+      if (!tile.forage || tile.forage.kind !== 'treasure_chest') {
+        return { ok: false, changedTiles: [], messageTh: 'หีบสมบัตินี้ถูกเปิดไปแล้ว' };
+      }
+      const harvested = {
+        itemId: tile.forage.itemId,
+        quantity: tile.forage.quantity,
+        qualityBonus: 2,
+      };
+      if (tile.forage.chestId) {
+        room.openedChests = room.openedChests || [];
+        if (!room.openedChests.includes(tile.forage.chestId)) {
+          room.openedChests.push(tile.forage.chestId);
+        }
+      }
+      tile.forage = null;
+      changed.push(tile);
+      this.scheduleSave();
+      return {
+        ok: true,
+        changedTiles: changed,
+        harvested,
+        messageTh: 'เปิดหีบสมบัติลับสำเร็จ!',
+      };
+    }
+
+    if (payload.action === 'harvest_tree') {
+      if (tile.kind !== 'tree' || !tile.fruitReady) {
+        return { ok: false, changedTiles: [], messageTh: 'ต้นไม้นี้ยังไม่มีผลไม้สุกให้เก็บ' };
+      }
+      tile.fruitReady = false;
+      changed.push(tile);
+      this.scheduleSave();
+      return {
+        ok: true,
+        changedTiles: changed,
+        harvested: { itemId: 'apple', quantity: 2, qualityBonus: 0 },
+      };
+    }
+
+    if (payload.action === 'expand_farm') {
+      if (room.expandedFarmUnlocked) {
+        return { ok: false, changedTiles: [], messageTh: 'ขยายแปลงฟาร์มฝั่งใต้ครบแล้ว' };
+      }
+      for (const t of room.tiles) {
+        if (t.expandablePlot) {
+          t.kind = 'farmable';
+          t.expandablePlot = false;
+          changed.push(t);
+        }
+      }
+      if (changed.length === 0) {
+        return { ok: false, changedTiles: [], messageTh: 'ไม่พบพื้นที่ขยายแปลง' };
+      }
+      room.expandedFarmUnlocked = true;
+      this.scheduleSave();
+      return {
+        ok: true,
+        changedTiles: changed,
+        messageTh: `ขยายพื้นที่เพาะปลูกเพิ่มอีก ${changed.length} แปลงเรียบร้อย!`,
       };
     }
 
@@ -647,10 +644,13 @@ export class WorldStore {
     const result = advanceAllTilesDay(room.tiles, room.season, room.weather);
     room.tiles = result.tiles;
 
-    // Replenish cave ores across cave rooms each new day
+    // Replenish cave ores & seasonal regional forageables each new day
     for (const r of Object.values(this.data.rooms)) {
-      if (isCaveMapId(r.mapId)) {
-        seedCaveOres(r.tiles, r.mapId!);
+      if (isCaveMapId(r.mapId) || r.mapId === 'frostpeak' || r.mapId === 'mountain_pass') {
+        seedRegionOres(r.tiles, r.mapId!);
+      }
+      if (r.mapId) {
+        seedSeasonalForageables(r.tiles, r.mapId, room.season, r.width, r.height, Math.random, r.openedChests || []);
         r.lastUpdated = Date.now();
       }
     }

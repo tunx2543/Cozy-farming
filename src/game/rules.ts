@@ -21,158 +21,18 @@ import type {
   WorldMapId,
 } from './types';
 
+import {
+  buildCaveFloorGrid,
+  buildGreenvaleFarmGrid,
+  seedRegionOres,
+} from './worldLayouts';
+
 export function createInitialFarmGrid(
   width: number = MAP_WIDTH,
   height: number = MAP_HEIGHT,
   rng: () => number = Math.random
 ): FarmTile[] {
-  const tiles: FarmTile[] = [];
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      let kind: FarmTile['kind'] = 'grass';
-      let buildingId: string | undefined;
-
-      // Perimeter trees (leaving clear wide paths inside)
-      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) {
-        kind = 'tree';
-      }
-
-      // Farmhouse (top-left x: 2..5, y: 2..4)
-      if (x >= 2 && x <= 5 && y >= 2 && y <= 4) {
-        kind = 'building';
-        buildingId = 'farmhouse';
-      }
-
-      // Shipping bin (x: 6, y: 4)
-      if (x === 6 && y === 4) {
-        kind = 'building';
-        buildingId = 'shipping_bin';
-      }
-
-      // Animal Barn (x: 2..5, y: 12..14)
-      if (x >= 2 && x <= 5 && y >= 12 && y <= 14) {
-        kind = 'building';
-        buildingId = 'barn';
-      }
-
-      // Pond & Well (x: 11..14, y: 13..15)
-      if (x >= 11 && x <= 14 && y >= 13 && y <= 15) {
-        kind = 'water';
-      }
-
-      // Main Farmable Soil Area (x: 4..13, y: 6..11)
-      if (x >= 4 && x <= 13 && y >= 6 && y <= 11) {
-        kind = 'farmable';
-      }
-
-      // Paths connecting Farmhouse -> Farm -> Bridge -> Town Plaza
-      if ((x === 3 && y === 5) || (y === 8 && x >= 14 && x <= 17) || (y === 9 && x >= 14 && x <= 17)) {
-        kind = 'path';
-      }
-
-      // River & Wooden Bridge separating Farm & Town (x: 15, y: 1..16 except bridge at y=8..9)
-      if (x === 15 && y >= 1 && y <= height - 2) {
-        kind = y === 8 || y === 9 ? 'bridge' : 'water';
-      }
-
-      // Town Cobblestone Plaza (x: 18..25, y: 6..13)
-      if (x >= 18 && x <= 25 && y >= 6 && y <= 13) {
-        kind = 'plaza';
-      }
-
-      // Windmill (between farm & town river bank x: 17..18, y: 2..4)
-      if (x >= 17 && x <= 18 && y >= 2 && y <= 4) {
-        kind = 'building';
-        buildingId = 'windmill';
-      }
-
-      // Somchai's Upgradeable General Shop (x: 20..24, y: 2..4)
-      if (x >= 20 && x <= 24 && y >= 2 && y <= 4) {
-        kind = 'building';
-        buildingId = 'shop';
-      }
-
-      // Guild & Central Marketplace Board (x: 18..20, y: 14..15)
-      if (x >= 18 && x <= 20 && y >= 14 && y <= 15) {
-        kind = 'building';
-        buildingId = 'guild_market';
-      }
-
-      // Plaza Fountain (x: 21..22, y: 9..10)
-      if ((x === 21 || x === 22) && (y === 9 || y === 10)) {
-        kind = 'building';
-        buildingId = 'fountain';
-      }
-
-      const weed = kind === 'farmable' && x >= 10 && rng() < 0.25;
-      const rock = kind === 'farmable' && !weed && x >= 12 && rng() < 0.12;
-
-      let gadget: FarmTile['gadget'] = null;
-      if (kind === 'grass') {
-        if (x === 9 && y === 4) {
-          gadget = 'stone_well';
-        } else if (y === 5 && ((x >= 4 && x <= 6) || (x >= 9 && x <= 12))) {
-          gadget = 'fence';
-        } else if (x === 8 && y === 5) {
-          gadget = 'gate';
-        } else if (y === 12 && (x === 6 || x === 7 || x === 9 || x === 10)) {
-          gadget = 'fence';
-        } else if (x === 8 && y === 12) {
-          gadget = 'gate';
-        } else if (x === 6 && y === 13) {
-          gadget = 'hay_bale';
-        } else if ((x === 2 && y === 5) || (x === 19 && y === 5)) {
-          gadget = 'flower_bed';
-        }
-      }
-
-      tiles.push({
-        x,
-        y,
-        kind,
-        tilled: kind === 'farmable' && x >= 5 && x <= 7 && y >= 7 && y <= 9,
-        watered: false,
-        weed,
-        rock,
-        gadget,
-        crop: null,
-        buildingId,
-      });
-    }
-  }
-
-  // Starter crops on two tilled plots so first-time farm looks alive
-  const starterPlot = tiles.find((t) => t.x === 5 && t.y === 7);
-  if (starterPlot) {
-    starterPlot.crop = {
-      cropId: 'turnip',
-      stage: 2,
-      daysGrown: 1,
-      watered: false,
-      fertilized: false,
-      wilted: false,
-      qualityBonus: 0,
-    };
-  }
-
-  return tiles;
-}
-
-function pickCaveOreType(mapId: WorldMapId, rng: () => number): OreType {
-  const r = rng();
-  if (mapId === 'deep_cavern') {
-    if (r < 0.14) return 'diamond_gem';
-    if (r < 0.34) return 'emerald_gem';
-    if (r < 0.56) return 'amethyst_gem';
-    if (r < 0.78) return 'gold_ore';
-    if (r < 0.92) return 'iron_ore';
-    return 'copper_ore';
-  }
-  if (r < 0.1) return 'amethyst_gem';
-  if (r < 0.22) return 'gold_ore';
-  if (r < 0.45) return 'iron_ore';
-  if (r < 0.76) return 'copper_ore';
-  return 'stone';
+  return buildGreenvaleFarmGrid(width, height, rng);
 }
 
 export function seedCaveOres(
@@ -180,23 +40,7 @@ export function seedCaveOres(
   mapId: WorldMapId,
   rng: () => number = Math.random
 ): number {
-  let seeded = 0;
-  for (const t of tiles) {
-    if (t.kind !== 'grass') continue;
-    // Keep spawn & portal corridors completely clear of ore boulders
-    if (t.x >= 13 && t.x <= 18 && t.y >= 7 && t.y <= 11) continue;
-    if (Math.hypot(t.x - 13, t.y - 1) <= 1.8) continue;
-    if (Math.hypot(t.x - 26, t.y - 9) <= 1.8) continue;
-    if (Math.hypot(t.x - 13, t.y - 16) <= 1.8) continue;
-    if (Math.hypot(t.x - 1, t.y - 9) <= 1.8) continue;
-    if (t.rock && t.ore) continue;
-    if (rng() < (mapId === 'deep_cavern' ? 0.2 : 0.18)) {
-      t.rock = true;
-      t.ore = pickCaveOreType(mapId, rng);
-      seeded++;
-    }
-  }
-  return seeded;
+  return seedRegionOres(tiles, mapId, MAP_WIDTH, rng);
 }
 
 export function createCaveGrid(
@@ -205,78 +49,11 @@ export function createCaveGrid(
   height: number = MAP_HEIGHT,
   rng: () => number = Math.random
 ): FarmTile[] {
-  const tiles: FarmTile[] = [];
-  const wallSet = new Set<string>();
-  const waterSet = new Set<string>();
-
-  // Natural cavern rock pillars forming winding mining chambers
-  const pillarGroups: Array<[number, number, number, number]> =
-    mapId === 'deep_cavern'
-      ? [
-          [4, 4, 6, 6],
-          [8, 12, 10, 14],
-          [17, 3, 19, 5],
-          [22, 12, 24, 14],
-          [4, 11, 5, 13],
-        ]
-      : [
-          [5, 3, 7, 5],
-          [9, 12, 11, 14],
-          [18, 4, 20, 6],
-          [21, 12, 23, 14],
-          [4, 12, 5, 14],
-        ];
-
-  for (const [x1, y1, x2, y2] of pillarGroups) {
-    for (let py = y1; py <= y2; py++) {
-      for (let px = x1; px <= x2; px++) {
-        wallSet.add(`${px},${py}`);
-      }
-    }
-  }
-
-  // Underground mineral pool for cave ambience & rare fishing
-  for (let wy = 5; wy <= 7; wy++) {
-    for (let wx = 22; wx <= 24; wx++) {
-      waterSet.add(`${wx},${wy}`);
-      wallSet.delete(`${wx},${wy}`);
-    }
-  }
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      let kind: FarmTile['kind'] = 'grass';
-      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) {
-        kind = 'cave_wall';
-      } else if (wallSet.has(`${x},${y}`)) {
-        kind = 'cave_wall';
-      } else if (waterSet.has(`${x},${y}`)) {
-        kind = 'water';
-      } else if (
-        (y === 9 && x >= 1 && x <= 26) ||
-        (x === 13 && y >= 1 && y <= 16) ||
-        (x === 17 && y >= 8 && y <= 10)
-      ) {
-        kind = 'path';
-      }
-
-      tiles.push({
-        x,
-        y,
-        kind,
-        tilled: false,
-        watered: false,
-        weed: false,
-        rock: false,
-        ore: null,
-        gadget: null,
-        crop: null,
-      });
-    }
-  }
-
-  seedCaveOres(tiles, mapId, rng);
-  return tiles;
+  const caveId =
+    mapId === 'azure_grotto' || mapId === 'deep_cavern' || mapId === 'ice_cavern'
+      ? mapId
+      : 'crystal_cave';
+  return buildCaveFloorGrid(caveId, width, height, rng);
 }
 
 export function createInitialAnimals(): AnimalEntity[] {
@@ -471,6 +248,11 @@ export function advanceAllTilesDay(
       nextTile.crop.watered = nextTile.watered;
     }
 
+    // Regenerate orchard tree fruit daily (unless deep winter)
+    if (nextTile.kind === 'tree' && nextTile.fruitReady === false && season !== 'winter') {
+      nextTile.fruitReady = true;
+    }
+
     return nextTile;
   });
 
@@ -655,6 +437,9 @@ export function isTileWalkable(
     return false;
   }
   if (resolved.gadget === 'fence' || resolved.gadget === 'stone_well') {
+    return false;
+  }
+  if (resolved.forage?.kind === 'treasure_chest') {
     return false;
   }
   return true;

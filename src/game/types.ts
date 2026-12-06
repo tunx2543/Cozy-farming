@@ -19,10 +19,32 @@ export type OreType =
   | 'stone'
   | 'copper_ore'
   | 'iron_ore'
+  | 'silver_ore'
   | 'gold_ore'
   | 'amethyst_gem'
   | 'emerald_gem'
   | 'diamond_gem';
+
+export type ForageKind =
+  | 'mushroom'
+  | 'herb'
+  | 'flower'
+  | 'berry'
+  | 'wood'
+  | 'seashell'
+  | 'driftwood'
+  | 'winter_herb'
+  | 'treasure_chest';
+
+export type InteriorKind =
+  | 'farmhouse'
+  | 'shop'
+  | 'blacksmith'
+  | 'restaurant'
+  | 'inn'
+  | 'clinic'
+  | 'npc_house'
+  | 'storage_shed';
 
 export type GadgetType =
   | 'sprinkler'
@@ -68,6 +90,14 @@ export interface PlantedCrop {
   qualityBonus: number; // 0 = normal, 1 = silver, 2 = gold
 }
 
+export interface ForageNode {
+  kind: ForageKind;
+  itemId: string;
+  quantity: number;
+  rare?: boolean;
+  chestId?: string;
+}
+
 export interface FarmTile {
   x: number;
   y: number;
@@ -77,6 +107,8 @@ export interface FarmTile {
   weed: boolean;
   rock: boolean;
   ore?: OreType | null;
+  forage?: ForageNode | null;
+  expandablePlot?: boolean;
   gadget: GadgetType | null;
   crop: PlantedCrop | null;
   buildingId?: string;
@@ -261,19 +293,27 @@ export interface MarketListing {
 
 export type WorldMapId =
   | 'meadow'
+  | 'willowbrook'
   | 'whisperwood'
+  | 'mountain_pass'
+  | 'crystal_cave'
+  | 'azure_grotto'
+  | 'deep_cavern'
+  | 'suncoast'
+  | 'starlight_island'
+  | 'frostpeak'
+  | 'ice_cavern'
   | 'moonlake'
   | 'goldenfield'
-  | 'frostpeak'
-  | 'suncoast'
   | 'sakura_ridge'
-  | 'lavender_vale'
-  | 'crystal_cave'
-  | 'deep_cavern';
+  | 'lavender_vale';
 
 export interface RoomState {
   roomId: string;
   mapId?: WorldMapId;
+  layoutVersion?: number;
+  expandedFarmUnlocked?: boolean;
+  openedChests?: string[];
   width: number;
   height: number;
   year: number;
@@ -306,6 +346,9 @@ export interface PlayerProgress {
   maxStamina: number;
   shopLevel: number; // 1..3
   wateringCanLevel: number; // 1..2 (Lv2 waters 3 tiles!)
+  pickaxeLevel?: number; // 1..3
+  hoeLevel?: number; // 1..2
+  discoveredMaps?: WorldMapId[];
   totalShippedValue: number;
   guildId: string | null;
   marriedTo: string | null;

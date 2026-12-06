@@ -14,7 +14,14 @@ import type {
   WeatherType,
   WorldMapId,
 } from '../game/types';
-import { WORLD_MAPS, WORLD_MAP_ROUTES, isCaveMapId, type PortalDirection } from '../game/worldMaps';
+import {
+  WORLD_MAPS,
+  findReturnSpawn,
+  getPortalsForMap,
+  isCaveMapId,
+  type RegionPortalDef,
+} from '../game/worldMaps';
+import type { InteriorKind } from '../game/types';
 import {
   createHumanoidRig,
   type HumanoidAnimState,
@@ -26,18 +33,29 @@ import {
   type AnimalRig,
   type BuildingModelHandle,
   createAnimalRig,
-  createBiomePortalModel,
   createBuildingModel,
   createCaveWallModel,
   createCropModel,
   createFurnitureModel,
-  createInteriorSceneGroup,
   createOreNodeModel,
   createPropModel,
   createTreeModel,
-  type InteriorInteractable,
 } from './models';
-import { createInitialNpcStates, type NpcRuntimeState, updateNpcMovement } from './npcSchedule';
+import {
+  createExpandSignModel,
+  createForageNodeModel,
+  createRegionBuildingModel,
+  createRegionPortalModel,
+  createThemedInteriorSceneGroup,
+  type RegionInteriorInteractable,
+} from './regionModels';
+import { buildRegionScenery } from './regionScenery';
+import {
+  createInitialNpcStates,
+  isNpcPresentInMap,
+  type NpcRuntimeState,
+  updateNpcMovement,
+} from './npcSchedule';
 import { createTextureLibrary, type TextureLibrary } from './textures';
 
 export const TILE_SIZE_3D = 2.0;
@@ -78,6 +96,7 @@ export interface ContextPrompt {
     | 'bed'
     | 'stove'
     | 'chest'
+    | 'service_station'
     | 'villager'
     | 'animal'
     | 'building'
@@ -94,13 +113,16 @@ export interface Farm3DViewportHandle {
   triggerJump: () => void;
   rotateCameraBy: (deltaYaw: number) => void;
   setJoystickVector: (x: number, y: number) => void;
-  enterHouse: () => void;
+  enterHouse: (kind?: InteriorKind, exitX?: number, exitY?: number) => void;
   exitHouse: () => void;
 }
 
 export interface Farm3DViewportProps {
   mode: 'title' | 'playing';
   sceneLocation: 'exterior' | 'interior';
+  interiorKind?: InteriorKind;
+  pendingSpawn?: { mapId: WorldMapId; x: number; y: number } | null;
+  onConsumePendingSpawn?: () => void;
   room: RoomState | null;
   player: PlayerProgress;
   onlinePlayers: OnlinePlayer[];
@@ -109,54 +131,35 @@ export interface Farm3DViewportProps {
   isRunning: boolean;
   cameraZoom: number;
   fishingState: 'idle' | 'casting' | 'waiting' | 'bite';
-  onSceneLocationChange: (loc: 'exterior' | 'interior') => void;
+  onSceneLocationChange: (loc: 'exterior' | 'interior', kind?: InteriorKind) => void;
   onPlayerMove: (x: number, y: number, dir: 'down' | 'up' | 'left' | 'right') => void;
   onTileInteract: (tx: number, ty: number) => void;
   onAnimalInteract: (animal: AnimalEntity) => void;
   onVillagerInteract: (villagerId: string, scheduleLabel?: string) => void;
   onBuildingInteract: (buildingId: string) => void;
-  onInteriorInteract: (id: 'bed' | 'stove' | 'storage_chest' | 'exit_door') => void;
+  onInteriorInteract: (
+    id: 'bed' | 'stove' | 'storage_chest' | 'exit_door' | 'service_station',
+    interiorKind?: InteriorKind
+  ) => void;
   onFishingAction: () => void;
-  onPortalTravel: (targetMapId: WorldMapId) => void;
+  onPortalTravel: (portal: RegionPortalDef) => void;
   onPromptChange?: (prompt: ContextPrompt | null) => void;
   onCameraZoomChange?: (zoom: number) => void;
 }
 
-interface PortalDef {
-  id: PortalDirection;
-  tx: number;
-  ty: number;
-  targetMapId: WorldMapId;
-  labelTh: string;
-  accentColor: string;
-}
-
-const PORTAL_SLOTS: Record<PortalDirection, { tx: number; ty: number }> = {
-  north: { tx: 13, ty: 1 },
-  east: { tx: 26, ty: 9 },
-  south: { tx: 13, ty: 16 },
-  west: { tx: 1, ty: 9 },
+const ENTERABLE_BUILDINGS: Record<
+  string,
+  { kind: InteriorKind; labelTh: string; doorTx: number; doorTy: number }
+> = {
+  farmhouse: { kind: 'farmhouse', labelTh: 'เข้าไปในบ้านไร่', doorTx: 3.5, doorTy: 5.4 },
+  storage_shed: { kind: 'storage_shed', labelTh: 'เข้าไปในโรงเก็บของ', doorTx: 22.0, doorTy: 5.5 },
+  shop: { kind: 'shop', labelTh: 'เข้าร้านค้าวิลโลว์บรู๊ค', doorTx: 4.5, doorTy: 5.5 },
+  blacksmith: { kind: 'blacksmith', labelTh: 'เข้าโรงตีเหล็ก', doorTx: 10.0, doorTy: 5.5 },
+  restaurant: { kind: 'restaurant', labelTh: 'เข้าร้านอาหารวิลโลว์', doorTx: 16.5, doorTy: 5.5 },
+  clinic: { kind: 'clinic', labelTh: 'เข้าคลินิกสุขภาพ', doorTx: 23.5, doorTy: 5.5 },
+  inn: { kind: 'inn', labelTh: 'เข้าโรงแรมวิลโลว์บรู๊ค', doorTx: 4.5, doorTy: 12.2 },
+  npc_house: { kind: 'npc_house', labelTh: 'เข้าบ้านพักชาวบ้าน', doorTx: 22.5, doorTy: 12.2 },
 };
-
-function getPortalsForMap(mapId: WorldMapId): PortalDef[] {
-  const routes = WORLD_MAP_ROUTES[mapId] || WORLD_MAP_ROUTES.meadow;
-  const getMeta = (id: WorldMapId) => WORLD_MAPS.find((m) => m.id === id) || WORLD_MAPS[0];
-
-  return (Object.entries(routes) as Array<[PortalDirection, WorldMapId | undefined]>)
-    .filter((entry): entry is [PortalDirection, WorldMapId] => Boolean(entry[1]))
-    .map(([dir, targetMapId]) => {
-      const slot = PORTAL_SLOTS[dir];
-      const destination = getMeta(targetMapId);
-      return {
-        id: dir,
-        tx: slot.tx,
-        ty: slot.ty,
-        targetMapId,
-        labelTh: `เดินทางไป ${destination.nameTh}`,
-        accentColor: destination.accentColor,
-      };
-    });
-}
 
 // Module-scoped scratch math objects (Zero-GC render loop)
 const _vA = new THREE.Vector3();
@@ -194,8 +197,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       dir: 'down' as 'down' | 'up' | 'left' | 'right',
     });
     const interiorPosRef = useRef({ x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 });
+    const interiorExitRef = useRef({ x: 3.5, y: 5.75 });
     const camYawRef = useRef(0.32);
-    const camPitchRef = useRef(0.56);
+    const camPitchRef = useRef(0.62);
     const animOverrideRef = useRef<{ state: HumanoidAnimState; remaining: number } | null>(null);
     const lastPromptKeyRef = useRef('');
     const lastMoveSyncRef = useRef(0);
@@ -217,21 +221,25 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           joystickRef.current.x = x;
           joystickRef.current.y = y;
         },
-        enterHouse() {
+        enterHouse(kind: InteriorKind = 'farmhouse', exitX?: number, exitY?: number) {
           keysRef.current.clear();
           joystickRef.current.x = 0;
           joystickRef.current.y = 0;
           triggersRef.current = { action: false, jump: false };
+          interiorExitRef.current = {
+            x: exitX ?? playerPosRef.current.x,
+            y: exitY ?? playerPosRef.current.y,
+          };
           interiorPosRef.current = { x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 };
-          propsRef.current.onSceneLocationChange('interior');
+          propsRef.current.onSceneLocationChange('interior', kind);
         },
         exitHouse() {
           keysRef.current.clear();
           joystickRef.current.x = 0;
           joystickRef.current.y = 0;
           triggersRef.current = { action: false, jump: false };
-          playerPosRef.current.x = 3.5;
-          playerPosRef.current.y = 5.75;
+          playerPosRef.current.x = interiorExitRef.current.x;
+          playerPosRef.current.y = interiorExitRef.current.y;
           playerPosRef.current.vy = 0;
           playerPosRef.current.heightY = 0;
           playerPosRef.current.yaw = 0;
@@ -408,14 +416,32 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       interiorGroup.visible = false;
       scene.add(exteriorGroup, interiorGroup);
 
-      // Build Interior Scene
-      const interiorBuilt = createInteriorSceneGroup(texLib, isSoftwareGl);
-      interiorGroup.add(interiorBuilt.group);
+      // Build Dynamic Interior Scene (rebuilt cleanly if switching building type)
+      let currentInteriorKind: InteriorKind = propsRef.current.interiorKind || 'farmhouse';
+      let interiorBuilt = createThemedInteriorSceneGroup(currentInteriorKind, texLib, isSoftwareGl);
+      const interiorRoomContainer = new THREE.Group();
+      interiorRoomContainer.add(interiorBuilt.group);
+      interiorGroup.add(interiorRoomContainer);
       const interiorFurnitureGroup = new THREE.Group();
       interiorGroup.add(interiorFurnitureGroup);
       let renderedFurnitureSig = '';
 
+      const ensureInteriorKind = (kind: InteriorKind) => {
+        if (kind === currentInteriorKind) return;
+        currentInteriorKind = kind;
+        while (interiorRoomContainer.children.length > 0) {
+          const old = interiorRoomContainer.children[0];
+          interiorRoomContainer.remove(old);
+          disposeObject3D(old);
+        }
+        interiorBuilt = createThemedInteriorSceneGroup(kind, texLib, isSoftwareGl);
+        interiorRoomContainer.add(interiorBuilt.group);
+        interiorFurnitureGroup.visible = kind === 'farmhouse';
+      };
+
       const syncInteriorFurniture = (list: PlacedFurniture[] | undefined) => {
+        interiorFurnitureGroup.visible = currentInteriorKind === 'farmhouse';
+        if (currentInteriorKind !== 'farmhouse') return;
         const items = list || [];
         const sig = JSON.stringify(items);
         if (sig === renderedFurnitureSig) return;
@@ -433,19 +459,21 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
       // Deterministic valley hill height outside playable 28x18 grid ([-28..28] x [-18..18])
       const getValleyHillY = (vx: number, vz: number): number => {
+        const curMap = propsRef.current.room?.mapId || 'meadow';
+        if (curMap === 'suncoast' || curMap === 'starlight_island') return 0;
         const edgeDist = Math.max(0, Math.abs(vx) - 29.5, Math.abs(vz) - 19.5);
         return edgeDist > 0
           ? Math.min(8.5, edgeDist * 0.22 + Math.sin(vx * 0.14) * Math.cos(vz * 0.14) * 1.4)
           : 0;
       };
 
-      const bridgePos = tileToWorld(15, 8.5);
-      const getBridgeSurfaceY = (wx: number, wz: number): number => {
-        if (isCaveMapId(propsRef.current.room?.mapId)) return 0;
-        if (Math.abs(wz - bridgePos.z) > 2.0) return 0;
-        const dx = Math.abs(wx - bridgePos.x);
-        if (dx <= 1.25) return 0.22;
-        if (dx <= 2.1) return 0.22 * (1 - (dx - 1.25) / 0.85);
+      const getBridgeSurfaceY = (wx: number, wz: number, tiles?: FarmTile[]): number => {
+        const curRoom = propsRef.current.room;
+        const activeTiles = tiles || curRoom?.tiles;
+        if (!activeTiles) return 0;
+        const { tx, ty } = worldToTile(wx, wz);
+        const tile = activeTiles[ty * MAP_WIDTH + tx];
+        if (tile && tile.kind === 'bridge') return 0.18;
         return 0;
       };
 
@@ -640,24 +668,52 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       }
       exteriorGroup.add(caveSceneryGroup);
 
-      // Playable Terrain Layer Group + Static Trees + Tile Dynamic Meshes
+      // Playable Terrain Layer Group + Region Scenery + Static Trees + Buildings + Tile Dynamic Meshes
       const terrainGroup = new THREE.Group();
+      const regionSceneryGroup = new THREE.Group();
       const treesGroup = new THREE.Group();
       const dynamicTilesGroup = new THREE.Group();
       const buildingsGroup = new THREE.Group();
       const portalsGroup = new THREE.Group();
-      exteriorGroup.add(terrainGroup, treesGroup, dynamicTilesGroup, buildingsGroup, portalsGroup);
+      exteriorGroup.add(
+        regionSceneryGroup,
+        terrainGroup,
+        treesGroup,
+        dynamicTilesGroup,
+        buildingsGroup,
+        portalsGroup
+      );
 
-      // Static Buildings (constructed once!)
-      const buildingHandles: Record<string, BuildingModelHandle> = {};
-      const buildingColliderBoxes: Array<{ minX: number; maxX: number; minZ: number; maxZ: number; maxY: number }> = [];
+      let buildingHandles: Record<string, BuildingModelHandle> = {};
+      let buildingColliderBoxes: Array<{ minX: number; maxX: number; minZ: number; maxZ: number; maxY: number }> = [];
+      let sceneryColliderBoxes: Array<{ minX: number; maxX: number; minZ: number; maxZ: number; maxY: number }> = [];
+      let animatedSceneryMeshes: THREE.Object3D[] = [];
+      const plankMat = new THREE.MeshStandardMaterial({ map: texLib.getWood('#9b6434'), roughness: 0.78 });
+      const postMat = new THREE.MeshStandardMaterial({ map: texLib.getWood('#5c3419'), roughness: 0.82 });
+      plankMat.userData.sharedAsset = true;
+      postMat.userData.sharedAsset = true;
 
-      const placeBuilding = (id: string, centerTx: number, centerTy: number, halfW: number, halfD: number, maxY: number) => {
-        const handle = createBuildingModel(id, texLib, isSoftwareGl);
+      const placeBuilding = (
+        id: string,
+        centerTx: number,
+        centerTy: number,
+        halfW: number,
+        halfD: number,
+        maxY: number,
+        customModel?: THREE.Group
+      ) => {
+        if (customModel) {
+          const pos = tileToWorld(centerTx, centerTy);
+          customModel.position.set(pos.x, 0, pos.z);
+          buildingsGroup.add(customModel);
+        } else {
+          const handle = createBuildingModel(id, texLib, isSoftwareGl);
+          const pos = tileToWorld(centerTx, centerTy);
+          handle.group.position.set(pos.x, 0, pos.z);
+          buildingsGroup.add(handle.group);
+          buildingHandles[id] = handle;
+        }
         const pos = tileToWorld(centerTx, centerTy);
-        handle.group.position.set(pos.x, 0, pos.z);
-        buildingsGroup.add(handle.group);
-        buildingHandles[id] = handle;
         buildingColliderBoxes.push({
           minX: pos.x - halfW,
           maxX: pos.x + halfW,
@@ -666,70 +722,6 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           maxY,
         });
       };
-
-      placeBuilding('farmhouse', 3.5, 3.0, 3.4, 2.5, 5.2);
-      // Farmhouse front porch deck (x: -21.6..-18.4, z: -8.5..-7.35)
-      buildingColliderBoxes.push({
-        minX: -21.65,
-        maxX: -18.35,
-        minZ: -8.55,
-        maxZ: -7.35,
-        maxY: 1.2,
-      });
-      placeBuilding('shipping_bin', 6.0, 4.0, 0.8, 0.6, 1.2);
-      placeBuilding('barn', 3.5, 13.0, 3.4, 2.5, 5.2);
-      placeBuilding('windmill', 17.5, 3.0, 1.8, 1.8, 6.2);
-      placeBuilding('shop', 22.0, 3.0, 4.3, 2.5, 5.0);
-      placeBuilding('guild_market', 19.0, 14.5, 2.8, 1.8, 4.2);
-      placeBuilding('fountain', 21.5, 9.5, 1.8, 1.8, 2.4);
-
-      // Arched Wooden Bridge over river (x=15, y=8..9) with end ramps
-      const bridgeGroup = new THREE.Group();
-      bridgeGroup.position.set(bridgePos.x, 0, bridgePos.z);
-      const plankMat = new THREE.MeshStandardMaterial({ map: texLib.getWood('#9b6434'), roughness: 0.78 });
-      const postMat = new THREE.MeshStandardMaterial({ map: texLib.getWood('#5c3419'), roughness: 0.82 });
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.14, 4.0), plankMat);
-      deck.position.y = 0.15;
-      deck.receiveShadow = true;
-      bridgeGroup.add(deck);
-      [-1.65, 1.65].forEach((rx) => {
-        const ramp = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 3.9), plankMat);
-        ramp.position.set(rx, 0.08, 0);
-        ramp.rotation.z = rx < 0 ? 0.22 : -0.22;
-        ramp.receiveShadow = true;
-        bridgeGroup.add(ramp);
-      });
-      [
-        [-1.15, -1.8],
-        [1.15, -1.8],
-        [-1.15, 1.8],
-        [1.15, 1.8],
-      ].forEach(([px, pz]) => {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.18), postMat);
-        post.position.set(px, 0.55, pz);
-        post.castShadow = true;
-        bridgeGroup.add(post);
-      });
-      const railN = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.1, 0.1), postMat);
-      railN.position.set(0, 0.92, -1.8);
-      const railS = railN.clone();
-      railS.position.z = 1.8;
-      bridgeGroup.add(railN, railS);
-      buildingsGroup.add(bridgeGroup);
-
-      // Fishing Pier at pond (x=12.5, y=12.2)
-      const pierGroup = new THREE.Group();
-      const pierPos = tileToWorld(12.5, 12.2);
-      pierGroup.position.set(pierPos.x, 0, pierPos.z);
-      const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.16, 2.4), plankMat);
-      pierDeck.position.set(0, 0.14, 0.7);
-      pierDeck.receiveShadow = true;
-      const pierPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.9, 8), postMat);
-      pierPostL.position.set(-0.65, 0.35, 1.75);
-      const pierPostR = pierPostL.clone();
-      pierPostR.position.x = 0.65;
-      pierGroup.add(pierDeck, pierPostL, pierPostR);
-      buildingsGroup.add(pierGroup);
 
       // Tile Hover / Target Ring
       const targetRing = new THREE.Mesh(
@@ -920,7 +912,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       let lastTerrainSig = '';
       let lastDynamicRoomKey = '';
       let lastTilesRef: FarmTile[] | null = null;
-      let currentPortals: PortalDef[] = [];
+      let currentPortals: RegionPortalDef[] = [];
 
       const disposeObject3D = (rootObj: THREE.Object3D) => {
         rootObj.traverse((obj) => {
@@ -984,256 +976,190 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       const rebuildTerrainForRoom = (room: RoomState) => {
         const mapId: WorldMapId = room.mapId || 'meadow';
         const isCave = isCaveMapId(mapId);
-        const terrainSig = `${room.roomId}:${mapId}:${room.season}`;
+        const terrainSig = `${room.roomId}:${mapId}:${room.season}:${room.expandedFarmUnlocked ? 1 : 0}`;
         if (terrainSig !== lastTerrainSig) {
           lastTerrainSig = terrainSig;
           valleyGroundMat.map = texLib.getGrass(room.season, mapId);
           valleyGroundMat.needsUpdate = true;
           rebuildValleyElevation(room.tiles);
 
-          // Toggle surface vs underground cave scenery
-          buildingsGroup.visible = !isCave;
-          outerTrunks.visible = !isCave;
-          outerCrowns.visible = !isCave;
-          meadowGroup.visible = !isCave;
+          const isCoastal = mapId === 'suncoast' || mapId === 'starlight_island';
+          const isRocky = mapId === 'mountain_pass';
+          outerTrunks.visible = !isCave && !isCoastal && !isRocky;
+          outerCrowns.visible = !isCave && !isCoastal && !isRocky;
+          meadowGroup.visible = !isCave && !isCoastal;
           caveSceneryGroup.visible = isCave;
-          for (const rig of npcRigs.values()) {
-            rig.root.visible = !isCave;
-          }
+
           if (isCave) {
-            caveCrystalMat.color.set(mapId === 'deep_cavern' ? '#34d399' : '#c084fc');
-            caveCrystalMat.emissive.set(mapId === 'deep_cavern' ? '#047857' : '#7e22ce');
+            caveCrystalMat.color.set(
+              mapId === 'deep_cavern'
+                ? '#34d399'
+                : mapId === 'azure_grotto'
+                  ? '#38bdf8'
+                  : mapId === 'ice_cavern'
+                    ? '#bae6fd'
+                    : '#c084fc'
+            );
+            caveCrystalMat.emissive.set(
+              mapId === 'deep_cavern'
+                ? '#047857'
+                : mapId === 'azure_grotto'
+                  ? '#0284c7'
+                  : mapId === 'ice_cavern'
+                    ? '#0369a1'
+                    : '#7e22ce'
+            );
           }
 
           clearAndDisposeGroup(terrainGroup);
+          clearAndDisposeGroup(regionSceneryGroup);
           clearAndDisposeGroup(treesGroup);
           clearAndDisposeGroup(portalsGroup);
+          clearAndDisposeGroup(buildingsGroup);
+          buildingHandles = {};
+          buildingColliderBoxes = [];
+          sceneryColliderBoxes = [];
 
-          if (!isCave) {
-            const farmBaseMat = new THREE.MeshStandardMaterial({
-              color: room.season === 'winter' ? '#cbd5e1' : '#7ea84c',
-              roughness: 0.94,
+          // Build Region Scenery (waterfalls, cliffs, benches, street lamps, instanced foliage/crystals)
+          const builtScenery = buildRegionScenery(room, texLib, TILE_SIZE_3D);
+          regionSceneryGroup.add(builtScenery.group);
+          animatedSceneryMeshes = builtScenery.animatedMeshes;
+          sceneryColliderBoxes = builtScenery.colliders;
+
+          // Build Region-Specific Buildings & Landmarks
+          if (mapId === 'meadow') {
+            placeBuilding('farmhouse', 3.5, 3.0, 3.4, 2.5, 5.2);
+            buildingColliderBoxes.push({
+              minX: -21.65,
+              maxX: -18.35,
+              minZ: -8.55,
+              maxZ: -7.35,
+              maxY: 1.2,
             });
+            placeBuilding('shipping_bin', 6.0, 4.0, 0.8, 0.6, 1.2);
+            placeBuilding('barn', 3.5, 13.0, 3.4, 2.5, 5.2);
+            placeBuilding('windmill', 17.5, 3.0, 1.8, 1.8, 6.2);
+            placeBuilding('storage_shed', 22.0, 3.0, 2.5, 2.1, 4.4, createRegionBuildingModel('storage_shed', texLib));
+            placeBuilding('coop', 19.0, 14.5, 2.3, 1.8, 3.8, createRegionBuildingModel('coop', texLib));
 
-            // Contiguous farmable field patch (x: 4..13, y: 6..11), top flush at y = +0.006
-            const farmPatch = new THREE.Mesh(new THREE.BoxGeometry(10 * TILE_SIZE_3D, 0.04, 6 * TILE_SIZE_3D), farmBaseMat);
-            const fCenter = tileToWorld(8.5, 8.5);
-            farmPatch.position.set(fCenter.x, -0.014, fCenter.z);
-            farmPatch.receiveShadow = true;
-            terrainGroup.add(farmPatch);
-
-            // Town Plaza cobblestone slab (x: 18..25, y: 6..13), top flush at y = +0.011
-            const plazaSlab = new THREE.Mesh(new THREE.BoxGeometry(8 * TILE_SIZE_3D, 0.04, 8 * TILE_SIZE_3D), plazaMat);
-            const pCenter = tileToWorld(21.5, 9.5);
-            plazaSlab.position.set(pCenter.x, -0.009, pCenter.z);
-            plazaSlab.receiveShadow = true;
-            terrainGroup.add(plazaSlab);
+            // Wooden Farm Pier at Pond (12.5, 12.2)
+            const pierGroup = new THREE.Group();
+            const pierPos = tileToWorld(12.5, 12.2);
+            pierGroup.position.set(pierPos.x, 0, pierPos.z);
+            const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.16, 2.4), plankMat);
+            pierDeck.position.set(0, 0.14, 0.7);
+            pierGroup.add(pierDeck);
+            buildingsGroup.add(pierGroup);
+          } else if (mapId === 'willowbrook') {
+            placeBuilding('shop', 4.0, 3.0, 3.6, 2.4, 5.0);
+            placeBuilding('blacksmith', 10.0, 3.0, 2.7, 2.3, 5.0, createRegionBuildingModel('blacksmith', texLib));
+            placeBuilding('restaurant', 16.5, 3.0, 3.3, 2.4, 5.2, createRegionBuildingModel('restaurant', texLib));
+            placeBuilding('clinic', 23.5, 3.0, 3.2, 2.3, 5.2, createRegionBuildingModel('clinic', texLib));
+            placeBuilding('inn', 4.5, 14.0, 3.3, 2.5, 6.4, createRegionBuildingModel('inn', texLib));
+            placeBuilding('guild_market', 16.0, 14.5, 2.8, 1.8, 4.2);
+            placeBuilding('npc_house', 22.5, 14.0, 2.9, 2.3, 4.8, createRegionBuildingModel('npc_house', texLib));
+            placeBuilding('fountain', 13.5, 8.5, 1.8, 1.8, 2.4);
+          } else if (mapId === 'suncoast') {
+            placeBuilding('lighthouse', 16.5, 3.0, 1.8, 1.8, 9.2, createRegionBuildingModel('lighthouse', texLib));
+            placeBuilding('npc_house', 6.0, 4.0, 2.9, 2.3, 4.8, createRegionBuildingModel('npc_house', texLib));
+          } else if (mapId === 'starlight_island') {
+            placeBuilding('lighthouse', 13.5, 4.5, 1.8, 1.8, 9.2, createRegionBuildingModel('lighthouse', texLib));
+          } else if (mapId === 'sakura_ridge') {
+            placeBuilding('fountain', 13.5, 8.5, 1.8, 1.8, 2.4);
           }
 
-          // Paths (top at y = +0.009) & Recessed River/Pond Water (bed -0.36, water surface -0.06)
+          // Render tile surfaces cleanly per region (plaza, farmable pads, bridges, paths, water)
           const activePathMat = isCave
-            ? new THREE.MeshStandardMaterial({ map: texLib.getStone(), color: '#5b556b', roughness: 0.92 })
-            : pathMat;
+            ? new THREE.MeshStandardMaterial({
+                map: texLib.getStone(),
+                color: mapId === 'ice_cavern' ? '#3b5570' : mapId === 'azure_grotto' ? '#364f6b' : '#5b556b',
+                roughness: 0.92,
+              })
+            : isCoastal
+              ? new THREE.MeshStandardMaterial({ color: '#ead29c', roughness: 0.88 })
+              : mapId === 'frostpeak'
+                ? new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.86 })
+                : pathMat;
+
+          const farmPadMat = new THREE.MeshStandardMaterial({
+            color: room.season === 'winter' ? '#cbd5e1' : '#7ea84c',
+            roughness: 0.94,
+          });
+          const activeWaterMat =
+            mapId === 'frostpeak' || mapId === 'ice_cavern'
+              ? new THREE.MeshStandardMaterial({ color: '#bae6fd', roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.9 })
+              : waterMat;
+
           room.tiles.forEach((tile) => {
             const wp = tileToWorld(tile.x, tile.y);
-            if (tile.kind === 'path') {
+            if (tile.kind === 'plaza') {
+              const m = new THREE.Mesh(slabTileGeo, plazaMat);
+              m.position.set(wp.x, -0.009, wp.z);
+              m.receiveShadow = true;
+              terrainGroup.add(m);
+            } else if (tile.kind === 'farmable') {
+              const m = new THREE.Mesh(slabTileGeo, farmPadMat);
+              m.position.set(wp.x, -0.014, wp.z);
+              m.receiveShadow = true;
+              terrainGroup.add(m);
+            } else if (tile.kind === 'path') {
               const m = new THREE.Mesh(slabTileGeo, activePathMat);
               m.position.set(wp.x, -0.011, wp.z);
               m.receiveShadow = true;
               terrainGroup.add(m);
+            } else if (tile.kind === 'bridge') {
+              const basin = new THREE.Mesh(waterBedGeo, basinMat);
+              basin.position.set(wp.x, -0.36, wp.z);
+              const waterSurface = new THREE.Mesh(waterSurfGeo, activeWaterMat);
+              waterSurface.position.set(wp.x, -0.06, wp.z);
+              const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE_3D + 0.04, 0.16, TILE_SIZE_3D + 0.04), plankMat);
+              bridgeDeck.position.set(wp.x, 0.1, wp.z);
+              bridgeDeck.receiveShadow = true;
+              bridgeDeck.castShadow = true;
+              terrainGroup.add(basin, waterSurface, bridgeDeck);
             } else if (tile.kind === 'water') {
               const basin = new THREE.Mesh(waterBedGeo, basinMat);
               basin.position.set(wp.x, -0.36, wp.z);
-              const waterSurface = new THREE.Mesh(waterSurfGeo, waterMat);
+              const waterSurface = new THREE.Mesh(waterSurfGeo, activeWaterMat);
               waterSurface.position.set(wp.x, -0.06, wp.z);
               terrainGroup.add(basin, waterSurface);
             }
           });
 
-          // Continuous village/cavern roads connecting portals cleanly
-          const pathShoulderMat = new THREE.MeshStandardMaterial({
-            color: isCave ? '#3f3b4d' : '#b8a17a',
-            roughness: 0.96,
-          });
-          const addFootpath = (fromX: number, fromY: number, toX: number, toY: number) => {
-            const start = tileToWorld(fromX, fromY);
-            const end = tileToWorld(toX, toY);
-            const dx = end.x - start.x;
-            const dz = end.z - start.z;
-            const length = Math.hypot(dx, dz);
-            if (length < 0.1) return;
-            const midX = (start.x + end.x) * 0.5;
-            const midZ = (start.z + end.z) * 0.5;
-            const rotationY = Math.atan2(-dz, dx);
-            const normalX = -dz / length;
-            const normalZ = dx / length;
-
-            const road = new THREE.Mesh(
-              new THREE.BoxGeometry(length + 1.1, 0.045, 1.72),
-              activePathMat
-            );
-            road.position.set(midX, 0.014, midZ);
-            road.rotation.y = rotationY;
-            road.receiveShadow = true;
-            terrainGroup.add(road);
-
-            for (const side of [-1, 1]) {
-              const shoulder = new THREE.Mesh(
-                new THREE.BoxGeometry(length + 0.85, 0.055, 0.13),
-                pathShoulderMat
-              );
-              shoulder.position.set(
-                midX + normalX * side * 0.91,
-                0.022,
-                midZ + normalZ * side * 0.91
-              );
-              shoulder.rotation.y = rotationY;
-              shoulder.receiveShadow = true;
-              terrainGroup.add(shoulder);
-            }
-          };
-
-          currentPortals = getPortalsForMap(mapId);
-          if (!isCave) {
-            addFootpath(10, 8, 18, 9);
-            currentPortals.forEach((p) => {
-              if (p.id === 'west') {
-                addFootpath(4, 9, p.tx, p.ty);
-              } else {
-                addFootpath(18, 9, p.tx, p.ty);
-              }
-            });
-          }
-
-          // Biome atmosphere: each region has its own sky and distant haze.
+          // Biome sky & haze atmosphere
           const biomeAtmosphere: Record<WorldMapId, { sky: string; fog: string }> = {
             meadow: { sky: '#8ecae6', fog: '#b9dfd0' },
+            willowbrook: { sky: '#93d1eb', fog: '#cce5d8' },
             whisperwood: { sky: '#789b86', fog: '#91aa8b' },
+            mountain_pass: { sky: '#94b8d0', fog: '#b8cad8' },
+            crystal_cave: { sky: '#19162b', fog: '#201b36' },
+            azure_grotto: { sky: '#0f273c', fog: '#14344f' },
+            deep_cavern: { sky: '#0f1c24', fog: '#142630' },
+            suncoast: { sky: '#7fd7e8', fog: '#bfe5e8' },
+            starlight_island: { sky: '#67cde6', fog: '#b4e8f0' },
+            frostpeak: { sky: '#c5e2f4', fog: '#d8e8f5' },
+            ice_cavern: { sky: '#0e2a42', fog: '#143c5c' },
             moonlake: { sky: '#91c4dc', fog: '#b0d2d8' },
             goldenfield: { sky: '#e8c98e', fog: '#d8bd83' },
-            frostpeak: { sky: '#c5e2f4', fog: '#c2d8e8' },
-            suncoast: { sky: '#8ed8db', fog: '#b9d9c9' },
             sakura_ridge: { sky: '#f9d5e5', fog: '#f5dce8' },
             lavender_vale: { sky: '#c7b8ea', fog: '#d8cef2' },
-            crystal_cave: { sky: '#19162b', fog: '#201b36' },
-            deep_cavern: { sky: '#0f1c24', fog: '#142630' },
           };
-          const atmosphere = biomeAtmosphere[mapId];
+          const atmosphere = biomeAtmosphere[mapId] || biomeAtmosphere.meadow;
           scene.background = new THREE.Color(atmosphere.sky);
           if (scene.fog instanceof THREE.FogExp2) scene.fog.color.set(atmosphere.fog);
 
-          // Small, non-blocking biome landmarks on free grass
-          const freeGrass = new Set(
-            room.tiles
-              .filter((t) => t.kind === 'grass' && !t.gadget && !t.crop && !t.weed && !t.rock)
-              .map((t) => `${t.x},${t.y}`)
-          );
-          const addGroundCluster = (
-            tx: number,
-            ty: number,
-            kind: 'mushroom' | 'wheat' | 'crystal' | 'flower' | 'shell'
-          ) => {
-            if (!freeGrass.has(`${tx},${ty}`)) return;
-            const wp = tileToWorld(tx, ty);
-            const cluster = new THREE.Group();
-            const stemMat = new THREE.MeshStandardMaterial({
-              color: kind === 'crystal' ? '#b9e8f7' : kind === 'wheat' ? '#c99a35' : '#e8dfc8',
-              roughness: 0.72,
-              metalness: kind === 'crystal' ? 0.18 : 0,
-              emissive: kind === 'crystal' ? '#3b91bd' : '#000000',
-              emissiveIntensity: kind === 'crystal' ? 0.28 : 0,
-            });
-            const accentMat = new THREE.MeshStandardMaterial({
-              color:
-                kind === 'mushroom' ? '#d98acb'
-                  : kind === 'wheat' ? '#f2c65d'
-                    : kind === 'crystal' ? '#e0f7ff'
-                      : kind === 'shell' ? '#f2a78f'
-                        : mapId === 'lavender_vale' ? '#c084fc' : '#f5a9c8',
-              roughness: 0.58,
-              emissive: kind === 'mushroom' ? '#6c286d' : '#000000',
-              emissiveIntensity: kind === 'mushroom' ? 0.55 : 0,
-            });
-            if (kind === 'mushroom') {
-              for (let i = 0; i < 3; i++) {
-                const x = (i - 1) * 0.42;
-                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.32, 7), stemMat);
-                stem.position.set(x, 0.16, (i % 2) * 0.16);
-                const cap = new THREE.Mesh(new THREE.SphereGeometry(0.19 - i * 0.018, 9, 7), accentMat);
-                cap.scale.y = 0.48;
-                cap.position.set(x, 0.34, (i % 2) * 0.16);
-                cluster.add(stem, cap);
-              }
-            } else if (kind === 'wheat') {
-              for (let i = 0; i < 5; i++) {
-                const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.026, 0.9 + (i % 3) * 0.12, 5), stemMat);
-                stalk.position.set((i - 2) * 0.12, 0.48, (i % 2) * 0.12 - 0.06);
-                stalk.rotation.z = (i - 2) * 0.08;
-                const head = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 5), accentMat);
-                head.position.set((i - 2) * 0.12, 0.98 + (i % 3) * 0.12, (i % 2) * 0.12 - 0.06);
-                cluster.add(stalk, head);
-              }
-            } else if (kind === 'crystal') {
-              for (let i = 0; i < 3; i++) {
-                const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.22 + i * 0.05, 0), accentMat);
-                shard.position.set((i - 1) * 0.28, 0.48 + i * 0.08, (i % 2) * 0.18);
-                shard.rotation.z = (i - 1) * 0.16;
-                cluster.add(shard);
-              }
-            } else {
-              const bloom = new THREE.Mesh(
-                kind === 'shell' ? new THREE.SphereGeometry(0.2, 8, 5) : new THREE.SphereGeometry(0.13, 8, 6),
-                accentMat
-              );
-              bloom.scale.set(kind === 'shell' ? 1.25 : 1, 0.42, 0.8);
-              bloom.position.y = 0.11;
-              cluster.add(bloom);
-              if (kind === 'flower') {
-                const center = new THREE.Mesh(new THREE.SphereGeometry(0.055, 7, 5), stemMat);
-                center.position.y = 0.15;
-                cluster.add(center);
-              }
-            }
-            cluster.position.set(wp.x, kind === 'shell' ? 0.035 : 0, wp.z);
-            cluster.rotation.y = ((tx * 13 + ty * 7) % 8) * 0.72;
-            terrainGroup.add(cluster);
-          };
-
-          const biomeProps: Record<WorldMapId, Array<[number, number, 'mushroom' | 'wheat' | 'crystal' | 'flower' | 'shell']>> = {
-            meadow: [[3, 3, 'flower'], [5, 14, 'flower'], [22, 3, 'flower'], [24, 14, 'flower']],
-            whisperwood: [[3, 3, 'mushroom'], [5, 13, 'mushroom'], [22, 3, 'mushroom'], [24, 14, 'mushroom']],
-            moonlake: [[3, 3, 'flower'], [5, 13, 'flower'], [22, 3, 'flower'], [23, 14, 'flower']],
-            goldenfield: [[3, 3, 'wheat'], [5, 13, 'wheat'], [22, 3, 'wheat'], [24, 14, 'wheat']],
-            frostpeak: [[3, 3, 'crystal'], [5, 13, 'crystal'], [22, 3, 'crystal'], [24, 14, 'crystal']],
-            suncoast: [[3, 3, 'shell'], [5, 13, 'shell'], [22, 3, 'shell'], [24, 14, 'shell']],
-            sakura_ridge: [[3, 3, 'flower'], [5, 13, 'flower'], [22, 3, 'flower'], [24, 14, 'flower']],
-            lavender_vale: [[3, 3, 'flower'], [5, 13, 'flower'], [22, 3, 'flower'], [24, 14, 'flower']],
-            crystal_cave: [[3, 6, 'crystal'], [15, 3, 'crystal'], [24, 3, 'crystal']],
-            deep_cavern: [[3, 6, 'crystal'], [15, 3, 'crystal'], [25, 14, 'crystal']],
-          };
-          biomeProps[mapId].forEach(([x, y, kind]) => addGroundCluster(x, y, kind));
-
-          // Floating lily pads on moonlake
-          if (mapId === 'moonlake') {
-            const lilyMat = new THREE.MeshStandardMaterial({ color: '#4f9b78', roughness: 0.8 });
-            const lilyGeo = new THREE.CircleGeometry(0.34, 10);
-            lilyGeo.rotateX(-Math.PI / 2);
-            room.tiles.filter((t) => t.kind === 'water').slice(0, 8).forEach((tile, i) => {
-              const wp = tileToWorld(tile.x, tile.y);
-              const pad = new THREE.Mesh(lilyGeo, lilyMat);
-              pad.position.set(wp.x + (i % 2) * 0.28, -0.025, wp.z + (i % 3) * 0.2);
-              terrainGroup.add(pad);
-            });
-          }
-
-          // Connected Map Portals
+          // Connected Map Portals, Mine Entrances, Ladders & Boats
+          currentPortals = getPortalsForMap(mapId);
           currentPortals.forEach((p) => {
-            const pModel = createBiomePortalModel(p.targetMapId, p.accentColor, texLib, p.labelTh);
+            const destMeta = WORLD_MAPS.find((m) => m.id === p.targetMapId) || WORLD_MAPS[0];
+            const pModel = createRegionPortalModel(p, destMeta.accentColor, texLib);
             const wp = tileToWorld(p.tx, p.ty);
             pModel.position.set(wp.x, 0, wp.z);
-            if (p.id === 'east') pModel.rotation.y = -Math.PI / 2;
-            else if (p.id === 'west') pModel.rotation.y = Math.PI / 2;
-            else if (p.id === 'south') pModel.rotation.y = Math.PI;
+            if (p.kind !== 'mine_entrance' && p.kind !== 'ice_cave' && p.kind !== 'ladder_down' && p.kind !== 'ladder_up' && p.kind !== 'mine_lift') {
+              if (p.direction === 'east') pModel.rotation.y = -Math.PI / 2;
+              else if (p.direction === 'west') pModel.rotation.y = Math.PI / 2;
+              else if (p.direction === 'south') pModel.rotation.y = Math.PI;
+            }
             portalsGroup.add(pModel);
           });
 
@@ -1243,7 +1169,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               ? 'pine'
               : mapId === 'goldenfield'
                 ? 'maple'
-                : mapId === 'suncoast'
+                : isCoastal
                   ? 'palm'
                   : mapId === 'sakura_ridge' || room.season === 'spring'
                     ? 'sakura'
@@ -1257,13 +1183,13 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               return;
             }
             if (tile.kind !== 'tree') return;
-            const isApple = tile.x === 2 && (tile.y === 9 || tile.y === 10);
-            const variant = isApple
+            const isOrchard = tile.fruitReady !== undefined;
+            const variant = isOrchard
               ? 'apple'
               : (tile.x + tile.y) % 5 === 0
                 ? 'pine'
                 : defaultTreeVariant;
-            const tree = createTreeModel(variant, room.season, texLib, isApple);
+            const tree = createTreeModel(variant, room.season, texLib, false);
             tree.position.set(wp.x, 0, wp.z);
             tree.rotation.y = ((tile.x * 7 + tile.y * 13) % 6) * 0.9;
             treesGroup.add(tree);
@@ -1298,9 +1224,21 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
         room.tiles.forEach((tile) => {
           const key = `${tile.x},${tile.y}`;
+          const isExpandSign = tile.expandablePlot && tile.x === 7 && tile.y === 15;
           const sig =
-            tile.tilled || tile.watered || tile.weed || tile.rock || tile.ore || tile.gadget || tile.crop
-              ? `${tile.tilled ? 1 : 0}${tile.watered ? 1 : 0}${tile.weed ? 1 : 0}${tile.rock ? 1 : 0}${tile.ore || ''}${tile.gadget || ''}${
+            tile.tilled ||
+            tile.watered ||
+            tile.weed ||
+            tile.rock ||
+            tile.ore ||
+            tile.forage ||
+            tile.fruitReady ||
+            tile.expandablePlot ||
+            tile.gadget ||
+            tile.crop
+              ? `${tile.tilled ? 1 : 0}${tile.watered ? 1 : 0}${tile.weed ? 1 : 0}${tile.rock ? 1 : 0}${tile.ore || ''}${
+                  tile.forage ? `${tile.forage.kind}:${tile.forage.itemId}` : ''
+                }${tile.fruitReady ? 1 : 0}${tile.expandablePlot ? 1 : 0}${tile.gadget || ''}${
                   tile.crop
                     ? `${tile.crop.cropId}:${tile.crop.stage}:${tile.crop.wilted ? 1 : 0}:${tile.crop.fertilized ? 1 : 0}`
                     : ''
@@ -1327,6 +1265,21 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           const tileGroup = new THREE.Group();
           let swayObj: THREE.Object3D | undefined;
           let spinnerObj: THREE.Object3D | undefined;
+
+          if (tile.expandablePlot) {
+            // Fertile expandable border stake marker
+            const marker = new THREE.Mesh(
+              new THREE.BoxGeometry(1.76, 0.04, 1.76),
+              new THREE.MeshStandardMaterial({ color: '#a3e635', transparent: true, opacity: 0.35 })
+            );
+            marker.position.set(wp.x, 0.02, wp.z);
+            tileGroup.add(marker);
+            if (isExpandSign) {
+              const sign = createExpandSignModel(texLib);
+              sign.position.set(wp.x, 0, wp.z);
+              tileGroup.add(sign);
+            }
+          }
 
           if (tile.tilled) {
             const soil = new THREE.Mesh(soilGeo, tile.watered ? wetSoilMat : drySoilMat);
@@ -1359,6 +1312,29 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               rock.receiveShadow = true;
               tileGroup.add(rock);
             }
+          }
+
+          if (tile.forage) {
+            const fMesh = createForageNodeModel(tile.forage, texLib);
+            fMesh.position.set(wp.x, 0, wp.z);
+            if (tile.forage.kind !== 'treasure_chest') {
+              fMesh.rotation.y = ((tile.x * 9 + tile.y * 13) % 6) * 0.9;
+            }
+            tileGroup.add(fMesh);
+          }
+
+          if (tile.fruitReady) {
+            const appleMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.35 });
+            [
+              [-0.45, 2.35, 0.45],
+              [0.48, 2.55, 0.32],
+              [-0.2, 2.75, -0.45],
+              [0.32, 2.25, -0.35],
+            ].forEach(([ax, ay, az]) => {
+              const apple = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 7), appleMat);
+              apple.position.set(wp.x + ax, ay, wp.z + az);
+              tileGroup.add(apple);
+            });
           }
 
           if (tile.gadget) {
@@ -1550,12 +1526,12 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           const hit = new THREE.Vector3();
           const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
           if (raycaster.ray.intersectPlane(floorPlane, hit)) {
-            const near = interiorBuilt.interactables.find((it) => it.position.distanceTo(hit) < 1.9);
+            const near = interiorBuilt.interactables.find((it) => it.position.distanceTo(hit) < 2.0);
             if (near) {
               if (near.id !== 'exit_door') {
                 animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
               }
-              propsRef.current.onInteriorInteract(near.id);
+              propsRef.current.onInteriorInteract(near.id, currentInteriorKind);
               return;
             }
           }
@@ -1568,11 +1544,13 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         if (!raycaster.ray.intersectPlane(groundPlane, hit)) return;
 
         const curRoom = propsRef.current.room;
-        const isCave = isCaveMapId(curRoom?.mapId);
+        const mapId = curRoom?.mapId || 'meadow';
+        const isCave = isCaveMapId(mapId);
 
         if (!isCave) {
           // Check nearby villager click
           for (const npc of npcStates) {
+            if (!isNpcPresentInMap(npc.id, mapId)) continue;
             const wp = gridPosToWorld(npc.x, npc.y);
             if (
               Math.hypot(hit.x - wp.x, hit.z - wp.z) < 1.5 &&
@@ -1603,14 +1581,24 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         }
 
         const { tx, ty } = worldToTile(hit.x, hit.z);
+        // Check clicking a portal/mine entrance/ladder/boat nearby
+        const clickedPortal = currentPortals.find((pt) => Math.hypot(pt.tx - tx, pt.ty - ty) <= 1.2);
+        if (clickedPortal && Math.hypot(clickedPortal.tx + 0.5 - playerPosRef.current.x, clickedPortal.ty + 0.5 - playerPosRef.current.y) <= 3.4) {
+          clearHeldInputs();
+          propsRef.current.onPortalTravel(clickedPortal);
+          return;
+        }
+
         if (curRoom) {
           const clickedTile = curRoom.tiles.find((t) => t.x === tx && t.y === ty);
           const distTiles = Math.hypot(tx + 0.5 - playerPosRef.current.x, ty + 0.5 - playerPosRef.current.y);
-          if (!isCave && clickedTile?.buildingId && distTiles <= 3.8) {
-            if (clickedTile.buildingId === 'farmhouse') {
+          if (!isCave && clickedTile?.buildingId && distTiles <= 4.0) {
+            const enterDef = ENTERABLE_BUILDINGS[clickedTile.buildingId];
+            if (enterDef) {
               clearHeldInputs();
+              interiorExitRef.current = { x: enterDef.doorTx, y: enterDef.doorTy };
               interiorPosRef.current = { x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 };
-              propsRef.current.onSceneLocationChange('interior');
+              propsRef.current.onSceneLocationChange('interior', enterDef.kind);
             } else {
               animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
               propsRef.current.onBuildingInteract(clickedTile.buildingId);
@@ -1694,8 +1682,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
         if (p.sceneLocation === 'interior') {
           const ip = interiorPosRef.current;
-          let best: InteriorInteractable | null = null;
-          let bestDist = 2.1;
+          let best: RegionInteriorInteractable | null = null;
+          let bestDist = 2.2;
           for (const it of interiorBuilt.interactables) {
             const d = Math.hypot(ip.x - it.position.x, ip.z - it.position.z);
             if (d < bestDist) {
@@ -1704,10 +1692,11 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             }
           }
           if (!best) return null;
-          const kindMap: Record<InteriorInteractable['id'], ContextPrompt['kind']> = {
+          const kindMap: Record<RegionInteriorInteractable['id'], ContextPrompt['kind']> = {
             bed: 'bed',
             stove: 'stove',
             storage_chest: 'chest',
+            service_station: 'service_station',
             exit_door: 'door_exit',
           };
           return { kind: kindMap[best.id], labelTh: best.labelTh, targetId: best.id };
@@ -1715,27 +1704,32 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
         const curRoom = p.room;
         if (!curRoom) return null;
-        const isCave = isCaveMapId(curRoom.mapId);
+        const mapId = curRoom.mapId || 'meadow';
+        const isCave = isCaveMapId(mapId);
         const pp = playerPosRef.current;
 
+        // 1. Check Enterable Building Doorways in current region
         if (!isCave) {
-          // 1. Check Farmhouse Front Door / Porch Steps
-          if (Math.hypot(pp.x - 3.5, pp.y - 5.35) < 1.45) {
-            return { kind: 'door_enter', labelTh: 'เข้าไปในบ้านไร่', targetId: 'farmhouse' };
+          for (const [bId, def] of Object.entries(ENTERABLE_BUILDINGS)) {
+            if (!curRoom.tiles.some((t) => t.buildingId === bId)) continue;
+            if (Math.hypot(pp.x - def.doorTx, pp.y - def.doorTy) < 1.55) {
+              return { kind: 'door_enter', labelTh: def.labelTh, targetId: bId };
+            }
           }
         }
 
-        // 2. Check Biome Portals
+        // 2. Check Biome Portals, Mine Entrances, Ladders & Boats
         for (const portal of currentPortals) {
-          if (Math.hypot(pp.x - (portal.tx + 0.5), pp.y - (portal.ty + 0.5)) < 1.8) {
-            return { kind: 'portal', labelTh: portal.labelTh, targetId: portal.targetMapId };
+          if (Math.hypot(pp.x - (portal.tx + 0.5), pp.y - (portal.ty + 0.5)) < 1.95) {
+            return { kind: 'portal', labelTh: portal.labelTh, targetId: portal.id };
           }
         }
 
         if (!isCave) {
-          // 3. Check Villagers
+          // 3. Check Villagers in current region
           for (const npc of npcStates) {
-            if (Math.hypot(pp.x - npc.x, pp.y - npc.y) < 1.9) {
+            if (!isNpcPresentInMap(npc.id, mapId)) continue;
+            if (Math.hypot(pp.x - npc.x, pp.y - npc.y) < 1.95) {
               const v = VILLAGERS[npc.id];
               return {
                 kind: 'villager',
@@ -1765,13 +1759,18 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         const frontTile = curRoom.tiles.find((t) => t.x === fx && t.y === fy);
 
         if (!isCave && frontTile?.buildingId) {
+          const enterDef = ENTERABLE_BUILDINGS[frontTile.buildingId];
+          if (enterDef) {
+            return { kind: 'door_enter', labelTh: enterDef.labelTh, targetId: frontTile.buildingId };
+          }
           const labels: Record<string, string> = {
-            shop: 'เข้าร้านค้าหมู่บ้าน',
             barn: 'จัดการโรงนา & สัตว์เลี้ยง',
+            coop: 'ดูแลเล้าไก่ & เก็บไข่',
             guild_market: 'เปิดกระดานกิลด์ & ตลาดกลาง',
             fountain: 'ดูลานเทศกาลหมู่บ้าน',
             shipping_bin: 'ส่งผลผลิตลงลังขาย',
-            farmhouse: 'เข้าไปในบ้านไร่',
+            windmill: 'กังหันลมบดธัญพืช',
+            lighthouse: 'ชมวิวประภาคารซันเพทัล',
           };
           return {
             kind: 'building',
@@ -1792,6 +1791,23 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         }
 
         if (frontTile) {
+          if (frontTile.forage) {
+            if (frontTile.forage.kind === 'treasure_chest') {
+              return { kind: 'tile', labelTh: 'เปิดหีบสมบัติลับ!', tx: fx, ty: fy };
+            }
+            return {
+              kind: 'tile',
+              labelTh: `เก็บ ${ITEMS[frontTile.forage.itemId]?.nameTh || 'ของป่า'}`,
+              tx: fx,
+              ty: fy,
+            };
+          }
+          if (frontTile.kind === 'tree' && frontTile.fruitReady) {
+            return { kind: 'tile', labelTh: 'เก็บแอปเปิลจากต้นไม้', tx: fx, ty: fy };
+          }
+          if (frontTile.expandablePlot && !curRoom.expandedFarmUnlocked) {
+            return { kind: 'tile', labelTh: 'ขยายพื้นที่ปลูกผักฝั่งใต้ (350G)', tx: fx, ty: fy };
+          }
           if (frontTile.ore || (frontTile.rock && isCave)) {
             const oreItemId = frontTile.ore === 'stone' ? 'stone_ore' : frontTile.ore || 'stone_ore';
             return {
@@ -1842,20 +1858,22 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         const pz = playerRig.root.position.z;
         if (isCave) {
           const isDeep = curMapId === 'deep_cavern';
-          _color.set(isDeep ? '#0f1c24' : '#19162b');
+          const isAzure = curMapId === 'azure_grotto';
+          const isIce = curMapId === 'ice_cavern';
+          _color.set(isDeep ? '#0f1c24' : isAzure ? '#0f273c' : isIce ? '#0e2a42' : '#19162b');
           (scene.background as THREE.Color).copy(_color);
           (scene.fog as THREE.FogExp2).color.copy(_color);
-          (scene.fog as THREE.FogExp2).density = 0.018;
-          sunLight.intensity = 0.92;
-          sunLight.color.set(isDeep ? '#a7f3d0' : '#ddd6fe');
+          (scene.fog as THREE.FogExp2).density = 0.017;
+          sunLight.intensity = 0.95;
+          sunLight.color.set(isDeep ? '#a7f3d0' : isAzure || isIce ? '#bae6fd' : '#ddd6fe');
           sunLight.position.set(px + 6, 18, pz + 8);
           sunLight.target.position.set(px, 0, pz);
-          hemiLight.intensity = 0.88;
-          hemiLight.color.set(isDeep ? '#6ee7b7' : '#c4b5fd');
+          hemiLight.intensity = 0.9;
+          hemiLight.color.set(isDeep ? '#6ee7b7' : isAzure || isIce ? '#7dd3fc' : '#c4b5fd');
           hemiLight.groundColor.set('#1f1d2e');
 
           weatherPoints.visible = true;
-          particleMat.color.set(isDeep ? '#6ee7b7' : '#e9d5ff');
+          particleMat.color.set(isDeep ? '#6ee7b7' : isAzure || isIce ? '#bae6fd' : '#e9d5ff');
           particleMat.size = 0.16;
           const posAttr = particleGeo.attributes.position as THREE.BufferAttribute;
           for (let i = 0; i < particleCount; i++) {
@@ -1882,20 +1900,22 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         const daySky =
           weather === 'rainy' || weather === 'storm'
             ? '#64748b'
-            : season === 'winter'
+            : season === 'winter' || curMapId === 'frostpeak'
               ? '#bae6fd'
               : curMapId === 'sakura_ridge'
                 ? '#f9d5e5'
                 : curMapId === 'lavender_vale'
                   ? '#d8cef2'
-                  : '#7cc6eb';
+                  : curMapId === 'suncoast' || curMapId === 'starlight_island'
+                    ? '#74d7eb'
+                    : '#7cc6eb';
         _color.set(daySky);
         if (duskFactor > 0) _color.lerp(_duskColor, duskFactor * 0.48);
         if (nightFactor > 0) _color.lerp(_nightColor, nightFactor * 0.92);
 
         (scene.background as THREE.Color).copy(_color);
         (scene.fog as THREE.FogExp2).color.copy(_color);
-        (scene.fog as THREE.FogExp2).density = weather === 'rainy' || weather === 'storm' ? 0.017 : 0.01;
+        (scene.fog as THREE.FogExp2).density = weather === 'rainy' || weather === 'storm' ? 0.017 : 0.009;
 
         sunLight.intensity = THREE.MathUtils.lerp(weather === 'storm' ? 0.8 : 1.65, 0.35, nightFactor);
         sunLight.color.set(duskFactor > 0.3 ? '#fbbf24' : nightFactor > 0.5 ? '#818cf8' : '#fff5db');
@@ -1980,6 +2000,13 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             }
           }
         }
+        // Check tight collider buffer around solid handcrafted scenery props across all maps
+        for (let i = 0; i < sceneryColliderBoxes.length; i++) {
+          const b = sceneryColliderBoxes[i];
+          if (wx > b.minX - 0.18 && wx < b.maxX + 0.18 && wz > b.minZ - 0.18 && wz < b.maxZ + 0.18) {
+            return false;
+          }
+        }
         return true;
       };
 
@@ -2046,6 +2073,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         const isInterior = p.sceneLocation === 'interior' && p.mode === 'playing';
         exteriorGroup.visible = !isInterior;
         interiorGroup.visible = isInterior;
+        if (isInterior) {
+          ensureInteriorKind(p.interiorKind || 'farmhouse');
+        }
 
         const roomKey = p.room ? `${p.room.roomId}:${p.room.mapId || 'meadow'}` : '';
         const enteringGameplay = prevMode === 'title' && p.mode === 'playing';
@@ -2062,19 +2092,21 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             prevRoomKey = roomKey;
             clearHeldInputs();
 
-            // A biome change is a real journey: arrive on the central village road
-            // instead of remaining on the previous biome's edge portal. This avoids
-            // immediately activating the return gate and gives the player room to orient.
             const nextMapId = p.room.mapId || 'meadow';
-            if (prevMapId && nextMapId !== prevMapId) {
-              playerPosRef.current.x = 17.5;
-              playerPosRef.current.y = 9.5;
-              playerPosRef.current.vy = 0;
-              playerPosRef.current.heightY = 0;
-              playerPosRef.current.yaw = 0;
-              playerPosRef.current.dir = 'down';
-              clickMoveTargetRef.current = null;
+            if (p.pendingSpawn && p.pendingSpawn.mapId === nextMapId) {
+              playerPosRef.current.x = p.pendingSpawn.x;
+              playerPosRef.current.y = p.pendingSpawn.y;
+              p.onConsumePendingSpawn?.();
+            } else if (prevMapId && nextMapId !== prevMapId) {
+              const fallbackSpawn = findReturnSpawn(prevMapId, nextMapId);
+              playerPosRef.current.x = fallbackSpawn.x;
+              playerPosRef.current.y = fallbackSpawn.y;
             }
+            playerPosRef.current.vy = 0;
+            playerPosRef.current.heightY = 0;
+            playerPosRef.current.yaw = 0;
+            playerPosRef.current.dir = 'down';
+            clickMoveTargetRef.current = null;
             prevMapId = nextMapId;
             ensureSafePlayerPosition(p.room.tiles);
           }
@@ -2096,7 +2128,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         });
         playerRig.setHeldTool(slot?.itemId || '');
 
-        // Animate Windmill blades, Fountain water jet, Crops sway, Sprinklers, Portal crystals
+        // Animate Windmill blades, Fountain water jet, Crops sway, Sprinklers, Portal beacons, Waterfalls
         if (buildingHandles.windmill?.windmillBlades) {
           buildingHandles.windmill.windmillBlades.rotation.z -= delta * 0.75;
         }
@@ -2115,6 +2147,26 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           );
         }
         waterMat.map?.offset.set(elapsed * 0.04, elapsed * 0.025);
+        for (let i = 0; i < animatedSceneryMeshes.length; i++) {
+          const m = animatedSceneryMeshes[i];
+          if (m.userData.isWaterfall) {
+            m.scale.y = 0.96 + Math.sin(elapsed * 8) * 0.04;
+          } else if (m.userData.isSplash) {
+            const s = 0.9 + Math.sin(elapsed * 5) * 0.15;
+            m.scale.set(s, s, s);
+          } else if (m.userData.isBobbing) {
+            const seed = (m.userData.bobSeed as number) || 0;
+            m.position.y = -0.03 + Math.sin(elapsed * 2.1 + seed) * 0.06;
+            m.rotation.z = Math.sin(elapsed * 1.6 + seed) * 0.04;
+          } else if (m.userData.isEmber) {
+            const pulse = 1 + Math.sin(elapsed * 11 + i * 1.7) * 0.14;
+            m.scale.set(0.92 * pulse, 1.48 * (1 + Math.cos(elapsed * 9 + i) * 0.16), 0.92 * pulse);
+          } else if (m.userData.isCrystalPulse) {
+            const baseScale = (m.userData.baseScale as number) || 1;
+            const pulse = baseScale * (1 + Math.sin(elapsed * 2.6 + i * 1.1) * 0.045);
+            m.scale.set(pulse, pulse, pulse);
+          }
+        }
         for (let i = 0; i < swayTargets.length; i++) {
           const child = swayTargets[i];
           child.rotation.z = Math.sin(elapsed * 1.8 + (child.userData.swaySeed as number)) * 0.045;
@@ -2126,7 +2178,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           portalObj.children.forEach((c) => {
             if (c.name.startsWith('portal_')) {
               c.rotation.y += delta * 1.5;
-              c.position.y = 2.2 + Math.sin(elapsed * 2.2 + i) * 0.1;
+              if (c.position.y > 1.8 && c.position.y < 2.6) {
+                c.position.y = 2.15 + Math.sin(elapsed * 2.2 + i) * 0.08;
+              }
             }
           });
         });
@@ -2169,36 +2223,37 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           });
         }
 
-        // Update NPCs (schedule + pathfinding, surface maps only)
-        if (p.room && !p.paused && !isCaveMapId(p.room.mapId)) {
-          npcStates.forEach((npc) => {
-            updateNpcMovement(npc, p.room!.tiles, MAP_WIDTH, MAP_HEIGHT, p.timeOfDay, p.room!.weather, delta);
-            const plate = npcNameplates.get(npc.id);
-            if (plate && plate.lastText !== npc.activityLabelTh) {
-              const villager = VILLAGERS[npc.id];
-              drawNpcNameplate(plate.ctx, plate.canvas, villager?.nameTh || npc.id, npc.activityLabelTh);
-              plate.texture.needsUpdate = true;
-              plate.lastText = npc.activityLabelTh;
-            }
-            const rig = npcRigs.get(npc.id);
-            if (!rig) return;
-            const wp = gridPosToWorld(npc.x, npc.y);
-            const npcGroundY = getBridgeSurfaceY(wp.x, wp.z);
-            rig.root.position.set(wp.x, npcGroundY, wp.z);
-            rig.root.rotation.y = npc.dirAngle;
-            // The schedule selects the exact activity and prop for this station.
-            // This keeps the visual action aligned with the place and the NPC's current task.
-            rig.setHeldTool(npc.state === 'work' ? npc.heldTool : '');
-            const anim: HumanoidAnimState =
-              npc.state === 'walk'
-                ? 'walk'
-                : npc.state === 'work'
-                  ? npc.workAnimation
-                  : 'idle';
-            rig.playAnimation(anim, npc.state === 'work' ? 0.24 : 0.18);
-            rig.update(delta);
-          });
-        }
+        // Update NPCs (schedule + pathfinding, filtered by active region)
+        const curRegionMapId: WorldMapId = p.room?.mapId || 'meadow';
+        npcStates.forEach((npc) => {
+          const rig = npcRigs.get(npc.id);
+          if (!rig) return;
+          const visibleHere = Boolean(p.room && !isCaveMapId(curRegionMapId) && isNpcPresentInMap(npc.id, curRegionMapId));
+          rig.root.visible = visibleHere;
+          if (!visibleHere || p.paused || !p.room) return;
+
+          updateNpcMovement(npc, p.room.tiles, MAP_WIDTH, MAP_HEIGHT, p.timeOfDay, p.room.weather, delta, curRegionMapId);
+          const plate = npcNameplates.get(npc.id);
+          if (plate && plate.lastText !== npc.activityLabelTh) {
+            const villager = VILLAGERS[npc.id];
+            drawNpcNameplate(plate.ctx, plate.canvas, villager?.nameTh || npc.id, npc.activityLabelTh);
+            plate.texture.needsUpdate = true;
+            plate.lastText = npc.activityLabelTh;
+          }
+          const wp = gridPosToWorld(npc.x, npc.y);
+          const npcGroundY = getBridgeSurfaceY(wp.x, wp.z, p.room.tiles);
+          rig.root.position.set(wp.x, npcGroundY, wp.z);
+          rig.root.rotation.y = npc.dirAngle;
+          rig.setHeldTool(npc.state === 'work' ? npc.heldTool : '');
+          const anim: HumanoidAnimState =
+            npc.state === 'walk'
+              ? 'walk'
+              : npc.state === 'work'
+                ? npc.workAnimation
+                : 'idle';
+          rig.playAnimation(anim, npc.state === 'work' ? 0.24 : 0.18);
+          rig.update(delta);
+        });
 
         // Update Online Remote Players
         const onlineIds = new Set<string>();
@@ -2373,7 +2428,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
                 if (prompt.targetId !== 'exit_door') {
                   animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
                 }
-                p.onInteriorInteract(prompt.targetId as InteriorInteractable['id']);
+                p.onInteriorInteract(
+                  prompt.targetId as RegionInteriorInteractable['id'],
+                  currentInteriorKind
+                );
               }
             }
 
@@ -2492,7 +2550,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             }
 
             const wp = gridPosToWorld(pp.x, pp.y);
-            const groundY = getBridgeSurfaceY(wp.x, wp.z);
+            const groundY = getBridgeSurfaceY(wp.x, wp.z, p.room?.tiles);
             playerRig.root.position.set(wp.x, groundY + pp.heightY, wp.z);
             playerRig.root.rotation.y = pp.yaw;
             playerShadow.position.y = -pp.heightY + 0.02;
@@ -2528,11 +2586,17 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
                 if (prompt) {
                   if (prompt.kind === 'door_enter') {
                     clearHeldInputs();
+                    const bId = prompt.targetId || 'farmhouse';
+                    const enterDef = ENTERABLE_BUILDINGS[bId] || ENTERABLE_BUILDINGS.farmhouse;
+                    interiorExitRef.current = { x: enterDef.doorTx, y: enterDef.doorTy };
                     interiorPosRef.current = { x: 0, z: 3.1, yaw: Math.PI, vy: 0, heightY: 0 };
-                    p.onSceneLocationChange('interior');
+                    p.onSceneLocationChange('interior', enterDef.kind);
                   } else if (prompt.kind === 'portal' && prompt.targetId) {
-                    clearHeldInputs();
-                    p.onPortalTravel(prompt.targetId as WorldMapId);
+                    const targetPortal = currentPortals.find((pt) => pt.id === prompt.targetId);
+                    if (targetPortal) {
+                      clearHeldInputs();
+                      p.onPortalTravel(targetPortal);
+                    }
                   } else if (prompt.kind === 'villager' && prompt.targetId) {
                     const npc = npcStates.find((n) => n.id === prompt.targetId);
                     animOverrideRef.current = { state: 'interacting', remaining: 0.6 };
@@ -2592,14 +2656,14 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             playerRig.playAnimation(nextAnim, enteringGameplay ? 0 : 0.14);
             playerRig.update(delta);
 
-            // Third-person Elevated Follow Camera with Building Collision Clamping
-            const baseDist = 17.0 / p.cameraZoom;
+            // Third-person Elevated Scenic Follow Camera (shows environment, buildings, paths, NPCs)
+            const baseDist = 18.8 / p.cameraZoom;
             const horizDist = Math.cos(camPitchRef.current) * baseDist;
-            const vertDist = Math.sin(camPitchRef.current) * baseDist + 1.6;
+            const vertDist = Math.sin(camPitchRef.current) * baseDist + 1.85;
             _camTarget.set(wp.x, groundY + pp.heightY + 1.15, wp.z);
             _camDesired.set(
               wp.x + Math.sin(camYawRef.current) * horizDist,
-              Math.max(2.2, groundY + pp.heightY + vertDist),
+              Math.max(2.6, groundY + pp.heightY + vertDist),
               wp.z + Math.cos(camYawRef.current) * horizDist
             );
 

@@ -1486,6 +1486,7 @@ export function createOreNodeModel(oreKind: OreType, tex: TextureLibrary): THREE
     stone: { color: '#9ca3af', emissive: '#000000', emissiveIntensity: 0, crystal: false },
     copper_ore: { color: '#ea580c', emissive: '#7c2d12', emissiveIntensity: 0.18, crystal: false },
     iron_ore: { color: '#93c5fd', emissive: '#1d4ed8', emissiveIntensity: 0.2, crystal: false },
+    silver_ore: { color: '#e2e8f0', emissive: '#64748b', emissiveIntensity: 0.28, crystal: false },
     gold_ore: { color: '#facc15', emissive: '#a16207', emissiveIntensity: 0.34, crystal: false },
     amethyst_gem: { color: '#c084fc', emissive: '#7e22ce', emissiveIntensity: 0.65, crystal: true },
     emerald_gem: { color: '#34d399', emissive: '#047857', emissiveIntensity: 0.65, crystal: true },

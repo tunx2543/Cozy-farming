@@ -42,6 +42,7 @@ import { ItemIcon } from './components/ItemIcon';
 import { MobileControls } from './components/MobileControls';
 import { RomanceQuestModal } from './components/RomanceQuestModal';
 import { SettingsModal } from './components/SettingsModal';
+import { ServiceModal, type VillageServiceKind } from './components/ServiceModal';
 import { ShopModal } from './components/ShopModal';
 import { TitleScreen } from './components/TitleScreen';
 import { WorldMapModal } from './components/WorldMapModal';
@@ -57,17 +58,18 @@ import {
   WEATHER_CATALOG,
 } from './game/catalog';
 import {
+  advanceAllTilesDay,
+  advanceCalendarDay,
   calculateSellPrice,
   canProposeMarriage,
   canUpgradeShop,
-  createCaveGrid,
   createInitialAnimals,
-  createInitialFarmGrid,
   getFestivalForDay,
   getGiftAffectionGain,
   getGuildBuffs,
   pickWeatherForSeason,
 } from './game/rules';
+import { CURRENT_LAYOUT_VERSION, createRegionGrid } from './game/worldLayouts';
 import { soundFx } from './game/soundFx';
 import type {
   AccessoryStyle,
@@ -79,6 +81,7 @@ import type {
   GameScreenState,
   GlobalMultiplayerState,
   HatStyle,
+  InteriorKind,
   MarketListing,
   OnlinePlayer,
   OutfitStyle,
@@ -87,7 +90,13 @@ import type {
   Season,
   WorldMapId,
 } from './game/types';
-import { isCaveMapId, isWorldMapId, WORLD_MAPS } from './game/worldMaps';
+import {
+  findReturnSpawn,
+  isCaveMapId,
+  isWorldMapId,
+  type RegionPortalDef,
+  WORLD_MAPS,
+} from './game/worldMaps';
 import { useViewportLayout } from './game/useViewportLayout';
 import {
   type ContextPrompt,
@@ -99,6 +108,7 @@ type ActiveModal =
   | null
   | { type: 'romance'; villagerId?: string; tab?: 'villagers' | 'quests'; scheduleHint?: string }
   | { type: 'shop' }
+  | { type: 'service'; kind: VillageServiceKind }
   | { type: 'guild_market'; tab?: 'guild' | 'market' }
   | { type: 'festival' }
   | { type: 'animals' }
@@ -123,6 +133,9 @@ function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
     maxStamina: 100,
     shopLevel: 1,
     wateringCanLevel: 1,
+    pickaxeLevel: 1,
+    hoeLevel: 1,
+    discoveredMaps: ['meadow'],
     totalShippedValue: 0,
     guildId: 'guild_sunvale',
     marriedTo: null,
@@ -189,6 +202,12 @@ function loadPlayerProgress(): PlayerProgress {
         }
         return {
           ...parsed,
+          pickaxeLevel: parsed.pickaxeLevel || 1,
+          hoeLevel: parsed.hoeLevel || 1,
+          discoveredMaps:
+            Array.isArray(parsed.discoveredMaps) && parsed.discoveredMaps.length > 0
+              ? parsed.discoveredMaps
+              : ['meadow'],
           inventory: nextInv,
           storage: Array.isArray(parsed.storage) ? parsed.storage : [],
           hatStyle: parsed.hatStyle || 'straw',
@@ -211,18 +230,20 @@ function loadPlayerProgress(): PlayerProgress {
 function createPreviewRoom(roomId: string): RoomState {
   const requestedMapId = roomId.includes('::') ? roomId.split('::')[0] : 'meadow';
   const mapId: WorldMapId = isWorldMapId(requestedMapId) ? requestedMapId : 'meadow';
-  const isCave = isCaveMapId(mapId);
   const season: Season =
-    mapId === 'frostpeak'
+    mapId === 'frostpeak' || mapId === 'ice_cavern'
       ? 'winter'
       : mapId === 'goldenfield'
         ? 'autumn'
-        : mapId === 'suncoast' || mapId === 'moonlake'
+        : mapId === 'suncoast' || mapId === 'starlight_island' || mapId === 'moonlake'
           ? 'summer'
           : 'spring';
   return {
     roomId,
     mapId,
+    layoutVersion: CURRENT_LAYOUT_VERSION,
+    expandedFarmUnlocked: false,
+    openedChests: [],
     width: 28,
     height: 18,
     year: 1,
@@ -230,8 +251,8 @@ function createPreviewRoom(roomId: string): RoomState {
     day: 1,
     weather: mapId === 'frostpeak' ? 'snow' : 'sunny',
     tomorrowWeather: pickWeatherForSeason(season),
-    tiles: isCave ? createCaveGrid(mapId) : createInitialFarmGrid(),
-    animals: isCave ? [] : createInitialAnimals(),
+    tiles: createRegionGrid(mapId, season),
+    animals: mapId === 'meadow' ? createInitialAnimals() : [],
     festivalAttendees: [],
     lastUpdated: Date.now(),
   };
@@ -267,6 +288,8 @@ export default function App() {
   const [timeOfDay, setTimeOfDay] = useState(0.28);
   const [playerTilePos, setPlayerTilePos] = useState({ x: 7, y: 8 });
   const [sceneLocation, setSceneLocation] = useState<'exterior' | 'interior'>('exterior');
+  const [interiorKind, setInteriorKind] = useState<InteriorKind>('farmhouse');
+  const [pendingSpawn, setPendingSpawn] = useState<{ mapId: WorldMapId; x: number; y: number } | null>(null);
   const [contextPrompt, setContextPrompt] = useState<ContextPrompt | null>(null);
   const [fishingState, setFishingState] = useState<'idle' | 'casting' | 'waiting' | 'bite'>('idle');
   const [showMobileControls, setShowMobileControls] = useState<boolean>(() => {
@@ -369,6 +392,17 @@ export default function App() {
       });
     }
   }, [roomId, screenState]);
+
+  // Track discovered regions automatically
+  useEffect(() => {
+    const activeMapId = room?.mapId;
+    if (screenState !== 'playing' || !activeMapId) return;
+    setPlayer((prev) => {
+      const existing = prev.discoveredMaps || ['meadow'];
+      if (existing.includes(activeMapId)) return prev;
+      return { ...prev, discoveredMaps: [...existing, activeMapId] };
+    });
+  }, [room?.mapId, screenState]);
 
   // Gentle in-game clock progression while playing
   useEffect(() => {
@@ -626,8 +660,39 @@ export default function App() {
   const sendWs = useCallback((payload: unknown) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(payload));
+      return true;
     }
+    return false;
   }, []);
+
+  const triggerAdvanceDay = useCallback(() => {
+    if (sendWs({ type: 'advance_day' })) return;
+    // Offline/preview fallback when WebSocket isn't active
+    setRoom((prev) => {
+      if (!prev) return prev;
+      const cal = advanceCalendarDay(prev.year, prev.season, prev.day);
+      const { tiles: nextTiles } = advanceAllTilesDay(prev.tiles, prev.season, prev.weather);
+      const nextWeather = prev.tomorrowWeather;
+      return {
+        ...prev,
+        year: cal.year,
+        season: cal.season,
+        day: cal.day,
+        weather: nextWeather,
+        tomorrowWeather: pickWeatherForSeason(cal.season),
+        tiles: nextTiles,
+      };
+    });
+    setTimeOfDay(0.25);
+    setPlayer((prev) => ({
+      ...prev,
+      stamina: prev.maxStamina,
+      talkedToday: {},
+      giftedToday: {},
+    }));
+    soundFx.playFanfare();
+    showToast('พักผ่อนรับเช้าวันใหม่เรียบร้อย! พลังงานเต็มแล้ว');
+  }, [sendWs, showToast]);
 
   // Global keyboard shortcuts (hotbar 1-9, Escape/P pause, F eat food)
   useEffect(() => {
@@ -739,12 +804,23 @@ export default function App() {
   );
 
   const handleSceneLocationChange = useCallback(
-    (loc: 'exterior' | 'interior') => {
+    (loc: 'exterior' | 'interior', kind?: InteriorKind) => {
       soundFx.playDoor();
       setSceneLocation(loc);
+      if (kind) setInteriorKind(kind);
       setContextPrompt(null);
       if (loc === 'interior') {
-        showToast('เข้ามาภายในบ้านไร่แล้ว · เดินไปที่เตียงเพื่อนอน หรือเตาไฟเพื่อทำอาหาร');
+        const msgByKind: Record<InteriorKind, string> = {
+          farmhouse: 'เข้ามาภายในบ้านไร่แล้ว · เดินไปที่เตียงเพื่อนอน หรือเตาไฟเพื่อทำอาหาร',
+          storage_shed: 'เข้ามาในโรงเก็บของแล้ว · ตรวจสอบหีบเก็บของเพื่อฝาก/เบิกไอเทม',
+          shop: 'ยินดีต้อนรับสู่ร้านค้าวิลโลว์บรู๊ค · เดินไปที่เคาน์เตอร์เพื่อซื้อขาย',
+          blacksmith: 'เข้ามาในโรงตีเหล็กแล้ว · เดินไปที่ทั่งตีเหล็กเพื่ออัปเกรดเครื่องมือ',
+          restaurant: 'เข้ามาในร้านอาหารวิลโลว์แล้ว · กดที่เคาน์เตอร์เพื่อสั่งอาหารหรือทำครัว',
+          clinic: 'เข้ามาในคลินิกสุขภาพแล้ว · กดที่เตียงตรวจเพื่อรักษาและซื้อยา',
+          inn: 'เข้ามาในโรงแรมวิลโลว์บรู๊คแล้ว · กดที่เคาน์เตอร์หรือเตียงเพื่อพักค้างคืน',
+          npc_house: 'เข้ามาในบ้านพักชาวบ้านแล้ว · เดินสำรวจและพูดคุยทักทายได้เลย',
+        };
+        showToast(msgByKind[kind || 'farmhouse']);
       }
     },
     [showToast]
@@ -903,9 +979,22 @@ export default function App() {
       const curRoom = roomRef.current;
       const mapId = curRoom?.mapId || 'meadow';
       const roll = Math.random();
-      const koiChance = mapId === 'moonlake' || mapId === 'suncoast' ? 0.22 : 0.1;
+      const koiChance =
+        mapId === 'moonlake' || mapId === 'suncoast' || mapId === 'starlight_island' || mapId === 'azure_grotto'
+          ? 0.25
+          : 0.1;
       const fishId =
-        roll < koiChance ? 'golden_koi' : roll < 0.45 ? 'river_trout' : 'crucian_carp';
+        mapId === 'suncoast' || mapId === 'starlight_island'
+          ? roll < 0.24
+            ? 'golden_koi'
+            : roll < 0.65
+              ? 'river_trout'
+              : 'seashell'
+          : roll < koiChance
+            ? 'golden_koi'
+            : roll < 0.48
+              ? 'river_trout'
+              : 'crucian_carp';
       soundFx.playHarvest();
       addInventoryItem(fishId, 1);
       showToast(`ตกปลาสำเร็จ! ได้รับ ${ITEMS[fishId]?.nameTh || fishId} x1!`);
@@ -941,6 +1030,7 @@ export default function App() {
       const tile = curRoom.tiles.find((t) => t.x === tx && t.y === ty);
       if (!tile) return;
 
+      const wsConnected = wsRef.current?.readyState === WebSocket.OPEN;
       const slot = curPlayer.inventory[curPlayer.hotbarSelection];
       const itemDef = slot ? ITEMS[slot.itemId] : undefined;
 
@@ -954,6 +1044,84 @@ export default function App() {
         return;
       }
 
+      // Open Hidden Treasure Chest
+      if (tile.forage?.kind === 'treasure_chest') {
+        const chestLoot = tile.forage;
+        soundFx.playTreasure();
+        const requestId = applyOptimisticTiles([{ ...tile, forage: null }], [tile]);
+        setRoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                openedChests: chestLoot.chestId
+                  ? [...(prev.openedChests || []), chestLoot.chestId]
+                  : prev.openedChests,
+              }
+            : prev
+        );
+        if (!wsConnected) {
+          addInventoryItem(chestLoot.itemId, chestLoot.quantity);
+          showToast(
+            `เปิดหีบสมบัติลับ! ได้รับ ${ITEMS[chestLoot.itemId]?.nameTh || chestLoot.itemId} x${chestLoot.quantity}`
+          );
+        } else {
+          sendWs({ type: 'farm_action', requestId, action: 'open_chest', tx, ty });
+        }
+        return;
+      }
+
+      // Collect Forageable (Mushroom, Herb, Berry, Flower, Wood, Seashell, Driftwood, Winter Herb)
+      if (tile.forage) {
+        const forageLoot = tile.forage;
+        soundFx.playForage();
+        const requestId = applyOptimisticTiles([{ ...tile, forage: null }], [tile]);
+        if (!wsConnected) {
+          addInventoryItem(forageLoot.itemId, forageLoot.quantity);
+          showToast(
+            `เก็บ ${ITEMS[forageLoot.itemId]?.nameTh || forageLoot.itemId} x${forageLoot.quantity}`
+          );
+        } else {
+          sendWs({ type: 'farm_action', requestId, action: 'forage', tx, ty });
+        }
+        return;
+      }
+
+      // Harvest Fruit Orchard Trees
+      if (tile.kind === 'tree' && tile.fruitReady) {
+        soundFx.playHarvest();
+        const requestId = applyOptimisticTiles([{ ...tile, fruitReady: false }], [tile]);
+        if (!wsConnected) {
+          addInventoryItem('apple', 2);
+          showToast('เก็บแอปเปิลแดงจากสวนผลไม้ x2!');
+        } else {
+          sendWs({ type: 'farm_action', requestId, action: 'harvest_tree', tx, ty });
+        }
+        return;
+      }
+
+      // Expandable Farmland Unlock (350G)
+      if (tile.expandablePlot && !curRoom.expandedFarmUnlocked) {
+        if (curPlayer.gold < 350) {
+          showToast('ต้องใช้ 350G เพื่อขยายแปลงเพาะปลูกฝั่งใต้!');
+          return;
+        }
+        const plotTargets = curRoom.tiles.filter((t) => t.expandablePlot);
+        const upgraded = plotTargets.map((t) => ({
+          ...t,
+          kind: 'farmable' as const,
+          expandablePlot: false,
+        }));
+        soundFx.playFanfare();
+        const requestId = applyOptimisticTiles(upgraded, plotTargets);
+        setPlayer((p) => ({ ...p, gold: p.gold - 350 }));
+        setRoom((prev) => (prev ? { ...prev, expandedFarmUnlocked: true } : prev));
+        if (wsConnected) {
+          sendWs({ type: 'farm_action', requestId, action: 'expand_farm', tx, ty });
+        }
+        showToast(`ขยายพื้นที่เพาะปลูกเพิ่มอีก ${upgraded.length} แปลงเรียบร้อย!`);
+        return;
+      }
+
       const isCave = isCaveMapId(curRoom.mapId);
       if (tile.ore || (tile.rock && (isCave || itemDef?.id === 'pickaxe'))) {
         const hasPickaxe = curPlayer.inventory.some((s) => s.itemId === 'pickaxe');
@@ -961,17 +1129,25 @@ export default function App() {
           showToast('ต้องมีอีเต้อขุดแร่ก่อน ซื้อได้ที่ร้านลุงสมชาย!');
           return;
         }
-        if (curPlayer.stamina < 3) {
+        const staminaCost = (curPlayer.pickaxeLevel || 1) >= 2 ? 2 : 3;
+        if (curPlayer.stamina < staminaCost) {
           showToast('พลังงานไม่พอสำหรับขุดแร่! กินอาหาร หรือเข้านอนเพื่อฟื้นฟูพลัง');
           return;
         }
-        soundFx.playTill();
+        soundFx.playMine();
         const requestId = applyOptimisticTiles(
           [{ ...tile, rock: false, ore: null }],
           [tile]
         );
-        setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - 3) }));
-        sendWs({ type: 'farm_action', requestId, action: 'mine', tx, ty });
+        setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - staminaCost) }));
+        if (!wsConnected) {
+          const oreId = tile.ore === 'stone' || !tile.ore ? 'stone_ore' : tile.ore;
+          const qty = (curPlayer.pickaxeLevel || 1) >= 3 && Math.random() < 0.45 ? 2 : 1;
+          addInventoryItem(oreId, qty);
+          showToast(`ขุดแร่ได้ ${ITEMS[oreId]?.nameTh || oreId} x${qty}!`);
+        } else {
+          sendWs({ type: 'farm_action', requestId, action: 'mine', tx, ty });
+        }
         return;
       }
 
@@ -997,7 +1173,13 @@ export default function App() {
           ? applyOptimisticTiles([{ ...tile, crop: nextCrop }], [tile])
           : undefined;
         setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - 2) }));
-        sendWs({ type: 'farm_action', requestId, action: 'harvest', tx, ty });
+        if (!wsConnected && canOptimistic && cropDef && !tile.crop.wilted) {
+          soundFx.playHarvest();
+          addInventoryItem(cropDef.id, 1);
+          showToast(`เก็บเกี่ยว ${cropDef.nameTh} x1!`);
+        } else {
+          sendWs({ type: 'farm_action', requestId, action: 'harvest', tx, ty });
+        }
         return;
       }
 
@@ -1009,6 +1191,32 @@ export default function App() {
           return;
         }
         soundFx.playTill();
+        if ((curPlayer.hoeLevel || 1) >= 2 && tile.kind === 'farmable' && !tile.weed && !tile.rock && !tile.crop?.wilted) {
+          const coords = [
+            [tx, ty],
+            [tx - 1, ty],
+            [tx + 1, ty],
+          ];
+          const prevs: FarmTile[] = [];
+          const nexts: FarmTile[] = [];
+          for (const [cx, cy] of coords) {
+            const target = curRoom.tiles.find((t) => t.x === cx && t.y === cy);
+            if (target && target.kind === 'farmable' && !target.tilled && !target.weed && !target.rock && !target.gadget) {
+              prevs.push(target);
+              nexts.push({ ...target, tilled: true });
+            }
+          }
+          if (nexts.length > 0) {
+            applyOptimisticTiles(nexts, prevs);
+            setPlayer((p) => ({ ...p, stamina: Math.max(0, p.stamina - 3) }));
+            if (wsConnected) {
+              nexts.forEach((nt) => {
+                sendWs({ type: 'farm_action', action: 'till', tx: nt.x, ty: nt.y });
+              });
+            }
+            return;
+          }
+        }
         let requestId: string | undefined;
         if (tile.kind === 'farmable') {
           if (tile.weed || tile.rock) {
@@ -1091,6 +1299,9 @@ export default function App() {
             [tile]
           );
         }
+        if (!wsConnected && requestId) {
+          consumeInventoryItem(itemDef.id, 1);
+        }
         sendWs({ type: 'farm_action', requestId, action: 'plant', tx, ty, itemId: itemDef.id });
       } else if (itemDef.id === 'fertilizer') {
         soundFx.playPlant();
@@ -1109,6 +1320,7 @@ export default function App() {
             ],
             [tile]
           );
+          if (!wsConnected) consumeInventoryItem('fertilizer', 1);
         }
         sendWs({ type: 'farm_action', requestId, action: 'fertilize', tx, ty, itemId: itemDef.id });
       } else if (itemDef.gadgetType) {
@@ -1133,6 +1345,7 @@ export default function App() {
             ],
             [tile]
           );
+          if (!wsConnected) consumeInventoryItem(itemDef.id, 1);
         }
         sendWs({ type: 'farm_action', requestId, action: 'place_gadget', tx, ty, itemId: itemDef.id });
       } else if (itemDef.staminaRestore) {
@@ -1159,11 +1372,12 @@ export default function App() {
           );
         } else if (tile.gadget && !tile.crop) {
           requestId = applyOptimisticTiles([{ ...tile, gadget: null }], [tile]);
+          if (!wsConnected) addInventoryItem(tile.gadget, 1);
         }
         sendWs({ type: 'farm_action', requestId, action: 'clear', tx, ty });
       }
     },
-    [sendWs, showToast, consumeInventoryItem, handleFishingAction, applyOptimisticTiles]
+    [sendWs, showToast, consumeInventoryItem, addInventoryItem, handleFishingAction, applyOptimisticTiles]
   );
 
   const handleAnimalInteract = useCallback(
@@ -1196,15 +1410,31 @@ export default function App() {
   const handleBuildingInteract = useCallback(
     (buildingId: string) => {
       if (buildingId === 'farmhouse') {
-        viewportRef.current?.enterHouse();
+        viewportRef.current?.enterHouse('farmhouse', 3.5, 5.4);
+      } else if (buildingId === 'storage_shed') {
+        setActiveModal({ type: 'bag', tab: 'storage' });
       } else if (buildingId === 'shop') {
         setActiveModal({ type: 'shop' });
-      } else if (buildingId === 'barn') {
+      } else if (buildingId === 'blacksmith') {
+        setActiveModal({ type: 'service', kind: 'blacksmith' });
+      } else if (buildingId === 'restaurant') {
+        setActiveModal({ type: 'service', kind: 'restaurant' });
+      } else if (buildingId === 'clinic') {
+        setActiveModal({ type: 'service', kind: 'clinic' });
+      } else if (buildingId === 'inn') {
+        setActiveModal({ type: 'service', kind: 'inn' });
+      } else if (buildingId === 'npc_house') {
+        setActiveModal({ type: 'romance', tab: 'villagers' });
+      } else if (buildingId === 'barn' || buildingId === 'coop') {
         setActiveModal({ type: 'animals' });
       } else if (buildingId === 'guild_market') {
         setActiveModal({ type: 'guild_market', tab: 'market' });
       } else if (buildingId === 'fountain') {
         setActiveModal({ type: 'festival' });
+      } else if (buildingId === 'windmill') {
+        showToast('กังหันลมกรีนเวล · ช่วยเพิ่มประสิทธิภาพการแปรรูปและระบายอากาศฟาร์ม');
+      } else if (buildingId === 'lighthouse') {
+        showToast('ประภาคารซันเพทัล · ส่องทางให้เรือข้ามไปยังเกาะสตาร์ไลท์อย่างปลอดภัย');
       } else if (buildingId === 'shipping_bin') {
         const curPlayer = playerRef.current;
         const curRoom = roomRef.current;
@@ -1234,28 +1464,47 @@ export default function App() {
   );
 
   const handleInteriorInteract = useCallback(
-    (id: 'bed' | 'stove' | 'storage_chest' | 'exit_door') => {
+    (
+      id: 'bed' | 'stove' | 'storage_chest' | 'exit_door' | 'service_station',
+      kind?: InteriorKind
+    ) => {
       if (id === 'bed') {
-        sendWs({ type: 'advance_day' });
+        triggerAdvanceDay();
       } else if (id === 'stove') {
         setActiveModal({ type: 'cooking' });
       } else if (id === 'storage_chest') {
         setActiveModal({ type: 'bag', tab: 'storage' });
       } else if (id === 'exit_door') {
         viewportRef.current?.exitHouse();
+      } else if (id === 'service_station') {
+        const activeKind = kind || interiorKind;
+        if (activeKind === 'shop') setActiveModal({ type: 'shop' });
+        else if (activeKind === 'blacksmith') setActiveModal({ type: 'service', kind: 'blacksmith' });
+        else if (activeKind === 'restaurant') setActiveModal({ type: 'service', kind: 'restaurant' });
+        else if (activeKind === 'clinic') setActiveModal({ type: 'service', kind: 'clinic' });
+        else if (activeKind === 'inn') setActiveModal({ type: 'service', kind: 'inn' });
+        else if (activeKind === 'npc_house') setActiveModal({ type: 'romance', tab: 'villagers' });
+        else if (activeKind === 'storage_shed') setActiveModal({ type: 'bag', tab: 'storage' });
       }
     },
-    [sendWs]
+    [triggerAdvanceDay, interiorKind]
   );
 
   const handlePortalTravel = useCallback(
-    (targetMapId: WorldMapId) => {
+    (portal: RegionPortalDef) => {
       soundFx.playDoor();
+      const targetMapId = portal.targetMapId;
+      setPendingSpawn({ mapId: targetMapId, x: portal.spawnTx, y: portal.spawnTy });
+      setPlayerTilePos({ x: Math.floor(portal.spawnTx), y: Math.floor(portal.spawnTy) });
+      setPlayer((prev) => {
+        const cur = prev.discoveredMaps || ['meadow'];
+        return cur.includes(targetMapId) ? prev : { ...prev, discoveredMaps: [...cur, targetMapId] };
+      });
       const baseRoom = roomId.includes('::') ? roomId.split('::').slice(1).join('::') : roomId;
       const nextRoom = targetMapId === 'meadow' ? baseRoom : `${targetMapId}::${baseRoom}`;
       setRoomId(nextRoom);
       const meta = WORLD_MAPS.find((m) => m.id === targetMapId);
-      showToast(`เดินทางผ่านประตูมิติไปยัง ${meta?.nameTh || targetMapId}!`);
+      showToast(`เดินทางไปยัง ${meta?.nameTh || targetMapId}!`);
     },
     [roomId, showToast]
   );
@@ -1627,6 +1876,9 @@ export default function App() {
         ref={viewportRef}
         mode={screenState === 'title' ? 'title' : 'playing'}
         sceneLocation={sceneLocation}
+        interiorKind={interiorKind}
+        pendingSpawn={pendingSpawn}
+        onConsumePendingSpawn={() => setPendingSpawn(null)}
         room={room}
         player={player}
         onlinePlayers={onlinePlayers}
@@ -1802,7 +2054,25 @@ export default function App() {
                   }`}
                 >
                   <Home className={isShortLandscape ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-                  <span>{sceneLocation === 'interior' ? 'ในบ้าน 3D' : currentBiomeMeta.nameTh}</span>
+                  <span>
+                    {sceneLocation === 'interior'
+                      ? interiorKind === 'shop'
+                        ? 'ในร้านค้า'
+                        : interiorKind === 'blacksmith'
+                          ? 'ในโรงตีเหล็ก'
+                          : interiorKind === 'restaurant'
+                            ? 'ในร้านอาหาร'
+                            : interiorKind === 'clinic'
+                              ? 'ในคลินิก'
+                              : interiorKind === 'inn'
+                                ? 'ในโรงแรม'
+                                : interiorKind === 'storage_shed'
+                                  ? 'ในโรงเก็บของ'
+                                  : interiorKind === 'npc_house'
+                                    ? 'ในบ้านชาวบ้าน'
+                                    : 'ในบ้านไร่ 3D'
+                      : currentBiomeMeta.nameTh}
+                  </span>
                 </span>
 
                 {isShortLandscape && (
@@ -2232,7 +2502,7 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setMoreMenuOpen(false);
-                          sendWs({ type: 'advance_day' });
+                          triggerAdvanceDay();
                         }}
                         className="wood-btn w-full px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer"
                       >
@@ -2602,7 +2872,7 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setMoreMenuOpen(false);
-                          sendWs({ type: 'advance_day' });
+                          triggerAdvanceDay();
                         }}
                         className="wood-btn w-full px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 cursor-pointer"
                       >
@@ -2735,10 +3005,14 @@ export default function App() {
               : contextPrompt?.kind === 'villager'
                 ? 'คุย'
                 : contextPrompt?.kind === 'door_enter'
-                  ? 'เข้าบ้าน'
+                  ? 'เข้าประตู'
                   : contextPrompt?.kind === 'door_exit'
-                    ? 'ออกบ้าน'
-                    : 'ใช้งาน'
+                    ? 'ออกนอกประตู'
+                    : contextPrompt?.kind === 'service_station'
+                      ? 'ใช้บริการ'
+                      : contextPrompt?.kind === 'portal'
+                        ? 'เดินทาง'
+                        : 'ใช้งาน'
           }
           onJoystickMove={(x, y) => viewportRef.current?.setJoystickVector(x, y)}
           onAction={() => viewportRef.current?.triggerAction()}
@@ -2897,6 +3171,90 @@ export default function App() {
         />
       )}
 
+      {activeModal?.type === 'service' && (
+        <ServiceModal
+          kind={activeModal.kind}
+          player={player}
+          weather={room?.weather || 'sunny'}
+          guildLevel={activeGuild?.level || 1}
+          onClose={() => setActiveModal(null)}
+          onUpgradePickaxe={() => {
+            const lvl = playerRef.current.pickaxeLevel || 1;
+            const copper = playerRef.current.inventory.find((s) => s.itemId === 'copper_ore')?.quantity || 0;
+            const silver = playerRef.current.inventory.find((s) => s.itemId === 'silver_ore')?.quantity || 0;
+            const iron = playerRef.current.inventory.find((s) => s.itemId === 'iron_ore')?.quantity || 0;
+            if (lvl === 1 && playerRef.current.gold >= 280 && copper >= 3) {
+              consumeInventoryItem('copper_ore', 3);
+              soundFx.playFanfare();
+              setPlayer((p) => ({ ...p, gold: p.gold - 280, pickaxeLevel: 2 }));
+              showToast('อัปเกรดอีเต้อ Lv.2 สำเร็จ! ขุดแร่ประหยัดพลังงานขึ้น');
+            } else if (lvl === 2 && playerRef.current.gold >= 650 && silver + iron >= 3) {
+              const useSilver = Math.min(3, silver);
+              if (useSilver > 0) consumeInventoryItem('silver_ore', useSilver);
+              if (3 - useSilver > 0) consumeInventoryItem('iron_ore', 3 - useSilver);
+              soundFx.playFanfare();
+              setPlayer((p) => ({ ...p, gold: p.gold - 650, pickaxeLevel: 3 }));
+              showToast('อัปเกรดอีเต้อ Lv.3 สูงสุดแล้ว!');
+            }
+          }}
+          onUpgradeHoe={() => {
+            const copper = playerRef.current.inventory.find((s) => s.itemId === 'copper_ore')?.quantity || 0;
+            if ((playerRef.current.hoeLevel || 1) < 2 && playerRef.current.gold >= 240 && copper >= 3) {
+              consumeInventoryItem('copper_ore', 3);
+              soundFx.playFanfare();
+              setPlayer((p) => ({ ...p, gold: p.gold - 240, hoeLevel: 2 }));
+              showToast('อัปเกรดจอบ Lv.2 สำเร็จ! พรวนดิน 3 ช่องพร้อมกันได้แล้ว');
+            }
+          }}
+          onUpgradeWateringCan={() => {
+            if (playerRef.current.wateringCanLevel < 2 && playerRef.current.gold >= 260) {
+              soundFx.playFanfare();
+              setPlayer((p) => ({ ...p, gold: p.gold - 260, wateringCanLevel: 2 }));
+              showToast('อัปเกรดบัวรดน้ำทองแดง Lv.2 สำเร็จ! รดน้ำทีเดียว 3 ช่อง');
+            }
+          }}
+          onSellOreBonus={(itemId, qty) => {
+            const curRoom = roomRef.current;
+            if (!curRoom) return;
+            const unit = Math.round(
+              calculateSellPrice(itemId, curRoom.weather, activeGuild?.level || 1, 0) * 1.2
+            );
+            const total = unit * qty;
+            consumeInventoryItem(itemId, qty);
+            soundFx.playCoin();
+            setPlayer((p) => ({
+              ...p,
+              gold: p.gold + total,
+              totalShippedValue: p.totalShippedValue + total,
+            }));
+            showToast(`โรงตีเหล็กซื้อ ${ITEMS[itemId]?.nameTh} x${qty} ราคาพิเศษ +${total}G!`);
+          }}
+          onBuyMeal={(itemId) => {
+            handleBuyItem(itemId, 1);
+          }}
+          onOpenCooking={() => {
+            setActiveModal({ type: 'cooking' });
+          }}
+          onClinicHeal={() => {
+            if (playerRef.current.gold < 80) return;
+            soundFx.playHeart();
+            setPlayer((p) => ({ ...p, gold: p.gold - 80, stamina: p.maxStamina }));
+            showToast('ตรวจสุขภาพที่คลินิกเรียบร้อย! พลังงานฟื้นเต็ม 100%');
+          }}
+          onBuyElixir={() => {
+            handleBuyItem('miracle_elixir', 1);
+          }}
+          onInnRest={() => {
+            const fee = playerRef.current.gold >= 40 ? 40 : 0;
+            if (fee > 0) {
+              setPlayer((p) => ({ ...p, gold: p.gold - fee }));
+            }
+            setActiveModal(null);
+            triggerAdvanceDay();
+          }}
+        />
+      )}
+
       {activeModal?.type === 'map' && (
         <WorldMapModal
           room={room}
@@ -2905,13 +3263,24 @@ export default function App() {
           onlinePlayers={onlinePlayers}
           localPlayerId={player.playerId}
           currentRoomId={roomId}
+          discoveredMaps={player.discoveredMaps}
           onClose={() => setActiveModal(null)}
           onSwitchBiome={(mapId) => {
+            const currentMapId = room?.mapId || 'meadow';
+            const spawn = findReturnSpawn(currentMapId, mapId);
+            soundFx.playDoor();
+            setPendingSpawn({ mapId, x: spawn.x, y: spawn.y });
+            setPlayerTilePos({ x: Math.floor(spawn.x), y: Math.floor(spawn.y) });
+            setPlayer((prev) => {
+              const cur = prev.discoveredMaps || ['meadow'];
+              return cur.includes(mapId) ? prev : { ...prev, discoveredMaps: [...cur, mapId] };
+            });
             const baseRoom = roomId.includes('::') ? roomId.split('::').slice(1).join('::') : roomId;
             const nextRoom = mapId === 'meadow' ? baseRoom : `${mapId}::${baseRoom}`;
             setRoomId(nextRoom);
             setActiveModal(null);
-            showToast(`เดินทางไปยังโซนใหม่เรียบร้อย!`);
+            const meta = WORLD_MAPS.find((m) => m.id === mapId);
+            showToast(`เดินทางไปยัง ${meta?.nameTh || mapId} เรียบร้อย!`);
           }}
           onOpenPlantingGuide={() => setActiveModal({ type: 'planting', tab: 'planting' })}
         />

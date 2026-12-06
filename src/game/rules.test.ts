@@ -151,3 +151,105 @@ test('touch-to-walk BFS pathfinding crosses the wooden bridge and stops adjacent
   const shopGoal = pathToShop[pathToShop.length - 1];
   assert.equal(Math.floor(shopGoal.y), 5);
 });
+
+import { createRegionGrid } from './worldLayouts';
+import { getPortalsForMap, isCaveMapId, REGION_PORTALS, WORLD_MAPS } from './worldMaps';
+import { isTileWalkable } from './rules';
+import { WorldStore } from '../server/worldStore';
+
+test('all 15 world regions generate valid 28x18 grids with walkable portal spawns and bidirectional links', () => {
+  assert.equal(WORLD_MAPS.length, 15);
+  for (const meta of WORLD_MAPS) {
+    const tiles = createRegionGrid(meta.id, 'spring', 28, 18, () => 0.5);
+    assert.equal(tiles.length, 28 * 18, `${meta.id} should have 504 tiles`);
+
+    const portals = getPortalsForMap(meta.id);
+    assert.ok(portals.length > 0, `${meta.id} should have at least 1 portal`);
+    for (const portal of portals) {
+      const portalTile = tiles.find((t) => t.x === portal.tx && t.y === portal.ty);
+      assert.ok(portalTile, `Portal tile ${portal.id} must exist`);
+      assert.equal(isTileWalkable(tiles, 28, 18, portal.tx, portal.ty), true, `Portal tile ${portal.id} must be walkable`);
+
+      // Check arrival spawn in destination region is walkable
+      const destTiles = createRegionGrid(portal.targetMapId, 'spring', 28, 18, () => 0.5);
+      const sx = Math.floor(portal.spawnTx);
+      const sy = Math.floor(portal.spawnTy);
+      const spawnTile = destTiles.find((t) => t.x === sx && t.y === sy);
+      assert.ok(spawnTile, `Spawn tile for ${portal.id} -> ${portal.targetMapId} must exist`);
+      assert.equal(
+        isTileWalkable(destTiles, 28, 18, sx, sy),
+        true,
+        `Spawn (${sx},${sy}) in ${portal.targetMapId} for ${portal.id} must be walkable`
+      );
+
+      // Verify return link exists from destination back to source (either direct or mountain lift loop)
+      const destPortals = REGION_PORTALS[portal.targetMapId] || [];
+      assert.ok(
+        destPortals.some((dp) => dp.targetMapId === meta.id) ||
+          (meta.id === 'mountain_pass' && portal.targetMapId === 'crystal_cave') ||
+          (meta.id === 'deep_cavern' && portal.targetMapId === 'mountain_pass'),
+        `Return connection missing between ${meta.id} and ${portal.targetMapId}`
+      );
+    }
+  }
+});
+
+test('Crystaldeep Mine has 3 visually distinct underground floors plus Ice Cavern with ores and chests', () => {
+  const f1 = createRegionGrid('crystal_cave', 'spring', 28, 18, () => 0.08);
+  const f2 = createRegionGrid('azure_grotto', 'spring', 28, 18, () => 0.08);
+  const f3 = createRegionGrid('deep_cavern', 'spring', 28, 18, () => 0.08);
+  const ice = createRegionGrid('ice_cavern', 'winter', 28, 18, () => 0.08);
+
+  assert.equal(isCaveMapId('crystal_cave'), true);
+  assert.equal(isCaveMapId('azure_grotto'), true);
+  assert.equal(isCaveMapId('deep_cavern'), true);
+  assert.equal(isCaveMapId('ice_cavern'), true);
+
+  // Floor 2 has an underground lake & bridges
+  assert.ok(f2.some((t) => t.kind === 'water'));
+  assert.ok(f2.some((t) => t.kind === 'bridge'));
+  // Floor 1 & Floor 3 have distinct walkable tiles and treasure chests
+  assert.ok(f1.some((t) => t.ore));
+  assert.ok(f3.some((t) => t.forage?.kind === 'treasure_chest'));
+  assert.ok(ice.some((t) => t.forage?.kind === 'treasure_chest'));
+});
+
+test('WorldStore supports foraging, treasure chests, orchard harvesting, and farm expansion', () => {
+  const store = new WorldStore();
+  const roomKey = `t_expand_${Date.now()}`;
+  const room = store.getOrCreateRoom(roomKey);
+
+  const expandTile = room.tiles.find((t) => t.expandablePlot);
+  assert.ok(expandTile, 'Greenvale farm should have expandable plots');
+
+  const expandRes = store.applyTileAction(roomKey, {
+    action: 'expand_farm',
+    tx: expandTile.x,
+    ty: expandTile.y,
+  });
+  assert.equal(expandRes.ok, true);
+  assert.ok(expandRes.changedTiles.length >= 10);
+  assert.equal(expandRes.changedTiles[0].kind, 'farmable');
+
+  const orchardTree = room.tiles.find((t) => t.kind === 'tree' && t.fruitReady);
+  assert.ok(orchardTree, 'Greenvale farm should have fruit-ready orchard trees');
+  const treeRes = store.applyTileAction(roomKey, {
+    action: 'harvest_tree',
+    tx: orchardTree.x,
+    ty: orchardTree.y,
+  });
+  assert.equal(treeRes.ok, true);
+  assert.equal(treeRes.harvested?.itemId, 'apple');
+
+  const woodsKey = `whisperwood::${roomKey}`;
+  const woods = store.getOrCreateRoom(woodsKey);
+  const chestTile = woods.tiles.find((t) => t.forage?.kind === 'treasure_chest');
+  assert.ok(chestTile, 'Whispering Woods should have a hidden treasure chest');
+  const chestRes = store.applyTileAction(woodsKey, {
+    action: 'open_chest',
+    tx: chestTile.x,
+    ty: chestTile.y,
+  });
+  assert.equal(chestRes.ok, true);
+  assert.equal(chestRes.harvested?.itemId, 'ancient_relic');
+});

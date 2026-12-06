@@ -223,12 +223,24 @@ export const ITEMS: Record<string, ItemDef> = {
 
   // Minerals, Ores & Gems (from Mining Caves)
   stone_ore: { id: 'stone_ore', nameTh: 'หินแร่ดิบ', category: 'mineral', sellPrice: 18, descriptionTh: 'ก้อนหินจากถ้ำ ขายได้ราคาเบาๆ' },
-  copper_ore: { id: 'copper_ore', nameTh: 'แร่ทองแดง', category: 'mineral', sellPrice: 48, descriptionTh: 'สายแร่ทองแดงพบได้ทั่วไปในถ้ำคริสตัล' },
+  copper_ore: { id: 'copper_ore', nameTh: 'แร่ทองแดง', category: 'mineral', sellPrice: 48, descriptionTh: 'สายแร่ทองแดงพบได้ในเหมืองคริสตัลดีป' },
   iron_ore: { id: 'iron_ore', nameTh: 'แร่เหล็กบริสุทธิ์', category: 'mineral', sellPrice: 85, descriptionTh: 'แร่โลหะแข็งแรงจากชั้นหินลึก' },
+  silver_ore: { id: 'silver_ore', nameTh: 'แร่เงินบริสุทธิ์', category: 'mineral', sellPrice: 125, descriptionTh: 'สายแร่เงินแวววาวจากถ้ำทะเลสาบสีฟ้าและผาน้ำแข็ง' },
   gold_ore: { id: 'gold_ore', nameTh: 'แร่ทองคำ', category: 'mineral', sellPrice: 175, descriptionTh: 'แร่ทองคำเปล่งประกายจากเหมืองลึก' },
   amethyst_gem: { id: 'amethyst_gem', nameTh: 'อเมทิสต์ม่วง', category: 'mineral', sellPrice: 210, descriptionTh: 'อัญมณีสีม่วงเรืองแสง ของขวัญที่สาวๆ ชื่นชอบ' },
   emerald_gem: { id: 'emerald_gem', nameTh: 'มรกตเขียว', category: 'mineral', sellPrice: 320, descriptionTh: 'อัญมณีสีเขียวมรกตล้ำค่าแห่งเหมืองลึก' },
   diamond_gem: { id: 'diamond_gem', nameTh: 'เพชรประกายดาว', category: 'mineral', sellPrice: 540, descriptionTh: 'อัญมณีหายากที่สุดในเหมืองอัญมณีลึก มูลค่าสูงมาก!' },
+  ancient_relic: { id: 'ancient_relic', nameTh: 'โบราณวัตถุเรืองแสง', category: 'special', sellPrice: 360, descriptionTh: 'สมบัติโบราณจากหีบที่ซ่อนในถ้ำหรือป่าลึก' },
+
+  // Wild Forageables, Forest & Coastal Resources
+  hardwood: { id: 'hardwood', nameTh: 'ไม้เนื้อแข็ง', category: 'produce', sellPrice: 45, descriptionTh: 'ท่อนไม้คุณภาพดีจากป่ากระซิบ' },
+  wild_mushroom: { id: 'wild_mushroom', nameTh: 'เห็ดป่าหอม', category: 'produce', sellPrice: 55, staminaRestore: 18, descriptionTh: 'เห็ดธรรมชาติจากป่ากระซิบ' },
+  forest_herb: { id: 'forest_herb', nameTh: 'สมุนไพรป่ากระซิบ', category: 'produce', sellPrice: 65, staminaRestore: 20, descriptionTh: 'สมุนไพรหายากกลิ่นหอมสดชื่น' },
+  wild_berry: { id: 'wild_berry', nameTh: 'เบอร์รีป่าหวานฉ่ำ', category: 'produce', sellPrice: 50, staminaRestore: 16, descriptionTh: 'ผลไม้ป่าสีแดงสด รสหวานอมเปรี้ยว' },
+  wild_flower: { id: 'wild_flower', nameTh: 'ดอกไม้ป่าหอมละมุน', category: 'gift', sellPrice: 45, descriptionTh: 'ดอกไม้ป่าสีสด มอบเป็นของขวัญให้ชาวบ้านได้' },
+  seashell: { id: 'seashell', nameTh: 'เปลือกหอยประกายมุก', category: 'produce', sellPrice: 80, descriptionTh: 'เปลือกหอยสวยงามจากหาดซันเพทัล' },
+  driftwood: { id: 'driftwood', nameTh: 'ไม้ลอยน้ำชายฝั่ง', category: 'produce', sellPrice: 35, descriptionTh: 'เศษไม้ขัดมันจากคลื่นทะเล' },
+  winter_herb: { id: 'winter_herb', nameTh: 'สมุนไพรหิมะเกล็ดแก้ว', category: 'produce', sellPrice: 115, staminaRestore: 28, descriptionTh: 'สมุนไพรหายากที่เติบโตบนหิมะฟรอสต์พีค' },
 
   // Animal products
   egg: { id: 'egg', nameTh: 'ไข่ไก่สด', category: 'animal_product', sellPrice: 65, staminaRestore: 18, descriptionTh: 'ไข่ไก่ฟาร์มสดใหม่ทุกเช้า' },
@@ -257,6 +269,9 @@ export const ITEMS: Record<string, ItemDef> = {
 
   // Food, Cooked Dishes & Gifts & Special
   energy_bento: { id: 'energy_bento', nameTh: 'ข้าวกล่องชาวไร่', category: 'food', buyPrice: 65, sellPrice: 30, shopLevelRequired: 1, staminaRestore: 55, descriptionTh: 'ฟื้นฟูพลังงาน +55 หน่วยทันที' },
+  herbal_salad: { id: 'herbal_salad', nameTh: 'สลัดสมุนไพรป่า', category: 'food', buyPrice: 95, sellPrice: 65, shopLevelRequired: 1, staminaRestore: 60, descriptionTh: 'จานเด็ดจากร้านอาหารวิลโลว์บรู๊ค ฟื้นพลัง +60' },
+  honey_toast: { id: 'honey_toast', nameTh: 'โทสต์น้ำผึ้งอบร้อน', category: 'food', buyPrice: 110, sellPrice: 70, shopLevelRequired: 1, staminaRestore: 65, descriptionTh: 'ขนมปังกรอบหอมเนยน้ำผึ้ง ฟื้นพลัง +65' },
+  seafood_skewer: { id: 'seafood_skewer', nameTh: 'ทะเลเสียบไม้ย่าง', category: 'food', buyPrice: 145, sellPrice: 95, shopLevelRequired: 1, staminaRestore: 80, descriptionTh: 'อาหารทะเลปิ้งย่างสไตล์ชายฝั่ง ฟื้นพลัง +80' },
   grilled_fish: { id: 'grilled_fish', nameTh: 'ปลาย่างสมุนไพร', category: 'food', sellPrice: 150, staminaRestore: 65, descriptionTh: 'อาหารปรุงเองจากปลาน้ำจืด หอมกรุ่น' },
   strawberry_pie: { id: 'strawberry_pie', nameTh: 'พายสตรอว์เบอร์รี', category: 'food', sellPrice: 280, staminaRestore: 85, descriptionTh: 'ขนมอบหอมหวาน มีนาหลงรักเมนูนี้!' },
   corn_soup: { id: 'corn_soup', nameTh: 'ซุปข้าวโพดครีมสด', category: 'food', sellPrice: 260, staminaRestore: 80, descriptionTh: 'ซุปอุ่นๆ จากข้าวโพดและนมโคสด' },
@@ -265,7 +280,7 @@ export const ITEMS: Record<string, ItemDef> = {
   flower_bouquet: { id: 'flower_bouquet', nameTh: 'ช่อดอกไม้แห่งรัก', category: 'gift', buyPrice: 90, sellPrice: 45, shopLevelRequired: 1, descriptionTh: 'ของขวัญถูกใจสาวๆ ทุกนาง (+1.5 ดวงใจ)' },
   blue_feather: { id: 'blue_feather', nameTh: 'ขนนกสีฟ้าแห่งคำสัญญา', category: 'special', buyPrice: 500, shopLevelRequired: 3, descriptionTh: 'ใช้ขอแต่งงานกับคนรักที่มี 6 ดวงใจขึ้นไป!' },
   lucky_hat: { id: 'lucky_hat', nameTh: 'หมวกฟางนำโชค', category: 'special', sellPrice: 250, descriptionTh: 'ไอเทมพิเศษจากเควสลุงสมชาย เพิ่มโชคการปลูกผัก' },
-  miracle_elixir: { id: 'miracle_elixir', nameTh: 'น้ำทิพย์พฤกษา', category: 'food', sellPrice: 200, staminaRestore: 100, descriptionTh: 'ไอเทมลับจากลิลา ฟื้นฟูพลังงานเต็ม 100!' },
+  miracle_elixir: { id: 'miracle_elixir', nameTh: 'น้ำทิพย์พฤกษา', category: 'food', buyPrice: 220, sellPrice: 200, shopLevelRequired: 1, staminaRestore: 100, descriptionTh: 'ยาฟื้นพลังจากคลินิกและลิลา ฟื้นฟูพลังเต็ม 100!' },
 };
 
 export const VILLAGERS: Record<string, VillagerDef> = {
@@ -575,6 +590,30 @@ export const COOKING_RECIPES: CookingRecipe[] = [
     staminaRestore: 100,
     sellPrice: 480,
     descriptionTh: 'ต้มน้ำชาจากดอกจันทราทองคำ ฟื้นฟูพลังเต็ม 100!',
+  },
+  {
+    id: 'recipe_herbal_salad',
+    resultItemId: 'herbal_salad',
+    nameTh: 'สลัดสมุนไพรป่า',
+    ingredients: [
+      { itemId: 'forest_herb', qty: 1 },
+      { itemId: 'wild_mushroom', qty: 1 },
+    ],
+    staminaRestore: 60,
+    sellPrice: 165,
+    descriptionTh: 'ยำสมุนไพรป่าและเห็ดหอม เพิ่มพลังงาน +60',
+  },
+  {
+    id: 'recipe_seafood_skewer',
+    resultItemId: 'seafood_skewer',
+    nameTh: 'ทะเลเสียบไม้ย่าง',
+    ingredients: [
+      { itemId: 'river_trout', qty: 1 },
+      { itemId: 'wild_berry', qty: 1 },
+    ],
+    staminaRestore: 80,
+    sellPrice: 245,
+    descriptionTh: 'ปลาย่างราดซอสเบอร์รีป่า เพิ่มพลังงาน +80',
   },
 ];
 

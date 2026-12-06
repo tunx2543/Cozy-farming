@@ -102,6 +102,21 @@ class SoundEngine {
     this.tone(659, 0.12, 'triangle', 0.07, 0.14);
   }
 
+  playMine() {
+    this.tone(420, 0.05, 'triangle', 0.06);
+    this.tone(760, 0.09, 'sine', 0.05, 0.03);
+  }
+
+  playForage() {
+    this.tone(360, 0.06, 'sine', 0.06);
+    this.tone(540, 0.09, 'triangle', 0.06, 0.04);
+  }
+
+  playTreasure() {
+    const notes = [523, 659, 784, 1046, 1318];
+    notes.forEach((n, i) => this.tone(n, 0.16, 'triangle', 0.075, i * 0.07));
+  }
+
   playFanfare() {
     const notes = [523, 659, 784, 1046];
     notes.forEach((n, i) => this.tone(n, 0.18, 'triangle', 0.08, i * 0.09));

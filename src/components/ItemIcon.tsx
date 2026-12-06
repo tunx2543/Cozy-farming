@@ -69,12 +69,14 @@ export const ItemIcon: React.FC<ItemIconProps> = ({
     resolvedId === 'stone_ore' ||
     resolvedId === 'copper_ore' ||
     resolvedId === 'iron_ore' ||
+    resolvedId === 'silver_ore' ||
     resolvedId === 'gold_ore'
   ) {
     const styleMap: Record<string, string> = {
       stone_ore: 'bg-[#e2e8f0] text-[#475569]',
       copper_ore: 'bg-[#ffedd5] text-[#c2410c]',
       iron_ore: 'bg-[#dbeafe] text-[#1e40af]',
+      silver_ore: 'bg-[#f1f5f9] text-[#475569] ring-1 ring-[#94a3b8]',
       gold_ore: 'bg-[#fef3c7] text-[#b45309]',
     };
     return (
@@ -90,12 +92,14 @@ export const ItemIcon: React.FC<ItemIconProps> = ({
   if (
     resolvedId === 'amethyst_gem' ||
     resolvedId === 'emerald_gem' ||
-    resolvedId === 'diamond_gem'
+    resolvedId === 'diamond_gem' ||
+    resolvedId === 'ancient_relic'
   ) {
     const gemMap: Record<string, string> = {
       amethyst_gem: 'bg-[#f3e8ff] text-[#7e22ce]',
       emerald_gem: 'bg-[#dcfce7] text-[#15803d]',
       diamond_gem: 'bg-[#cffafe] text-[#0891b2]',
+      ancient_relic: 'bg-[#fef3c7] text-[#b45309] ring-1 ring-[#f59e0b]',
     };
     return (
       <span
@@ -107,13 +111,48 @@ export const ItemIcon: React.FC<ItemIconProps> = ({
     );
   }
 
-  if (resolvedId === 'apple') {
+  if (
+    resolvedId === 'apple' ||
+    resolvedId === 'wild_berry' ||
+    resolvedId === 'wild_mushroom' ||
+    resolvedId === 'forest_herb' ||
+    resolvedId === 'winter_herb' ||
+    resolvedId === 'wild_flower' ||
+    resolvedId === 'hardwood' ||
+    resolvedId === 'driftwood' ||
+    resolvedId === 'seashell'
+  ) {
+    const forageMap: Record<string, string> = {
+      apple: 'bg-[#fee2e2] text-[#dc2626]',
+      wild_berry: 'bg-[#fce7f3] text-[#db2777]',
+      wild_mushroom: 'bg-[#ffedd5] text-[#9a3412]',
+      forest_herb: 'bg-[#dcfce7] text-[#15803d]',
+      winter_herb: 'bg-[#e0f2fe] text-[#0284c7]',
+      wild_flower: 'bg-[#fae8ff] text-[#a21caf]',
+      hardwood: 'bg-[#fef3c7] text-[#78350f]',
+      driftwood: 'bg-[#f5f5f4] text-[#57534e]',
+      seashell: 'bg-[#fff1f2] text-[#e11d48]',
+    };
+    const isFlowerOrHerb =
+      resolvedId === 'forest_herb' ||
+      resolvedId === 'winter_herb' ||
+      resolvedId === 'wild_flower';
+    const isWood = resolvedId === 'hardwood' || resolvedId === 'driftwood';
+    const isShell = resolvedId === 'seashell';
     return (
       <span
         style={{ width: size, height: size }}
-        className={`inline-flex items-center justify-center rounded-md bg-[#fee2e2] text-[#dc2626] shrink-0 ${className}`}
+        className={`inline-flex items-center justify-center rounded-md ${forageMap[resolvedId]} shrink-0 ${className}`}
       >
-        <Apple size={Math.round(size * 0.72)} />
+        {isFlowerOrHerb ? (
+          <Flower2 size={Math.round(size * 0.72)} />
+        ) : isWood ? (
+          <Mountain size={Math.round(size * 0.68)} />
+        ) : isShell ? (
+          <Gem size={Math.round(size * 0.68)} />
+        ) : (
+          <Apple size={Math.round(size * 0.72)} />
+        )}
       </span>
     );
   }
@@ -140,7 +179,10 @@ export const ItemIcon: React.FC<ItemIconProps> = ({
     resolvedId === 'strawberry_pie' ||
     resolvedId === 'corn_soup' ||
     resolvedId === 'herb_omelet' ||
-    resolvedId === 'moonflower_tea'
+    resolvedId === 'moonflower_tea' ||
+    resolvedId === 'herbal_salad' ||
+    resolvedId === 'honey_toast' ||
+    resolvedId === 'seafood_skewer'
   ) {
     const isSoup = resolvedId === 'corn_soup' || resolvedId === 'moonflower_tea';
     return (
