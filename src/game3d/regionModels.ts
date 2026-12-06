@@ -121,13 +121,13 @@ export function createRegionBuildingModel(buildingId: string, tex: TextureLibrar
     // Striped bistro awning
     const awning = new THREE.Mesh(
       new THREE.BoxGeometry(5.4, 0.18, 1.35),
-      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.6 })
+      new THREE.MeshStandardMaterial({ map: tex.getStripedAwning('#dc2626', '#fff7ed'), roughness: 0.6 })
     );
     awning.position.set(0, 2.2, 2.85);
     awning.rotation.x = 0.28;
     const trim = new THREE.Mesh(
       new THREE.BoxGeometry(5.42, 0.22, 0.12),
-      new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.65 })
+      new THREE.MeshStandardMaterial({ map: tex.getStripedAwning('#dc2626', '#fff7ed'), roughness: 0.65 })
     );
     trim.position.set(0, 1.98, 3.48);
     // Warm bistro windows + door
@@ -268,28 +268,39 @@ export function createRegionBuildingModel(buildingId: string, tex: TextureLibrar
     chimney.position.set(1.85, 2.4, -1.2);
     group.add(base, body, roof, door, win, chimney);
   } else if (buildingId === 'lighthouse') {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.95, 1.1, 12), stoneMat);
-    base.position.y = 0.55;
-    const creamMat = new THREE.MeshStandardMaterial({ color: '#fffbeb', roughness: 0.7 });
-    const redMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.7 });
-    const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.55, 2.2, 12), creamMat);
-    tier1.position.y = 2.2;
-    const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 1.8, 12), redMat);
-    tier2.position.y = 4.2;
-    const tier3 = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 1.8, 12), creamMat);
-    tier3.position.y = 6.0;
-    const deck = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.25, 0.24, 12), darkWoodMat);
-    deck.position.y = 7.0;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 2.0, 1.15, 14), stoneMat);
+    base.position.y = 0.575;
+    const creamMat = new THREE.MeshStandardMaterial({ color: '#fffbeb', roughness: 0.68 });
+    const redMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.68 });
+    const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.56, 2.2, 14), creamMat);
+    tier1.position.y = 2.22;
+    const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 1.36, 1.8, 14), redMat);
+    tier2.position.y = 4.22;
+    const tier3 = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.16, 1.8, 14), creamMat);
+    tier3.position.y = 6.02;
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.28, 0.24, 14), darkWoodMat);
+    deck.position.y = 7.02;
+    const railRing = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.045, 6, 16), darkWoodMat);
+    railRing.rotation.x = Math.PI / 2;
+    railRing.position.y = 7.46;
+    for (let r = 0; r < 8; r++) {
+      const a = (r / 8) * Math.PI * 2;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.44, 6), darkWoodMat);
+      post.position.set(Math.cos(a) * 1.28, 7.26, Math.sin(a) * 1.28);
+      group.add(post);
+    }
     const lanternGlass = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.78, 0.78, 1.0, 12),
+      new THREE.CylinderGeometry(0.78, 0.78, 1.0, 14),
       new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#facc15', emissiveIntensity: 1.5, roughness: 0.15 })
     );
-    lanternGlass.position.y = 7.6;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.08, 0.95, 12), redMat);
-    cap.position.y = 8.55;
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.45, 0.25), darkWoodMat);
-    door.position.set(0, 0.75, 1.75);
-    group.add(base, tier1, tier2, tier3, deck, lanternGlass, cap, door);
+    lanternGlass.position.y = 7.62;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.1, 0.96, 14), redMat);
+    cap.position.y = 8.56;
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.55, 6), darkWoodMat);
+    spire.position.y = 9.25;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.48, 0.25), darkWoodMat);
+    door.position.set(0, 0.78, 1.78);
+    group.add(base, tier1, tier2, tier3, deck, railRing, lanternGlass, cap, spire, door);
   }
 
   group.traverse((o) => {
@@ -325,15 +336,25 @@ export function createRegionPortalModel(
   });
 
   if (portal.kind === 'mine_entrance') {
-    // Low-poly cliff rock surround inspired by user attachment 1796516965361_0a7c577d.jpg
+    const mossMat = new THREE.MeshStandardMaterial({ color: '#4d7c0f', roughness: 0.88 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.72, roughness: 0.34 });
+    const crystalMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#0284c7',
+      emissiveIntensity: 0.75,
+      roughness: 0.16,
+      metalness: 0.2,
+    });
+
+    // Mossy cliff rock surround
     const rockSpecs: Array<[number, number, number, number, number]> = [
-      [-1.85, 1.5, -0.5, 1.35, 1.4],
-      [1.85, 1.45, -0.5, 1.3, 1.35],
-      [0, 3.05, -0.9, 1.95, 1.15],
-      [-1.2, 2.55, -0.7, 1.1, 1.1],
-      [1.2, 2.5, -0.7, 1.1, 1.1],
-      [-2.1, 0.45, 0.55, 0.65, 0.85],
-      [2.1, 0.45, 0.5, 0.62, 0.85],
+      [-1.85, 1.5, -0.5, 1.38, 1.42],
+      [1.85, 1.45, -0.5, 1.34, 1.38],
+      [0, 3.05, -0.9, 1.98, 1.18],
+      [-1.2, 2.55, -0.7, 1.12, 1.12],
+      [1.2, 2.5, -0.7, 1.12, 1.12],
+      [-2.15, 0.45, 0.55, 0.68, 0.85],
+      [2.15, 0.45, 0.5, 0.65, 0.85],
     ];
     rockSpecs.forEach(([rx, ry, rz, rad, sy], i) => {
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), stoneMat);
@@ -341,6 +362,12 @@ export function createRegionPortalModel(
       rock.scale.set(1.1, sy, 1.0);
       rock.rotation.set(i * 0.4, i * 0.9, 0.2);
       group.add(rock);
+      if (i < 5) {
+        const moss = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.52, 7, 6), mossMat);
+        moss.scale.set(1.2, 0.35, 1.0);
+        moss.position.set(rx, ry + rad * sy * 0.62, rz + 0.15);
+        group.add(moss);
+      }
     });
 
     // Recessed dark tunnel cavity
@@ -364,12 +391,31 @@ export function createRegionPortalModel(
     roofR.position.x = 0.62;
     roofR.rotation.z = -0.38;
 
-    // Wooden plank walkway leading out to the path
+    // Wooden sleepers + steel minecart rails emerging from tunnel
     for (let p = 0; p < 5; p++) {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.1, 0.32), plankMat);
-      plank.position.set(0, 0.05, 0.35 + p * 0.42);
-      group.add(plank);
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 0.18), woodMat);
+      tie.position.set(0, 0.04, 0.22 + p * 0.44);
+      group.add(tie);
     }
+    [-0.42, 0.42].forEach((rx) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 2.2), ironMat);
+      rail.position.set(rx, 0.095, 1.08);
+      group.add(rail);
+    });
+
+    // Flanking glowing blue crystal clusters
+    [
+      [-1.78, 0.68, 0.95, 0.22, -0.25],
+      [-1.55, 0.5, 1.15, 0.16, 0.3],
+      [1.76, 0.66, 0.92, 0.22, 0.25],
+      [1.54, 0.48, 1.12, 0.15, -0.28],
+    ].forEach(([cx, cy, cz, cr, tilt], idx) => {
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(cr, 0), crystalMat);
+      crystal.scale.set(0.75, 2.1, 0.75);
+      crystal.position.set(cx, cy, cz);
+      crystal.rotation.set(0.18, idx * 0.6, tilt);
+      group.add(crystal);
+    });
 
     // Hanging lantern pole on left + glowing lanterns
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.35, 7), woodMat);
@@ -414,29 +460,13 @@ export function createRegionPortalModel(
     group.add(voidBox);
     addSignBoard(group, portal.labelTh, 3.55, tex, 0.35);
   } else if (portal.kind === 'boat_dock') {
-    // Stylized wooden boat moored right beside the dock!
-    const hullMat = new THREE.MeshStandardMaterial({ map: tex.getWood('#92400e'), roughness: 0.72 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.65 });
-    const sailMat = new THREE.MeshStandardMaterial({ color: '#fffbeb', roughness: 0.85, side: THREE.DoubleSide });
-
-    const boat = new THREE.Group();
-    boat.position.set(0, 0.18, 0);
-    const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.48, 2.35, 10), hullMat);
-    hull.rotation.z = Math.PI / 2;
-    hull.scale.set(0.65, 1.0, 1.2);
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 1.15), trimMat);
-    bench.position.y = 0.25;
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.3, 8), woodMat);
-    mast.position.set(0.1, 1.3, 0);
-    const sail = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.45), sailMat);
-    sail.position.set(0.1, 1.45, 0.1);
-    sail.rotation.y = 0.3;
+    const boat = createBoatMesh(tex, true);
+    boat.position.set(0, 0.12, 0);
     const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.85, 8), woodMat);
-    bollard.position.set(-1.1, 0.4, 0.7);
+    bollard.position.set(-1.15, 0.4, 0.72);
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), lanternGlowMat);
-    beacon.position.set(-1.1, 0.92, 0.7);
+    beacon.position.set(-1.15, 0.92, 0.72);
     beacon.name = `portal_${portal.targetMapId}`;
-    boat.add(hull, bench, mast, sail);
     group.add(boat, bollard, beacon);
     addSignBoard(group, portal.labelTh, 2.85, tex, 0);
   } else if (portal.kind === 'ladder_down' || portal.kind === 'ladder_up') {
@@ -519,6 +549,101 @@ export function createRegionPortalModel(
     }
   });
   return group;
+}
+
+export function createBoatMesh(tex: TextureLibrary, withSails = true): THREE.Group {
+  const boat = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({ map: tex.getWood('#8f4a21'), roughness: 0.7 });
+  const trimMat = new THREE.MeshStandardMaterial({ map: tex.getWood('#d49b63'), roughness: 0.72 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: tex.getWood('#5c3419'), roughness: 0.8 });
+  const sailMat = new THREE.MeshStandardMaterial({ color: '#fffbeb', roughness: 0.78, side: THREE.DoubleSide });
+
+  // Pointed curved boat hull silhouette extruded vertically
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(-1.18, -0.44);
+  hullShape.quadraticCurveTo(-0.2, -0.78, 1.38, 0);
+  hullShape.quadraticCurveTo(-0.2, 0.78, -1.18, 0.44);
+  hullShape.quadraticCurveTo(-1.32, 0, -1.18, -0.44);
+
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+    depth: 0.44,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    bevelSize: 0.08,
+    bevelThickness: 0.08,
+  });
+  hullGeo.rotateX(Math.PI / 2);
+  hullGeo.translate(0, 0.24, 0);
+  const hull = new THREE.Mesh(hullGeo, hullMat);
+
+  // Recessed dark plank interior + raised gunwale trim
+  const innerDeck = new THREE.Mesh(hullGeo.clone(), floorMat);
+  innerDeck.scale.set(0.84, 0.4, 0.76);
+  innerDeck.position.set(0.02, 0.16, 0);
+
+  const rimGeo = new THREE.ExtrudeGeometry(hullShape, {
+    depth: 0.08,
+    bevelEnabled: true,
+    bevelSize: 0.04,
+    bevelThickness: 0.03,
+  });
+  rimGeo.rotateX(Math.PI / 2);
+  rimGeo.translate(0, 0.31, 0);
+  const rim = new THREE.Mesh(rimGeo, trimMat);
+  rim.scale.set(1.03, 1.0, 1.03);
+
+  // Two cross-thwart wooden benches
+  [-0.55, 0.28].forEach((bx, idx) => {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, idx === 0 ? 0.92 : 0.88), trimMat);
+    bench.position.set(bx, 0.34, 0);
+    boat.add(bench);
+  });
+
+  if (withSails) {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 2.55, 8), trimMat);
+    mast.position.set(0.12, 1.48, 0);
+    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 1.32, 6), trimMat);
+    boom.rotation.z = Math.PI / 2;
+    boom.position.set(-0.48, 0.85, 0.02);
+
+    const mainSailShape = new THREE.Shape();
+    mainSailShape.moveTo(0, 0);
+    mainSailShape.lineTo(-1.18, 0.05);
+    mainSailShape.quadraticCurveTo(-0.42, 1.15, 0, 1.85);
+    mainSailShape.closePath();
+    const mainSail = new THREE.Mesh(new THREE.ShapeGeometry(mainSailShape), sailMat);
+    mainSail.position.set(0.08, 0.88, 0.02);
+    mainSail.rotation.y = 0.14;
+
+    const jibShape = new THREE.Shape();
+    jibShape.moveTo(0, 0);
+    jibShape.lineTo(1.05, -0.32);
+    jibShape.quadraticCurveTo(0.42, 0.72, 0, 1.55);
+    jibShape.closePath();
+    const jibSail = new THREE.Mesh(new THREE.ShapeGeometry(jibShape), sailMat);
+    jibSail.position.set(0.16, 0.78, -0.02);
+    jibSail.rotation.y = -0.14;
+
+    boat.add(mast, boom, mainSail, jibSail);
+  } else {
+    // Twin resting wooden oars on rowboat
+    [-0.45, 0.45].forEach((oz, idx) => {
+      const oar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 1.35, 6), trimMat);
+      oar.rotation.z = Math.PI / 2;
+      oar.rotation.y = idx === 0 ? 0.12 : -0.12;
+      oar.position.set(-0.1, 0.36, oz);
+      boat.add(oar);
+    });
+  }
+
+  boat.add(hull, innerDeck, rim);
+  boat.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  return boat;
 }
 
 /**

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { RoomState, WorldMapId } from '../game/types';
 import type { TextureLibrary } from './textures';
+import { createTreeModel } from './models';
+import { createBoatMesh, createRegionBuildingModel } from './regionModels';
 
 export interface RegionSceneryResult {
   group: THREE.Group;
@@ -246,15 +248,21 @@ export function buildRegionScenery(
       g.add(base, crystal);
     } else {
       const mat = style === 'wooden' ? darkWoodMat : ironMat;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 2.25, 6), mat);
-      pole.position.y = 1.12;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.08), mat);
-      arm.position.set(0.18, 2.15, 0);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.18, 6), mat);
-      cap.position.set(0.35, 2.14, 0);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 7), lanternMat);
-      bulb.position.set(0.35, 1.98, 0);
-      g.add(pole, arm, cap, bulb);
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.22, 8), stoneMat);
+      plinth.position.y = 0.11;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 0.36, 8), mat);
+      base.position.y = 0.38;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 1.85, 8), mat);
+      pole.position.y = 1.48;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.08, 0.1, 6), mat);
+      collar.position.y = 2.4;
+      const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.32, 6), lanternMat);
+      bulb.position.y = 2.6;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 6), mat);
+      cap.position.y = 2.84;
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), mat);
+      finial.position.y = 2.98;
+      g.add(plinth, base, pole, collar, bulb, cap, finial);
     }
     return addProp(g, tx, ty);
   };
@@ -284,10 +292,18 @@ export function buildRegionScenery(
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 1.04), lightWoodMat);
     back.position.set(-0.74, 0.72, 0);
     [-0.58, 0.58].forEach((wz) => {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.12, 10), darkWoodMat);
-      wheel.rotation.x = Math.PI / 2;
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 6, 14), darkWoodMat);
       wheel.position.set(0.1, 0.36, wz);
-      g.add(wheel);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.12, 8), ironMat);
+      hub.rotation.x = Math.PI / 2;
+      hub.position.set(0.1, 0.36, wz);
+      for (let s = 0; s < 3; s++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.64, 0.04), lightWoodMat);
+        spoke.position.set(0.1, 0.36, wz);
+        spoke.rotation.z = (s * Math.PI) / 3;
+        g.add(spoke);
+      }
+      g.add(wheel, hub);
     });
     const handleL = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.07, 0.07), darkWoodMat);
     handleL.position.set(1.05, 0.48, 0.32);
@@ -299,9 +315,9 @@ export function buildRegionScenery(
       new THREE.MeshStandardMaterial({ color: '#e6c280', roughness: 0.9 })
     );
     sack.scale.set(1.2, 0.85, 0.95);
-    sack.position.set(-0.2, 0.78, -0.12);
+    sack.position.set(-0.22, 0.78, -0.12);
     const crate = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.48), lightWoodMat);
-    crate.position.set(0.25, 0.8, 0.18);
+    crate.position.set(0.28, 0.8, 0.18);
     g.add(bed, sideL, sideR, back, handleL, handleR, sack, crate);
     return addProp(g, tx, ty, rotY, 0, { hx: 0.82, hz: 0.56, maxY: 1.1 });
   };
@@ -596,18 +612,11 @@ export function buildRegionScenery(
   };
 
   const addRowboat = (tx: number, ty: number, rotY = 0.25) => {
-    const g = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.42, 2.15, 10), woodMat);
-    hull.rotation.z = Math.PI / 2;
-    hull.scale.set(0.55, 1.0, 1.22);
-    hull.position.y = 0.05;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, 0.95), lightWoodMat);
-    seat.position.y = 0.22;
-    g.add(hull, seat);
+    const g = createBoatMesh(tex, false);
     g.userData.isBobbing = true;
     g.userData.bobSeed = tx * 1.3 + ty;
     animatedMeshes.push(g);
-    return addProp(g, tx, ty, rotY, -0.02);
+    return addProp(g, tx, ty, rotY, -0.04);
   };
 
   const addOceanBuoy = (tx: number, ty: number) => {
@@ -788,11 +797,160 @@ export function buildRegionScenery(
     addBarrelAndCrates(24.2, 4.4, -0.35);
     addWoodpile(21.6, 14.8, 0.3);
     addBench(10.4, 14.0, Math.PI / 2);
-    addLampPost(14.3, 7.6, 'wooden');
+    addLampPost(14.0, 10.4, 'wooden');
     addLampPost(16.3, 10.4, 'wooden');
     addLampPost(18.4, 6.4, 'iron');
     addLampPost(24.4, 6.4, 'iron');
     addFlowerPlanter(18.4, 11.6);
+
+    // Distant sunlit storybook valley diorama landmarks (strictly outside 28x18 playable farm!)
+    const dioramaGroup = new THREE.Group();
+
+    // 4a. Rolling sunlit distant mountain skyline along northern horizon
+    const mountainMat = new THREE.MeshStandardMaterial({
+      color: '#6b8fae',
+      roughness: 0.92,
+      flatShading: true,
+    });
+    const snowCapMat = new THREE.MeshStandardMaterial({ color: '#eef6fc', roughness: 0.85, flatShading: true });
+    [
+      [-38, -36, 9.5, 16.5],
+      [-22, -39, 11.5, 20.5],
+      [-4, -37, 8.8, 15.0],
+      [14, -40, 12.0, 21.5],
+      [32, -37, 9.2, 16.0],
+    ].forEach(([mx, mz, mr, mh], idx) => {
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 6), mountainMat);
+      peak.position.set(mx, mh * 0.42, mz);
+      peak.rotation.y = idx * 0.55;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.38, mh * 0.34, 6), snowCapMat);
+      cap.position.set(mx, mh * 0.77, mz);
+      cap.rotation.y = idx * 0.55;
+      dioramaGroup.add(peak, cap);
+    });
+
+    // 4b. Cascading mountain cliff waterfall feeding north river source (x=15 -> wx=3.0)
+    const wfX = toWorldX(15.0);
+    const wfZ = -21.8;
+    const cliffMat = new THREE.MeshStandardMaterial({ map: tex.getStone(), color: '#78716c', roughness: 0.92, flatShading: true });
+    [
+      [wfX - 3.6, 3.2, wfZ - 0.8, 3.2, 1.4],
+      [wfX + 3.6, 3.0, wfZ - 0.8, 3.1, 1.35],
+      [wfX, 5.2, wfZ - 2.2, 4.2, 1.15],
+    ].forEach(([rx, ry, rz, rr, sy], i) => {
+      const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(rr, 0), cliffMat);
+      boulder.scale.set(1.25, sy, 0.95);
+      boulder.position.set(rx, ry, rz);
+      boulder.rotation.set(0.2 * i, 0.7 * i, 0);
+      dioramaGroup.add(boulder);
+    });
+    const wfCascade = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 5.4),
+      new THREE.MeshStandardMaterial({
+        color: '#7dd3fc',
+        emissive: '#0284c7',
+        emissiveIntensity: 0.32,
+        transparent: true,
+        opacity: 0.86,
+        side: THREE.DoubleSide,
+      })
+    );
+    wfCascade.position.set(wfX, 2.55, wfZ + 0.4);
+    wfCascade.rotation.x = -0.16;
+    wfCascade.userData.isWaterfall = true;
+    animatedMeshes.push(wfCascade);
+    const wfSplash = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 2.1, 18),
+      new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.6, side: THREE.DoubleSide })
+    );
+    wfSplash.rotation.x = -Math.PI / 2;
+    wfSplash.position.set(wfX, 0.08, wfZ + 1.9);
+    wfSplash.userData.isSplash = true;
+    animatedMeshes.push(wfSplash);
+    dioramaGroup.add(wfCascade, wfSplash);
+
+    // 4c. East-southeast coastal cove vista with turquoise ocean, sandy shore, lighthouse, palms & sailboat
+    const coveWater = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 48),
+      new THREE.MeshStandardMaterial({
+        color: '#1ea7d6',
+        roughness: 0.16,
+        metalness: 0.18,
+        transparent: true,
+        opacity: 0.92,
+      })
+    );
+    coveWater.rotation.x = -Math.PI / 2;
+    coveWater.position.set(55, 0.14, 6);
+    const sandyShore = new THREE.Mesh(
+      new THREE.CircleGeometry(18, 20),
+      new THREE.MeshStandardMaterial({ color: '#ead29c', roughness: 0.88 })
+    );
+    sandyShore.rotation.x = -Math.PI / 2;
+    sandyShore.scale.set(0.75, 1.35, 1);
+    sandyShore.position.set(35, 0.11, 8);
+    const headlandCliff = new THREE.Mesh(new THREE.DodecahedronGeometry(4.2, 0), cliffMat);
+    headlandCliff.scale.set(1.25, 0.85, 1.15);
+    headlandCliff.position.set(43.5, 1.4, -7.5);
+    const coveLighthouse = createRegionBuildingModel('lighthouse', tex);
+    coveLighthouse.position.set(43.5, 3.3, -7.5);
+    coveLighthouse.scale.setScalar(0.92);
+    const coveSailboat = createBoatMesh(tex, true);
+    coveSailboat.position.set(40.5, 0.2, 9.5);
+    coveSailboat.rotation.y = -0.55;
+    coveSailboat.scale.setScalar(1.25);
+    coveSailboat.userData.isBobbing = true;
+    coveSailboat.userData.bobSeed = 4.2;
+    animatedMeshes.push(coveSailboat);
+    const covePier = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.2, 1.5), woodMat);
+    covePier.position.set(35.5, 0.32, 9.5);
+    const covePalm1 = createTreeModel('palm', room.season, tex);
+    covePalm1.position.set(33.2, 0.16, 4.5);
+    covePalm1.rotation.y = 0.7;
+    const covePalm2 = createTreeModel('palm', room.season, tex);
+    covePalm2.position.set(34.2, 0.16, 14.5);
+    covePalm2.rotation.y = -0.9;
+    dioramaGroup.add(coveWater, sandyShore, headlandCliff, coveLighthouse, coveSailboat, covePier, covePalm1, covePalm2);
+
+    // 4d. Sparkling azure crystal outcrops on northern & southeastern scenic ridges
+    const blueCrystalMat = new THREE.MeshStandardMaterial({
+      color: '#38bdf8',
+      emissive: '#0284c7',
+      emissiveIntensity: 0.72,
+      roughness: 0.18,
+      metalness: 0.2,
+    });
+    [
+      [14.5, 0.35, -21.2, 1.25],
+      [32.5, 0.4, 18.2, 1.1],
+    ].forEach(([cx, cy, cz, sc]) => {
+      const cluster = new THREE.Group();
+      cluster.position.set(cx, cy, cz);
+      cluster.scale.setScalar(sc);
+      [
+        [0, 0.75, 0, 0.28, 2.2, 0],
+        [-0.3, 0.48, 0.2, 0.2, 1.8, 0.34],
+        [0.32, 0.52, -0.18, 0.2, 1.85, -0.3],
+      ].forEach(([sx, sy, sz, sr, sh, tilt], idx) => {
+        const sp = new THREE.Mesh(new THREE.OctahedronGeometry(sr, 0), blueCrystalMat);
+        sp.scale.set(0.8, sh, 0.8);
+        sp.position.set(sx, sy, sz);
+        sp.rotation.set(tilt * 0.5, idx * 0.8, tilt);
+        cluster.add(sp);
+      });
+      cluster.userData.baseScale = sc;
+      cluster.userData.isCrystalPulse = true;
+      animatedMeshes.push(cluster);
+      dioramaGroup.add(cluster);
+    });
+
+    dioramaGroup.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    group.add(dioramaGroup);
   } else if (mapId === 'willowbrook') {
     // Lamps & Benches in Town Square (clear of y=9 / x=13 roads and flower beds)
     addLampPost(8.5, 6.5, 'iron');

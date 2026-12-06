@@ -493,7 +493,7 @@ export function getDebrisSprite(type: 'weed' | 'rock', biome: WorldMapId = 'mead
 }
 
 export function getGadgetSprite(type: GadgetType): HTMLCanvasElement | HTMLImageElement {
-  const fileMap: Record<GadgetType, string> = {
+  const fileMap: Record<GadgetType, string | null> = {
     sprinkler: 'gadget_sprinkler.png',
     scarecrow: 'gadget_scarecrow.png',
     greenhouse_bed: 'gadget_greenhouse.png',
@@ -502,9 +502,32 @@ export function getGadgetSprite(type: GadgetType): HTMLCanvasElement | HTMLImage
     hay_bale: 'prop_hay.png',
     flower_bed: 'prop_flowers.png',
     stone_well: 'prop_well.png',
+    lamp_post: 'prop_lamp.png',
+    signpost: 'prop_signpost.png',
+    farm_cart: 'prop_hay_cart.png',
+    bush: 'prop_bush.png',
+    decor_rock: 'prop_rock.png',
+    crystal_cluster: null,
   };
-  const real = loadPng(`${SPRITE_BASE}/${fileMap[type]}`);
-  if (real) return real;
+  const file = fileMap[type];
+  if (file) {
+    const real = loadPng(`${SPRITE_BASE}/${file}`);
+    if (real) return real;
+  }
+  if (type === 'crystal_cluster') {
+    return makeFallbackCanvas(32, 32, (p) => {
+      p.fillStyle = '#475569';
+      p.fillRect(7, 23, 18, 5);
+      p.fillStyle = '#0284c7';
+      p.fillRect(12, 6, 8, 19);
+      p.fillStyle = '#38bdf8';
+      p.fillRect(13, 4, 6, 19);
+      p.fillRect(7, 13, 5, 11);
+      p.fillRect(20, 14, 5, 10);
+      p.fillStyle = '#bae6fd';
+      p.fillRect(14, 6, 2, 13);
+    });
+  }
   return makeFallbackCanvas(32, 32, (p) => {
     p.fillStyle = '#a87543';
     p.fillRect(6, 6, 20, 20);

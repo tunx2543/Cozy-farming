@@ -259,6 +259,12 @@ export const ITEMS: Record<string, ItemDef> = {
   hay_bale: { id: 'hay_bale', nameTh: 'กองฟางทอง', category: 'gadget', buyPrice: 45, sellPrice: 20, shopLevelRequired: 1, gadgetType: 'hay_bale', descriptionTh: 'กองฟางตกแต่งข้างโรงนาและคอกสัตว์' },
   flower_bed: { id: 'flower_bed', nameTh: 'แปลงดอกไม้ประดับ', category: 'gadget', buyPrice: 55, sellPrice: 25, shopLevelRequired: 1, gadgetType: 'flower_bed', descriptionTh: 'ดอกไม้ป่าหลากสี เพิ่มความสดใสให้ฟาร์ม' },
   stone_well: { id: 'stone_well', nameTh: 'บ่อน้ำหินโบราณ', category: 'gadget', buyPrice: 220, sellPrice: 110, shopLevelRequired: 2, gadgetType: 'stone_well', descriptionTh: 'บ่อน้ำหินหลังคาไม้ สำหรับตกแต่งฟาร์ม' },
+  lamp_post: { id: 'lamp_post', nameTh: 'เสาไฟสวนสไตล์ยุโรป', category: 'gadget', buyPrice: 85, sellPrice: 40, shopLevelRequired: 1, gadgetType: 'lamp_post', descriptionTh: 'โคมไฟเหล็กดัดส่องสว่างอบอุ่นรอบฟาร์มและทางเดิน' },
+  signpost: { id: 'signpost', nameTh: 'ป้ายบอกทางไม้โอ๊ค', category: 'gadget', buyPrice: 45, sellPrice: 20, shopLevelRequired: 1, gadgetType: 'signpost', descriptionTh: 'ป้ายไม้บอกทิศทางตกแต่งหน้าแปลงและสะพาน' },
+  farm_cart: { id: 'farm_cart', nameTh: 'เกวียนไม้ฟาร์ม', category: 'gadget', buyPrice: 150, sellPrice: 75, shopLevelRequired: 1, gadgetType: 'farm_cart', descriptionTh: 'รถเข็นไม้บรรทุกลังผลผลิตและกระสอบธัญพืช' },
+  bush: { id: 'bush', nameTh: 'พุ่มไม้เขียวประดับสวน', category: 'gadget', buyPrice: 35, sellPrice: 15, shopLevelRequired: 1, gadgetType: 'bush', descriptionTh: 'พุ่มไม้ใบหนาสีเขียวสด ตกแต่งริมรั้วและทางเดิน' },
+  decor_rock: { id: 'decor_rock', nameTh: 'โขดหินมอสส์ตกแต่ง', category: 'gadget', buyPrice: 40, sellPrice: 18, shopLevelRequired: 1, gadgetType: 'decor_rock', descriptionTh: 'ก้อนหินธรรมชาติประดับขอบสระน้ำและสวนหิน' },
+  crystal_cluster: { id: 'crystal_cluster', nameTh: 'ผลึกคริสตัลสีฟ้าเรืองแสง', category: 'gadget', buyPrice: 240, sellPrice: 120, shopLevelRequired: 2, gadgetType: 'crystal_cluster', descriptionTh: 'กอผลึกคริสตัลสีฟ้าส่องประกายระยิบระยับจากเหมือง' },
 
   // Furniture for House Interior
   furniture_sofa: { id: 'furniture_sofa', nameTh: 'โซฟาไม้อบอุ่น', category: 'furniture', buyPrice: 160, sellPrice: 80, shopLevelRequired: 1, furnitureKind: 'sofa', descriptionTh: 'วางตกแต่งห้องนั่งเล่นในบ้านไร่' },

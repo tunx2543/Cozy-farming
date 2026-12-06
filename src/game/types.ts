@@ -54,7 +54,13 @@ export type GadgetType =
   | 'gate'
   | 'hay_bale'
   | 'flower_bed'
-  | 'stone_well';
+  | 'stone_well'
+  | 'lamp_post'
+  | 'signpost'
+  | 'farm_cart'
+  | 'bush'
+  | 'decor_rock'
+  | 'crystal_cluster';
 
 export type HatStyle =
   | 'straw'

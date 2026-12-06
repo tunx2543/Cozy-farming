@@ -2,7 +2,7 @@ import { MAP_HEIGHT, MAP_WIDTH } from './catalog';
 import type { FarmTile, ForageKind, ForageNode, OreType, Season, WorldMapId } from './types';
 import { getPortalsForMap } from './worldMaps';
 
-export const CURRENT_LAYOUT_VERSION = 3;
+export const CURRENT_LAYOUT_VERSION = 4;
 
 function makeBaseGrid(
   width: number,
@@ -516,6 +516,18 @@ export function buildGreenvaleFarmGrid(
       else if (t.x === 8 && t.y === 12) t.gadget = 'gate';
       else if (t.x === 6 && t.y === 13) t.gadget = 'hay_bale';
       else if ((t.x === 2 && t.y === 5) || (t.x === 19 && t.y === 5)) t.gadget = 'flower_bed';
+      else if (t.x === 14 && t.y === 7) t.gadget = 'signpost';
+      else if ((t.x === 10 && t.y === 14) || (t.x === 16 && t.y === 13)) t.gadget = 'decor_rock';
+      else if (
+        (t.x === 16 && t.y === 6) ||
+        (t.x === 16 && t.y === 11) ||
+        (t.x === 2 && t.y === 11) ||
+        (t.x === 20 && t.y === 5)
+      ) {
+        t.gadget = 'bush';
+      } else if (t.x === 25 && t.y === 3) {
+        t.gadget = 'crystal_cluster';
+      }
     }
   }
 

@@ -93,13 +93,15 @@ export const ItemIcon: React.FC<ItemIconProps> = ({
     resolvedId === 'amethyst_gem' ||
     resolvedId === 'emerald_gem' ||
     resolvedId === 'diamond_gem' ||
-    resolvedId === 'ancient_relic'
+    resolvedId === 'ancient_relic' ||
+    resolvedId === 'crystal_cluster'
   ) {
     const gemMap: Record<string, string> = {
       amethyst_gem: 'bg-[#f3e8ff] text-[#7e22ce]',
       emerald_gem: 'bg-[#dcfce7] text-[#15803d]',
       diamond_gem: 'bg-[#cffafe] text-[#0891b2]',
       ancient_relic: 'bg-[#fef3c7] text-[#b45309] ring-1 ring-[#f59e0b]',
+      crystal_cluster: 'bg-[#dbeafe] text-[#2563eb] ring-1 ring-[#60a5fa]',
     };
     return (
       <span

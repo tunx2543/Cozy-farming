@@ -436,7 +436,15 @@ export function isTileWalkable(
   ) {
     return false;
   }
-  if (resolved.gadget === 'fence' || resolved.gadget === 'stone_well') {
+  if (
+    resolved.gadget === 'fence' ||
+    resolved.gadget === 'stone_well' ||
+    resolved.gadget === 'lamp_post' ||
+    resolved.gadget === 'signpost' ||
+    resolved.gadget === 'farm_cart' ||
+    resolved.gadget === 'decor_rock' ||
+    resolved.gadget === 'crystal_cluster'
+  ) {
     return false;
   }
   if (resolved.forage?.kind === 'treasure_chest') {

@@ -337,7 +337,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.16;
+      renderer.toneMappingExposure = 1.2;
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -356,10 +356,77 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
       const texLib: TextureLibrary = createTextureLibrary(renderer.capabilities.getMaxAnisotropy());
 
-      // Scene & Studio Environment
+      // Scene & Sunlit Storybook Sky Dome
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color('#8ecae6');
-      scene.fog = new THREE.FogExp2('#b9dfd0', 0.0075);
+      scene.background = new THREE.Color('#7ec8ee');
+      scene.fog = new THREE.FogExp2('#cbe8eb', 0.0068);
+
+      const createSkyDomeTexture = () => {
+        const c = document.createElement('canvas');
+        c.width = 1024;
+        c.height = 512;
+        const ctx = c.getContext('2d')!;
+        const grad = ctx.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0.0, '#2e88d8');
+        grad.addColorStop(0.28, '#5eb3ec');
+        grad.addColorStop(0.49, '#bbe6fa');
+        grad.addColorStop(0.58, '#eef9ff');
+        grad.addColorStop(0.75, '#d2eadc');
+        grad.addColorStop(1.0, '#8cc29b');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1024, 512);
+
+        // Soft sunlit cumulus clouds above horizon
+        const drawCloud = (cx: number, cy: number, scale: number) => {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(scale, scale * 0.65);
+          ctx.fillStyle = 'rgba(205, 229, 248, 0.55)';
+          [
+            [-42, 12, 34],
+            [0, 14, 42],
+            [45, 12, 32],
+          ].forEach(([px, py, r]) => {
+            ctx.beginPath();
+            ctx.arc(px, py, r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          [
+            [-44, 4, 32],
+            [-14, -10, 40],
+            [22, -6, 36],
+            [50, 6, 28],
+          ].forEach(([px, py, r]) => {
+            ctx.beginPath();
+            ctx.arc(px, py, r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.restore();
+        };
+        [
+          [110, 195, 1.15],
+          [295, 175, 0.9],
+          [490, 205, 1.35],
+          [715, 182, 1.05],
+          [910, 198, 1.2],
+        ].forEach(([cx, cy, s]) => drawCloud(cx, cy, s));
+
+        const skyTex = new THREE.CanvasTexture(c);
+        skyTex.colorSpace = THREE.SRGBColorSpace;
+        skyTex.needsUpdate = true;
+        return skyTex;
+      };
+      const skyDomeGeo = new THREE.SphereGeometry(148, 28, 16);
+      const skyDomeMat = new THREE.MeshBasicMaterial({
+        map: createSkyDomeTexture(),
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+      });
+      const skyDome = new THREE.Mesh(skyDomeGeo, skyDomeMat);
+      skyDome.position.set(0, -6, 0);
+      scene.add(skyDome);
 
       const supportsPmremEnv =
         !isSoftwareGl &&
@@ -387,10 +454,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       );
 
       // Lighting Rig (Key Sun + Cool Hemisphere Fill + Rim)
-      const hemiLight = new THREE.HemisphereLight('#d8f0ff', '#587b43', 0.92);
+      const hemiLight = new THREE.HemisphereLight('#dcf3ff', '#5d843c', 1.0);
       scene.add(hemiLight);
 
-      const sunLight = new THREE.DirectionalLight('#fff0d2', 2.05);
+      const sunLight = new THREE.DirectionalLight('#fff2d6', 2.2);
       sunLight.position.set(18, 28, 16);
       sunLight.castShadow = !isSoftwareGl;
       sunLight.shadow.mapSize.set(isSoftwareGl ? 512 : 1536, isSoftwareGl ? 512 : 1536);
@@ -406,7 +473,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       scene.add(sunLight);
       scene.add(sunLight.target);
 
-      const rimLight = new THREE.DirectionalLight('#93c5fd', 0.35);
+      const rimLight = new THREE.DirectionalLight('#93c5fd', 0.38);
       rimLight.position.set(-20, 12, -20);
       scene.add(rimLight);
 
@@ -461,6 +528,14 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       const getValleyHillY = (vx: number, vz: number): number => {
         const curMap = propsRef.current.room?.mapId || 'meadow';
         if (curMap === 'suncoast' || curMap === 'starlight_island') return 0;
+        if (curMap === 'meadow' && vx > 29.5 && vz > -14 && vz < 24) {
+          // Coastal headland cliff on north-east shore for lighthouse + low cove basin for sailboat
+          if (vx > 36.5 && vz < -2.5) {
+            return Math.min(2.8, (vx - 36.5) * 0.45);
+          }
+          if (vx > 34.5) return -0.35;
+          return 0.02;
+        }
         const edgeDist = Math.max(0, Math.abs(vx) - 29.5, Math.abs(vz) - 19.5);
         return edgeDist > 0
           ? Math.min(8.5, edgeDist * 0.22 + Math.sin(vx * 0.14) * Math.cos(vz * 0.14) * 1.4)
@@ -534,8 +609,11 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         const angle = (i / outerCount) * Math.PI * 2;
         const radiusX = 36 + (i % 5) * 6.5;
         const radiusZ = 25 + ((i * 3) % 5) * 5.5;
-        const px = Math.cos(angle) * radiusX;
-        const pz = Math.sin(angle) * radiusZ;
+        let px = Math.cos(angle) * radiusX;
+        let pz = Math.sin(angle) * radiusZ;
+        if (px > 30.5 && pz > -14 && pz < 24) {
+          px = -Math.abs(px);
+        }
         const py = Math.max(0, getValleyHillY(px, pz) - 0.15);
         const s = 0.85 + ((i * 17) % 10) * 0.04;
         _scale.set(s, s, s);
@@ -568,8 +646,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       for (let i = 0; i < grassCount; i++) {
         const angle = i * 2.399963;
         const radius = 34 + ((i * 37) % 190) / 10;
-        const px = Math.cos(angle) * radius;
+        let px = Math.cos(angle) * radius;
         const pz = Math.sin(angle) * (radius * 0.66);
+        if (px > 30.5 && pz > -14 && pz < 24) px = -px;
         const py = getValleyHillY(px, pz);
         const scale = 0.55 + ((i * 13) % 10) * 0.07;
         _scale.set(scale, scale, scale);
@@ -593,8 +672,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       for (let i = 0; i < flowerCount; i++) {
         const angle = i * 2.399963 + 0.6;
         const radius = 35 + ((i * 29) % 165) / 10;
-        const px = Math.cos(angle) * radius;
+        let px = Math.cos(angle) * radius;
         const pz = Math.sin(angle) * (radius * 0.66);
+        if (px > 30.5 && pz > -14 && pz < 24) px = -px;
         const py = getValleyHillY(px, pz) + 0.13;
         const scale = 0.55 + ((i * 7) % 8) * 0.08;
         _scale.set(scale, scale, scale);
@@ -617,8 +697,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       for (let i = 0; i < stoneCount; i++) {
         const angle = i * 2.399963 + 1.1;
         const radius = 36 + ((i * 31) % 150) / 10;
-        const px = Math.cos(angle) * radius;
+        let px = Math.cos(angle) * radius;
         const pz = Math.sin(angle) * (radius * 0.66);
+        if (px > 30.5 && pz > -14 && pz < 24) px = -px;
         const py = getValleyHillY(px, pz) + 0.12;
         _scale.set(0.55 + (i % 4) * 0.16, 0.45 + (i % 3) * 0.13, 0.6 + (i % 5) * 0.1);
         _quat.setFromEuler(_euler.set((i % 3) * 0.12, angle, (i % 4) * 0.08));
@@ -1145,6 +1226,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               ? new THREE.MeshStandardMaterial({ color: '#bae6fd', roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.9 })
               : waterMat;
 
+          const bridgeStoneMat = new THREE.MeshStandardMaterial({ map: texLib.getStone(), color: '#a8a29e', roughness: 0.9 });
+          const tileLookup = new Map<string, FarmTile>();
+          room.tiles.forEach((t) => tileLookup.set(`${t.x},${t.y}`, t));
+
           room.tiles.forEach((tile) => {
             const wp = tileToWorld(tile.x, tile.y);
             if (tile.kind === 'plaza') {
@@ -1167,17 +1252,72 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               basin.position.set(wp.x, -0.36, wp.z);
               const waterSurface = new THREE.Mesh(waterSurfGeo, activeWaterMat);
               waterSurface.position.set(wp.x, -0.06, wp.z);
-              const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE_3D + 0.04, 0.16, TILE_SIZE_3D + 0.04), plankMat);
-              bridgeDeck.position.set(wp.x, 0.1, wp.z);
-              bridgeDeck.receiveShadow = true;
-              bridgeDeck.castShadow = true;
-              terrainGroup.add(basin, waterSurface, bridgeDeck);
+
+              // Auto-orient bridge crossing axis: if water neighbors are E/W, bridge runs N-S
+              const eTile = tileLookup.get(`${tile.x + 1},${tile.y}`);
+              const wTile = tileLookup.get(`${tile.x - 1},${tile.y}`);
+              const nTile = tileLookup.get(`${tile.x},${tile.y - 1}`);
+              const sTile = tileLookup.get(`${tile.x},${tile.y + 1}`);
+              const runsNS =
+                (eTile?.kind === 'water' || wTile?.kind === 'water') &&
+                nTile?.kind !== 'water' &&
+                sTile?.kind !== 'water';
+
+              const bridgeGroup = new THREE.Group();
+              bridgeGroup.position.set(wp.x, 0, wp.z);
+              if (runsNS) bridgeGroup.rotation.y = Math.PI / 2;
+
+              // Gently cambered timber planks + stone arch side curbs + wooden railings
+              for (let p = 0; p < 4; p++) {
+                const pxOff = (p - 1.5) * 0.5;
+                const archLift = (1 - Math.abs(p - 1.5) * 0.45) * 0.05;
+                const plank = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, TILE_SIZE_3D + 0.02), plankMat);
+                plank.position.set(pxOff, 0.11 + archLift, 0);
+                plank.castShadow = true;
+                plank.receiveShadow = true;
+                bridgeGroup.add(plank);
+              }
+              [-TILE_SIZE_3D * 0.48, TILE_SIZE_3D * 0.48].forEach((sideZ) => {
+                const stoneSide = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE_3D + 0.04, 0.34, 0.16), bridgeStoneMat);
+                stoneSide.position.set(0, 0.04, sideZ);
+                stoneSide.castShadow = true;
+                stoneSide.receiveShadow = true;
+                const topRail = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE_3D + 0.06, 0.1, 0.12), postMat);
+                topRail.position.set(0, 0.62, sideZ);
+                topRail.castShadow = true;
+                const midRail = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE_3D + 0.04, 0.07, 0.08), plankMat);
+                midRail.position.set(0, 0.4, sideZ);
+                [-0.84, 0.84].forEach((postX) => {
+                  const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.54, 0.14), postMat);
+                  post.position.set(postX, 0.42, sideZ);
+                  post.castShadow = true;
+                  bridgeGroup.add(post);
+                });
+                bridgeGroup.add(stoneSide, topRail, midRail);
+              });
+              terrainGroup.add(basin, waterSurface, bridgeGroup);
             } else if (tile.kind === 'water') {
               const basin = new THREE.Mesh(waterBedGeo, basinMat);
               basin.position.set(wp.x, -0.36, wp.z);
               const waterSurface = new THREE.Mesh(waterSurfGeo, activeWaterMat);
               waterSurface.position.set(wp.x, -0.06, wp.z);
               terrainGroup.add(basin, waterSurface);
+
+              // Riverbank rounded shoreline boulders where water meets meadow grass near bridge/pond
+              if (mapId === 'meadow' && (tile.x + tile.y) % 2 === 0) {
+                const wN = tileLookup.get(`${tile.x - 1},${tile.y}`);
+                const eN = tileLookup.get(`${tile.x + 1},${tile.y}`);
+                if (wN?.kind === 'grass' || eN?.kind === 'grass') {
+                  const side = wN?.kind === 'grass' ? -0.9 : 0.9;
+                  const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), bridgeStoneMat);
+                  boulder.scale.set(1.15, 0.72, 1.0);
+                  boulder.position.set(wp.x + side, 0.02, wp.z + (((tile.x + tile.y) % 3) - 1) * 0.28);
+                  boulder.rotation.set(0.2, tile.y * 0.9, 0.1);
+                  boulder.castShadow = true;
+                  boulder.receiveShadow = true;
+                  terrainGroup.add(boulder);
+                }
+              }
             }
           });
 
@@ -1241,9 +1381,17 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             const isOrchard = tile.fruitReady !== undefined;
             const variant = isOrchard
               ? 'apple'
-              : (tile.x + tile.y) % 5 === 0
-                ? 'pine'
-                : defaultTreeVariant;
+              : mapId === 'meadow'
+                ? (tile.x === 26 && (tile.y === 7 || tile.y === 11)) || (tile.x === 16 && tile.y === 1)
+                  ? 'sakura'
+                  : (tile.x + tile.y) % 4 === 0
+                    ? 'pine'
+                    : (tile.x + tile.y) % 7 === 0
+                      ? 'maple'
+                      : 'oak'
+                : (tile.x + tile.y) % 5 === 0
+                  ? 'pine'
+                  : defaultTreeVariant;
             const tree = createTreeModel(variant, room.season, texLib, false);
             tree.position.set(wp.x, 0, wp.z);
             tree.rotation.y = ((tile.x * 7 + tile.y * 13) % 6) * 0.9;
@@ -1890,6 +2038,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       const updateAtmosphere = (timeOfDay: number, weather: WeatherType, season: Season, delta: number, elapsed: number) => {
         const isInterior = propsRef.current.sceneLocation === 'interior';
         if (isInterior) {
+          skyDome.visible = false;
           _color.set('#1f1510');
           (scene.background as THREE.Color).copy(_color);
           (scene.fog as THREE.FogExp2).color.set('#1f1510');
@@ -1912,6 +2061,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         const px = playerRig.root.position.x;
         const pz = playerRig.root.position.z;
         if (isCave) {
+          skyDome.visible = false;
           const isDeep = curMapId === 'deep_cavern';
           const isAzure = curMapId === 'azure_grotto';
           const isIce = curMapId === 'ice_cavern';
@@ -1963,22 +2113,40 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
                   ? '#d8cef2'
                   : curMapId === 'suncoast' || curMapId === 'starlight_island'
                     ? '#74d7eb'
-                    : '#7cc6eb';
+                    : '#7ec8ee';
         _color.set(daySky);
         if (duskFactor > 0) _color.lerp(_duskColor, duskFactor * 0.48);
         if (nightFactor > 0) _color.lerp(_nightColor, nightFactor * 0.92);
 
         (scene.background as THREE.Color).copy(_color);
         (scene.fog as THREE.FogExp2).color.copy(_color);
-        (scene.fog as THREE.FogExp2).density = weather === 'rainy' || weather === 'storm' ? 0.017 : 0.009;
+        (scene.fog as THREE.FogExp2).density = weather === 'rainy' || weather === 'storm' ? 0.016 : 0.0068;
 
-        sunLight.intensity = THREE.MathUtils.lerp(weather === 'storm' ? 0.8 : 1.65, 0.35, nightFactor);
+        skyDome.visible = nightFactor < 0.85;
+        skyDome.position.set(px * 0.35, -6, pz * 0.35);
+        if (skyDome.visible) {
+          skyDomeMat.color.set(
+            weather === 'rainy' || weather === 'storm'
+              ? '#8fa3b8'
+              : curMapId === 'sakura_ridge'
+                ? '#ffe0ee'
+                : curMapId === 'lavender_vale'
+                  ? '#e6ddff'
+                  : curMapId === 'goldenfield'
+                    ? '#ffebc4'
+                    : '#ffffff'
+          );
+          if (duskFactor > 0) skyDomeMat.color.lerp(_duskColor, duskFactor * 0.45);
+          if (nightFactor > 0) skyDomeMat.color.lerp(_nightColor, nightFactor * 0.9);
+        }
+
+        sunLight.intensity = THREE.MathUtils.lerp(weather === 'storm' ? 0.85 : 2.15, 0.35, nightFactor);
         sunLight.color.set(duskFactor > 0.3 ? '#fbbf24' : nightFactor > 0.5 ? '#818cf8' : '#fff5db');
         sunLight.position.set(px + Math.cos(sunAngle) * 22, 18 + Math.sin(sunAngle) * 10, pz + 16);
         sunLight.target.position.set(px, 0, pz);
 
-        hemiLight.intensity = THREE.MathUtils.lerp(0.75, 0.34, nightFactor);
-        hemiLight.color.set(nightFactor > 0.5 ? '#6366f1' : '#c7ebff');
+        hemiLight.intensity = THREE.MathUtils.lerp(0.95, 0.36, nightFactor);
+        hemiLight.color.set(nightFactor > 0.5 ? '#6366f1' : '#d9f2ff');
 
         // Window night glow
         const glow = nightFactor > 0.25 ? 0.9 : 0.12;
@@ -2923,6 +3091,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           scene.environment.dispose();
           scene.environment = null;
         }
+        skyDomeMat.map?.dispose();
         texLib.dispose();
         renderer.dispose();
         if (renderer.domElement.parentElement === container) {

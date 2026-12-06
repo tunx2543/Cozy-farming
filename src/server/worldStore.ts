@@ -496,7 +496,9 @@ export class WorldStore {
       const isFarmToolGadget = gType === 'sprinkler' || gType === 'scarecrow' || gType === 'greenhouse_bed';
       const validSurface = isFarmToolGadget
         ? tile.kind === 'farmable'
-        : tile.kind === 'grass' || tile.kind === 'farmable' || (gType === 'flower_bed' && tile.kind === 'plaza');
+        : tile.kind === 'grass' ||
+          tile.kind === 'farmable' ||
+          ((gType === 'flower_bed' || gType === 'lamp_post' || gType === 'signpost') && tile.kind === 'plaza');
 
       if (!validSurface || tile.weed || tile.rock || tile.gadget) {
         return {

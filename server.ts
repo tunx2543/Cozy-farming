@@ -20,7 +20,16 @@ import {
 } from './src/game/fashionCatalog';
 import { WorldStore } from './src/server/worldStore';
 
-const PORT = Number(process.env.PORT || 3000);
+function readCliArg(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  return undefined;
+}
+
+const PORT = Number(readCliArg('--port') || process.env.PORT || 3000);
+const HOST = readCliArg('--host') || process.env.HOST || '0.0.0.0';
 const store = new WorldStore();
 
 interface ClientSession {
@@ -372,13 +381,38 @@ async function startServer() {
     }
   }
 
+  let viteInstance: { middlewares: express.RequestHandler; close: () => Promise<void> } | null = null;
+
   if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+    const disableHmr = process.env.DISABLE_HMR === 'true';
+    const vitePromise = (async () => {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: disableHmr ? false : { server, path: '/vite-hmr' },
+          ws: disableHmr ? false : undefined,
+        },
+        appType: 'spa',
+      });
+      viteInstance = vite;
+      return vite;
+    })();
+
+    vitePromise.catch((err) => {
+      console.error('Failed to initialize Vite dev middleware:', err);
+      process.exit(1);
     });
-    app.use(vite.middlewares);
+
+    app.use((req, res, next) => {
+      if (viteInstance) {
+        viteInstance.middlewares(req, res, next);
+        return;
+      }
+      vitePromise
+        .then((vite) => vite.middlewares(req, res, next))
+        .catch(next);
+    });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
@@ -387,9 +421,29 @@ async function startServer() {
     });
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Sunvale Harvest server listening on http://localhost:${PORT}`);
+  server.on('error', (err) => {
+    console.error('HTTP server error:', err);
+    process.exit(1);
   });
+
+  server.listen(PORT, HOST, () => {
+    console.log(`Sunvale Harvest server listening on http://${HOST}:${PORT}`);
+  });
+
+  const shutdown = async () => {
+    wss.close();
+    if (viteInstance) {
+      await viteInstance.close().catch(() => {});
+    }
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 1500).unref();
+  };
+
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start Sunvale Harvest server:', err);
+  process.exit(1);
+});

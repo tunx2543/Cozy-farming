@@ -1437,7 +1437,7 @@ export default function App() {
           ? tile.kind === 'farmable'
           : tile.kind === 'grass' ||
             tile.kind === 'farmable' ||
-            (gType === 'flower_bed' && tile.kind === 'plaza');
+            ((gType === 'flower_bed' || gType === 'lamp_post' || gType === 'signpost') && tile.kind === 'plaza');
         let requestId: string | undefined;
         if (validSurface && !tile.weed && !tile.rock && !tile.gadget && (gType === 'greenhouse_bed' || !tile.crop)) {
           requestId = applyOptimisticTiles(
