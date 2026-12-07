@@ -11,24 +11,6 @@ import { getPaintedBuildingSprite, getPaintedNatureSprite, getPaintedPeopleSheet
 
 const TILE_W = 112;
 const TILE_H = 56;
-const PALETTES: Record<string, { grass: string; path: string; soil: string; water: string; stone: string; edge: string }> = {
-  meadow: { grass: '#8da96b', path: '#c6ad82', soil: '#76583e', water: '#6daeb7', stone: '#898d83', edge: '#587b4c' },
-  willowbrook: { grass: '#9bb47a', path: '#cbb58e', soil: '#765c48', water: '#75b5bb', stone: '#aaa18e', edge: '#66865b' },
-  whisperwood: { grass: '#557b55', path: '#9c8967', soil: '#57483d', water: '#4d9691', stone: '#777e70', edge: '#345b3d' },
-  mountain_pass: { grass: '#87958a', path: '#aaa99b', soil: '#655d54', water: '#6b9fab', stone: '#858c8b', edge: '#626f69' },
-  crystal_cave: { grass: '#626a78', path: '#88869a', soil: '#4d4a5a', water: '#4695ad', stone: '#85849b', edge: '#414858' },
-  azure_grotto: { grass: '#4d7581', path: '#8ba7a8', soil: '#405a66', water: '#31a5c0', stone: '#829eaa', edge: '#304f63' },
-  deep_cavern: { grass: '#615d70', path: '#9b8ca3', soil: '#474354', water: '#49899a', stone: '#9489a0', edge: '#38374d' },
-  suncoast: { grass: '#d4c18e', path: '#e4d3ad', soil: '#987a50', water: '#43a9c4', stone: '#c0b39a', edge: '#ae9665' },
-  starlight_island: { grass: '#d5c38f', path: '#e5d7b1', soil: '#9a8058', water: '#319dbb', stone: '#b8b7a7', edge: '#a88f64' },
-  frostpeak: { grass: '#d2e0df', path: '#eaf0ed', soil: '#8cabb4', water: '#83b7c8', stone: '#a6b6c1', edge: '#9fb7bd' },
-  ice_cavern: { grass: '#a9cbd7', path: '#d9eef1', soil: '#65899d', water: '#62b8d2', stone: '#91b7c5', edge: '#6f98ae' },
-  moonlake: { grass: '#82a98a', path: '#c3bd9c', soil: '#665e50', water: '#4b9eb5', stone: '#9b9e8e', edge: '#577b69' },
-  goldenfield: { grass: '#bca66f', path: '#d6c08b', soil: '#806744', water: '#789c9c', stone: '#9a9079', edge: '#90784f' },
-  sakura_ridge: { grass: '#a3a184', path: '#d6c2ae', soil: '#776454', water: '#78aeb1', stone: '#aaa18f', edge: '#777660' },
-  lavender_vale: { grass: '#9c9bb5', path: '#d0c5dc', soil: '#71677e', water: '#78a9b1', stone: '#a7a0b1', edge: '#74728e' },
-};
-
 const BUILDING_BY_ID: Record<string, PaintedBuildingKind> = {
   farmhouse: 'homestead', storage_shed: 'barn', shop: 'market', blacksmith: 'repair_shop',
   restaurant: 'bakery', clinic: 'clinic', inn: 'cottage', npc_house: 'cottage',
@@ -55,22 +37,6 @@ function seasonNature(mapId: WorldMapId, season: RoomState['season']): PaintedNa
   if (mapId === 'whisperwood') return season === 'autumn' ? 'maple' : season === 'winter' ? 'pine' : 'oak';
   if (mapId === 'goldenfield' || mapId === 'sakura_ridge') return season === 'autumn' ? 'maple' : season === 'winter' ? 'pine' : 'birch';
   return season === 'autumn' ? 'maple' : season === 'winter' ? 'pine' : season === 'summer' ? 'oak' : 'birch';
-}
-
-function drawDiamond(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, edge: string) {
-  ctx.beginPath();
-  ctx.moveTo(x, y - TILE_H / 2);
-  ctx.lineTo(x + TILE_W / 2, y);
-  ctx.lineTo(x, y + TILE_H / 2);
-  ctx.lineTo(x - TILE_W / 2, y);
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.strokeStyle = edge;
-  ctx.globalAlpha = 0.38;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
 }
 
 function actorColor(kind: string) {
@@ -197,7 +163,6 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
         const mapId = room?.mapId || 'meadow';
-        const palette = PALETTES[mapId] || PALETTES.meadow;
         const p = playerPos.current;
         const zoomNow = zoom.current;
         const centerX = w / 2 - (p.x - p.y) * TILE_W / 2 * zoomNow;
@@ -347,7 +312,6 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             const image = images.current?.(sheet.src);
             const row = o.dir === 'up' ? 0 : o.dir === 'left' ? 1 : o.dir === 'right' ? 2 : 3;
             if (image) ctx.drawImage(image, 0, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, q.x - 21 * zoomNow, q.y - 51 * zoomNow, 42 * zoomNow, 51 * zoomNow);
-            else { ctx.fillStyle = o.color || '#6da7d6'; ctx.beginPath(); ctx.arc(q.x, q.y - 17 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill(); }
             ctx.fillStyle = '#fff'; ctx.font = `${10 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(o.name, q.x, q.y - 54 * zoomNow);
           }}));
           actors.push({ x: p.x, y: p.y, kind: 'player', name: current.player.playerName, color: current.player.avatarColor, draw: () => {
