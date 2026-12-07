@@ -60,6 +60,7 @@ jobs:
         run: |
           bunx cap add android
           bunx cap sync android
+          python3 scripts/lock-android-landscape.py
 
       - name: Build debug APK
         run: |
