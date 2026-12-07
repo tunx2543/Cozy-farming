@@ -181,3 +181,22 @@ export function persistWorldSnapshot(snapshot: PersistedWorld): Promise<void> {
 
   return worldPersistenceQueue;
 }
+
+
+export async function verifySupabaseAccessToken(accessToken: string): Promise<string | null> {
+  if (!isSupabasePersistenceConfigured() || !accessToken || accessToken.length > 8192) return null;
+  try {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY!,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return null;
+    const user = await response.json() as { id?: string };
+    return typeof user.id === 'string' && user.id.length > 0 ? user.id : null;
+  } catch {
+    return null;
+  }
+}
