@@ -372,38 +372,6 @@ async function startServer() {
 
   app.post('/api/auth/refresh', refreshSupabaseSession);
 
-  app.post('/api/auth/guest', async (_req, res) => {
-    if (!isSupabasePersistenceConfigured()) {
-      res.status(503).json({ ok: false, code: 'SUPABASE_NOT_CONFIGURED', message: 'ระบบบัญชียังไม่พร้อม กรุณาตั้งค่า Supabase ก่อน' });
-      return;
-    }
-    try {
-      const base = process.env.SUPABASE_URL!.replace(/\/$/, '');
-      const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-      // Supabase Auth anonymous sign-in creates a distinct user UUID for this guest.
-      const upstream = await fetch(base + '/auth/v1/signup', {
-        method: 'POST',
-        headers: { apikey: key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data: { account_type: 'guest' } }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      const payload = await upstream.json() as Record<string, unknown>;
-      if (!upstream.ok) {
-        const message = typeof payload.msg === 'string' ? payload.msg : typeof payload.message === 'string' ? payload.message : 'เข้าเล่นแบบ Guest ไม่สำเร็จ';
-        res.status(upstream.status >= 500 ? 502 : upstream.status).json({ ok: false, message });
-        return;
-      }
-      if (!payload.access_token || !payload.refresh_token) {
-        res.status(502).json({ ok: false, message: 'Supabase ไม่ได้ส่งเซสชัน Guest กลับมา ตรวจสอบการเปิด Anonymous Sign-Ins ใน Supabase Auth' });
-        return;
-      }
-      res.status(200).json({ ...payload, account_type: 'guest' });
-    } catch (error) {
-      console.error('Supabase guest sign-in failed:', error);
-      res.status(502).json({ ok: false, message: 'เชื่อมต่อระบบ Guest ไม่สำเร็จ' });
-    }
-  });
-
   app.post('/api/auth/:mode', async (req, res) => {
     if (!isSupabasePersistenceConfigured()) { res.status(503).json({ ok: false, message: 'ระบบบัญชียังไม่พร้อม' }); return; }
     const mode = req.params.mode;
