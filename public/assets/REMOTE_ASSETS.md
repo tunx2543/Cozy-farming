@@ -28,3 +28,35 @@ The server exposes these fixed, allow-listed same-origin routes. The game loads 
 | `snowy-pine-tree` | Grab3D Snowy Pine Tree | Frostpeak Highlands |
 
 All listed models are published as CC0 assets by Grab3D. The proxy accepts only these fixed asset IDs, validates the GLB magic header, and caches downloaded bytes in memory. GLTF geometry and materials are retained as shared resources across map changes.
+
+
+## Full-world CC0 expansion
+
+The live-world loader now also supports and places additional CC0 models across the farm, village, coast and Sakura garden. All use the same-origin proxy and retain local scene fallbacks.
+
+| Area | Added live-world models |
+|---|---|
+| Greenvale Farm | Apple crate, beehive, chicken feeder, compost bin, corn crib, feed trough, hay bale stack, rabbit hutch, vegetable garden, water trough, weathervane, windpump and wooden fence |
+| Willowbrook Village | Fruit basket, vegetable crate, flower planter, garden lantern, garden gnome, bird bath, potting bench, pergola, string lights, picket fence and hedge row |
+| Suncoast | Stilt house, dry stone wall and duck pond |
+| Sakura Ridge | Japanese bridge, stone lantern, zen garden and bamboo stalks |
+
+Sources: Grab3D Farming Sim Pack (CC0 1.0), Cozy Garden & Backyard Kit (CC0 1.0), Cozy Fruit & Vegetables Kit (CC0 1.0), Cozy Homes Around the World Kit (CC0 1.0), and Cozy Japanese Garden Kit (CC0 1.0). Models are loaded on demand per map; no 286 MB bundle is downloaded at startup.
+
+
+## CC0 nature and biome dressing
+
+A further 20 Grab3D CC0 nature models are now routed and placed by biome: flowering borders on the farm, understory and fallen timber in Whisperwood, rocks and deadwood in the mountain regions, pondside reeds on Starlight Island, and cherry blossoms and garden flowers in Sakura Ridge. Models load only when their map is built.
+
+Source: Grab3D Cozy Isometric Nature Sprites linked 3D models, CC0 1.0.
+
+
+## Underground mines and remaining wild biomes
+
+The asset set now also covers every remaining world-map theme:
+- Moonlake: willow, pond, cattails and reeds
+- Goldenfield: autumn trees, wheat stalks and hay harvest props
+- Lavender Vale: lavender, foxglove, hydrangea and meadow flowers
+- Crystaldeep Mine floors and Frostpeak Ice Cavern: mine entrance, support beams, lamps, rails, loaded cart and floor-specific ore, processing and camp props
+
+Sources: Grab3D Cozy Mining & Resources Kit and Cozy Plants Kit, CC0 1.0. Assets are map-scoped and loaded only for the active scene.
