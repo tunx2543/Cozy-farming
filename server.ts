@@ -93,7 +93,7 @@ async function startServer() {
     'chicken-feeder': 'https://grab3d.com/dl/chicken-feeder/chicken-feeder.glb',
     'compost-bin': 'https://grab3d.com/dl/compost-bin/compost-bin.glb',
     'corn-crib': 'https://grab3d.com/dl/corn-crib/corn-crib.glb',
-    'dry-stone-wall': 'https://grab3d.com/dl/dry-stone-wall/dry-stone-wall.glb',
+    'dry-stone-wall': 'https://grab3d.com/dl/stone-wall/stone-wall.glb',
     'duck-pond': 'https://grab3d.com/dl/duck-pond/duck-pond.glb',
     'egg-basket': 'https://grab3d.com/dl/egg-basket/egg-basket.glb',
     'farm-gate': 'https://grab3d.com/dl/farm-gate/farm-gate.glb',
