@@ -32,6 +32,7 @@ interface TitleScreenProps {
   aura: AuraStyle;
   ownedFashionIds?: string[];
   hasSavedGame: boolean;
+  onOpenAccount?: () => void;
   onChangeName: (name: string) => void;
   onChangeRoom: (room: string) => void;
   onChangeCharacter: (characterId: CharacterId) => void;
@@ -68,6 +69,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   aura,
   ownedFashionIds = DEFAULT_OWNED_FASHION_IDS,
   hasSavedGame,
+  onOpenAccount,
   onChangeName,
   onChangeRoom,
   onChangeCharacter,
@@ -169,6 +171,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="pointer-events-auto flex flex-col items-end gap-1.5 shrink-0">
+          {onOpenAccount && (
+            <button
+              type="button"
+              onClick={onOpenAccount}
+              className="wood-panel rounded-xl px-2.5 py-1.5 text-[11px] font-display font-bold text-[#3f220d] hover:bg-[#fff7d6] flex items-center gap-1.5 shadow-lg cursor-pointer"
+            >
+              <UserCheck className="w-3.5 h-3.5 text-[#15803d]" />
+              <span>บัญชี / เซฟคลาวด์</span>
+            </button>
+          )}
           {onToggleLandscapeFullscreen && (isTouchDevice || isShortLandscape) && (
             <button
               type="button"
