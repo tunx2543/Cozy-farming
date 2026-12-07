@@ -4,6 +4,7 @@ import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import type {
   AccessoryStyle,
+  AnimalKind,
   AuraStyle,
   ChatMessage,
   EyewearStyle,
@@ -44,6 +45,34 @@ interface ClientSession {
 const clients = new Map<WebSocket, ClientSession>();
 const roomChats = new Map<string, ChatMessage[]>();
 const guildChats = new Map<string, ChatMessage[]>();
+
+// Connection-level abuse controls. These reduce accidental flooding but do not
+// replace verified identity or server-authoritative inventory/economy checks.
+const messageWindows = new WeakMap<WebSocket, { startedAt: number; count: number; lastChatAt: number }>();
+const MAX_MESSAGE_BYTES = 8 * 1024;
+const MAX_MESSAGES_PER_SECOND = 30;
+const CHAT_COOLDOWN_MS = 650;
+const MAX_PLAYERS_PER_ROOM = 32;
+const VALID_DIRECTIONS = new Set(['up', 'down', 'left', 'right']);
+const VALID_ACTIONS = new Set([
+  'till', 'water', 'water_wide', 'plant', 'harvest', 'fertilize',
+  'place_gadget', 'clear', 'mine', 'forage', 'harvest_tree',
+  'open_chest', 'expand_farm',
+]);
+const VALID_ANIMAL_ACTIONS = new Set(['pet', 'feed', 'collect']);
+const VALID_ANIMAL_KINDS = new Set<AnimalKind>([
+  'dog', 'cat', 'chicken', 'cow', 'sheep', 'pig', 'duck', 'rabbit', 'horse',
+]);
+
+function safeCoordinate(value: unknown, fallback: number, max: number): number {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(0, Math.min(max, parsed));
+}
+
+function safeHexColor(value: unknown, fallback: string): string {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
+}
 
 function getRoomPlayers(roomId: string): OnlinePlayer[] {
   const list: OnlinePlayer[] = [];
@@ -320,8 +349,39 @@ async function startServer() {
 
   wss.on('connection', (ws) => {
     ws.on('message', (raw) => {
+      const now = Date.now();
+      const payload = Buffer.isBuffer(raw)
+        ? raw
+        : Array.isArray(raw)
+          ? Buffer.concat(raw)
+          : Buffer.from(raw as ArrayBuffer);
+      if (payload.byteLength > MAX_MESSAGE_BYTES) {
+        ws.close(1009, 'Message too large');
+        return;
+      }
+
+      const windowState = messageWindows.get(ws) || {
+        startedAt: now,
+        count: 0,
+        lastChatAt: 0,
+      };
+      if (now - windowState.startedAt >= 1000) {
+        windowState.startedAt = now;
+        windowState.count = 0;
+      }
+      windowState.count += 1;
+      messageWindows.set(ws, windowState);
+      if (windowState.count > MAX_MESSAGES_PER_SECOND) {
+        ws.close(1008, 'Rate limit exceeded');
+        return;
+      }
+
       try {
-        const msg = JSON.parse(raw.toString());
+        const msg = JSON.parse(payload.toString('utf8'));
+        if (msg?.type === 'chat_message') {
+          if (now - windowState.lastChatAt < CHAT_COOLDOWN_MS) return;
+          windowState.lastChatAt = now;
+        }
         handleWsMessage(ws, msg);
       } catch (err) {
         console.warn('Invalid WS message:', err);
@@ -345,10 +405,15 @@ async function startServer() {
 
     if (msg.type === 'join_room') {
       const roomId = String(msg.roomId || 'sunvale-1').trim().slice(0, 32) || 'sunvale-1';
-      const playerId = String(msg.playerId || `p_${Date.now()}`);
-      const playerName = String(msg.playerName || 'ชาวไร่').trim().slice(0, 24) || 'ชาวไร่';
-      const color = String(msg.color || '#d97706');
-      const hatColor = String(msg.hatColor || '#f59e0b');
+      const playerId = String(msg.playerId || `p_${Date.now()}`).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || `p_${Date.now()}`;
+      const playerName = String(msg.playerName || 'ชาวไร่').replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, 24) || 'ชาวไร่';
+      const roomOccupancy = [...clients.values()].filter((client) => client.roomId === roomId && client.ws !== ws).length;
+      if (roomOccupancy >= MAX_PLAYERS_PER_ROOM) {
+        ws.send(JSON.stringify({ type: 'join_error', messageTh: 'ห้องนี้มีผู้เล่นครบแล้ว กรุณาเลือกห้องอื่น' }));
+        return;
+      }
+      const color = safeHexColor(msg.color, '#d97706');
+      const hatColor = safeHexColor(msg.hatColor, '#f59e0b');
       const hatStyle: HatStyle = VALID_HAT_STYLES.has(msg.hatStyle) ? msg.hatStyle : 'straw';
       const outfitStyle: OutfitStyle = VALID_OUTFIT_STYLES.has(msg.outfitStyle) ? msg.outfitStyle : 'overalls';
       const accessory: AccessoryStyle = VALID_ACCESSORY_STYLES.has(msg.accessory) ? msg.accessory : 'none';
@@ -360,8 +425,8 @@ async function startServer() {
         id: playerId,
         name: playerName,
         roomId,
-        x: typeof msg.x === 'number' ? msg.x : 8,
-        y: typeof msg.y === 'number' ? msg.y : 8,
+        x: safeCoordinate(msg.x, 8, 27),
+        y: safeCoordinate(msg.y, 8, 17),
         dir: 'down',
         color,
         hatColor,
@@ -400,9 +465,11 @@ async function startServer() {
     if (!session) return;
 
     if (msg.type === 'player_move') {
-      session.player.x = Number(msg.x ?? session.player.x);
-      session.player.y = Number(msg.y ?? session.player.y);
-      session.player.dir = msg.dir || session.player.dir;
+      session.player.x = safeCoordinate(msg.x, session.player.x, 27);
+      session.player.y = safeCoordinate(msg.y, session.player.y, 17);
+      if (typeof msg.dir === 'string' && VALID_DIRECTIONS.has(msg.dir)) {
+        session.player.dir = msg.dir as OnlinePlayer['dir'];
+      }
       if (typeof msg.color === 'string') session.player.color = msg.color;
       if (VALID_HAT_STYLES.has(msg.hatStyle)) {
         session.player.hatStyle = msg.hatStyle;
@@ -435,11 +502,16 @@ async function startServer() {
     }
 
     if (msg.type === 'farm_action') {
+      if (typeof msg.action !== 'string' || !VALID_ACTIONS.has(msg.action)) return;
+      const tx = Number(msg.tx);
+      const ty = Number(msg.ty);
+      if (!Number.isInteger(tx) || !Number.isInteger(ty) || tx < 0 || tx >= 28 || ty < 0 || ty >= 18) return;
+      const itemId = typeof msg.itemId === 'string' ? msg.itemId.slice(0, 64) : undefined;
       const res = store.applyTileAction(session.roomId, {
-        action: msg.action,
-        tx: Number(msg.tx),
-        ty: Number(msg.ty),
-        itemId: msg.itemId,
+        action: msg.action as Parameters<WorldStore['applyTileAction']>[1]['action'],
+        tx,
+        ty,
+        itemId,
       });
 
       ws.send(
@@ -461,7 +533,8 @@ async function startServer() {
     }
 
     if (msg.type === 'animal_action') {
-      const res = store.applyAnimalAction(session.roomId, String(msg.animalId), msg.action);
+      if (typeof msg.action !== 'string' || !VALID_ANIMAL_ACTIONS.has(msg.action) || typeof msg.animalId !== 'string' || msg.animalId.length > 80) return;
+      const res = store.applyAnimalAction(session.roomId, msg.animalId, msg.action as 'pet' | 'feed' | 'collect');
       ws.send(
         JSON.stringify({
           type: 'animal_action_result',
@@ -479,7 +552,8 @@ async function startServer() {
     }
 
     if (msg.type === 'buy_animal') {
-      const animal = store.addAnimal(session.roomId, msg.kind);
+      if (typeof msg.kind !== 'string' || !VALID_ANIMAL_KINDS.has(msg.kind as AnimalKind)) return;
+      const animal = store.addAnimal(session.roomId, msg.kind as AnimalKind);
       broadcastToRoom(session.roomId, {
         type: 'animal_added',
         animal,
