@@ -274,23 +274,6 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               const gadgetImage = images.current?.(gadgetSprite);
               if (gadgetImage) ctx.drawImage(gadgetImage, pt.x - 23 * zoomNow, pt.y - 49 * zoomNow, 46 * zoomNow, 49 * zoomNow);
             }
-            if (tile.kind === 'tree' || tile.gadget === 'bush' || tile.gadget === 'decor_rock') {
-              const src = tile.gadget === 'decor_rock'
-                ? '/assets/sprites/prop_rock.png'
-                : getRegionTreeSprite(mapId as WorldMapId, room.season);
-              const img = src ? images.current?.(src) : null;
-              if (img) ctx.drawImage(img, pt.x - 43 * zoomNow, pt.y - 104 * zoomNow, 86 * zoomNow, 112 * zoomNow);
-            }
-            if (tile.kind === 'building' && tile.buildingId) {
-              const building = BUILDING_BY_ID[tile.buildingId] || 'cottage';
-              const painted = images.current?.(getPaintedBuildingSprite(building));
-              const legacyBuilding = tile.buildingId === 'farmhouse' ? 'farmhouse'
-                : tile.buildingId === 'storage_shed' || tile.buildingId === 'barn' ? 'barn'
-                  : tile.buildingId === 'shop' || tile.buildingId === 'guild_market' ? 'shop' : '';
-              const legacy = legacyBuilding ? images.current?.(`/assets/sprites/building_${legacyBuilding}.png`) : null;
-              const buildingImage = painted || legacy;
-              if (buildingImage) ctx.drawImage(buildingImage, pt.x - 62 * zoomNow, pt.y - 112 * zoomNow, 124 * zoomNow, 120 * zoomNow);
-            }
             if (tile.ore || tile.rock || tile.forage) {
               const nodeSprite = tile.rock || tile.ore
                 ? '/assets/sprites/prop_rock.png'
@@ -303,6 +286,34 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           }
 
           const actors: Array<{ x: number; y: number; kind: string; name: string; color: string; draw: () => void }> = [];
+          // Large scenery shares the same depth queue as characters. Its anchor is
+          // the foot of the sprite, so a player can pass behind a tree/building.
+          room.tiles.forEach(tile => {
+            if (tile.kind !== 'tree' && tile.gadget !== 'bush' && tile.gadget !== 'decor_rock' && !(tile.kind === 'building' && tile.buildingId)) return;
+            const ax = tile.x + 0.5;
+            const ay = tile.y + 0.88;
+            actors.push({ x: ax, y: ay, kind: tile.kind === 'building' ? 'building' : 'scenery', name: '', color: '', draw: () => {
+              const q = project(ax, ay);
+              if (tile.kind === 'building' && tile.buildingId) {
+                const building = BUILDING_BY_ID[tile.buildingId] || 'cottage';
+                const painted = images.current?.(getPaintedBuildingSprite(building));
+                const legacyBuilding = tile.buildingId === 'farmhouse' ? 'farmhouse'
+                  : tile.buildingId === 'storage_shed' || tile.buildingId === 'barn' ? 'barn'
+                    : tile.buildingId === 'shop' || tile.buildingId === 'guild_market' ? 'shop' : '';
+                const legacy = legacyBuilding ? images.current?.(`/assets/sprites/building_${legacyBuilding}.png`) : null;
+                const sprite = painted || legacy;
+                if (sprite) ctx.drawImage(sprite, q.x - 62 * zoomNow, q.y - 112 * zoomNow, 124 * zoomNow, 120 * zoomNow);
+                return;
+              }
+              const src = tile.gadget === 'decor_rock'
+                ? '/assets/sprites/prop_rock.png'
+                : tile.kind === 'tree'
+                  ? getRegionTreeSprite(mapId as WorldMapId, room.season)
+                  : '/assets/sprites/prop_bush.png';
+              const sprite = images.current?.(src);
+              if (sprite) ctx.drawImage(sprite, q.x - 43 * zoomNow, q.y - 104 * zoomNow, 86 * zoomNow, 112 * zoomNow);
+            }});
+          });
           room.animals.forEach((animal: AnimalEntity) => actors.push({ x: animal.x, y: animal.y, kind: 'animal', name: animal.nameTh, color: actorColor(animal.kind), draw: () => {
             const q = project(animal.x + 0.5, animal.y + 0.5);
             const animalArt = ANIMAL_SPRITE_MAP[animal.kind];
