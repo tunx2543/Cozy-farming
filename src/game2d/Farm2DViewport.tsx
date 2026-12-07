@@ -334,8 +334,24 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           ctx.fillStyle = '#8b694d'; ctx.fillRect(w * .18, h * .12, w * .64, h * .72);
           ctx.fillStyle = '#d2b68b'; ctx.fillRect(w * .2, h * .16, w * .6, h * .66);
           ctx.strokeStyle = '#6e4b35'; ctx.lineWidth = 8; ctx.strokeRect(w * .2, h * .16, w * .6, h * .66);
-          ctx.fillStyle = '#8c5e42'; ctx.fillRect(w * .42, h * .62, w * .16, h * .18);
           ctx.fillStyle = '#fff0d4'; ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('บ้านไร่', w / 2, h * .28);
+          const furniture = [
+            { id: 'bed', x: w * .28, y: h * .35, label: 'เตียงนอน', color: '#9a6d83' },
+            { id: 'stove', x: w * .62, y: h * .35, label: 'เตา', color: '#77716b' },
+            { id: 'storage_chest', x: w * .28, y: h * .57, label: 'หีบเก็บของ', color: '#9b7044' },
+            { id: 'service_station', x: w * .62, y: h * .57, label: 'โต๊ะทำงาน', color: '#8a6448' },
+          ] as const;
+          furniture.forEach(item => {
+            ctx.fillStyle = item.color;
+            ctx.fillRect(item.x - 27, item.y - 18, 54, 36);
+            ctx.strokeStyle = 'rgba(65,45,30,.7)'; ctx.lineWidth = 2;
+            ctx.strokeRect(item.x - 27, item.y - 18, 54, 36);
+            ctx.fillStyle = '#fff7e8'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(item.label, item.x, item.y + 34);
+          });
+          ctx.fillStyle = '#8c5e42'; ctx.fillRect(w * .42, h * .68, w * .16, h * .12);
+          ctx.fillStyle = '#fff7e8'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('ประตูออก', w * .5, h * .84);
         }
 
         if (now - lastSync.current > 140) {
@@ -363,6 +379,20 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         return;
       }
       const rect = canvas.getBoundingClientRect();
+      if (propsRef.current.sceneLocation === 'interior') {
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const zones = [
+          { id: 'bed' as const, x: rect.width * .28, y: rect.height * .35 },
+          { id: 'stove' as const, x: rect.width * .62, y: rect.height * .35 },
+          { id: 'storage_chest' as const, x: rect.width * .28, y: rect.height * .57 },
+          { id: 'service_station' as const, x: rect.width * .62, y: rect.height * .57 },
+          { id: 'exit_door' as const, x: rect.width * .5, y: rect.height * .74 },
+        ];
+        const target = zones.find(zone => Math.abs(x - zone.x) <= 42 && Math.abs(y - zone.y) <= 42);
+        if (target) propsRef.current.onInteriorInteract(target.id, propsRef.current.interiorKind);
+        return;
+      }
       const p = playerPos.current;
       const zoomNow = zoom.current;
       const x = (event.clientX - rect.left - rect.width / 2) / zoomNow / (TILE_W / 2) + p.x - p.y;
