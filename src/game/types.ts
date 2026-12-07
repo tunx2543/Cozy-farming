@@ -279,6 +279,8 @@ export interface OnlinePlayer {
   eyewear?: EyewearStyle;
   aura?: AuraStyle;
   characterId?: CharacterId;
+  isMayor?: boolean;
+  title?: string;
   lastAction?: string;
   lastActionAt?: number;
   chatBubble?: string;
