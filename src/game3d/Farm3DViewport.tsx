@@ -1467,6 +1467,57 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('tulip', 10.0, 15.5, 0.44, 0, treesGroup);
             placeRemoteAsset('daisy-patch', 12.0, 15.5, 0.45, 0, treesGroup);
             placeRemoteAsset('fern', 22.0, 15.5, 0.8, 0, treesGroup);
+          } else if (mapId === 'moonlake') {
+            // Moonlake shoreline: willow canopy, pond edge and reeds.
+            placeRemoteAsset('willow-tree', 5.0, 5.0, 6.8, 0.2, treesGroup);
+            placeRemoteAsset('pond', 14.0, 12.0, 0.85, 0, buildingsGroup);
+            placeRemoteAsset('cattail', 17.0, 12.0, 1.52, 0, treesGroup);
+            placeRemoteAsset('common-reed', 10.0, 14.0, 1.8, 0, treesGroup);
+            placeRemoteAsset('small-rock-set', 22.0, 14.0, 0.17, 0, treesGroup);
+            placeRemoteAsset('daisy-patch', 8.0, 15.0, 0.45, 0, treesGroup);
+          } else if (mapId === 'goldenfield') {
+            // Amber harvest meadow with autumn canopy and wheat-field accents.
+            placeRemoteAsset('autumn-tree', 5.0, 4.0, 6.37, 0.15, treesGroup);
+            placeRemoteAsset('autumn-tree', 23.0, 4.0, 6.37, -0.2, treesGroup);
+            placeRemoteAsset('wheat-stalks', 9.0, 10.0, 1.8, 0, treesGroup);
+            placeRemoteAsset('wheat-stalks', 12.0, 10.0, 1.8, 0.1, treesGroup);
+            placeRemoteAsset('hay-bale-stack', 18.0, 14.0, 1.1, 0, buildingsGroup);
+            placeRemoteAsset('round-hay-bale', 21.0, 14.5, 1.51, 0.4, buildingsGroup);
+            placeRemoteAsset('rose', 25.0, 15.0, 0.8, 0, treesGroup);
+          } else if (mapId === 'lavender_vale') {
+            // Lavender valley: flowering shrubs and meadow flowers.
+            placeRemoteAsset('lavender-bush', 5.0, 5.0, 0.57, 0, treesGroup);
+            placeRemoteAsset('lavender-bush', 8.0, 6.0, 0.57, 0.1, treesGroup);
+            placeRemoteAsset('lavender-bush', 11.0, 5.5, 0.57, -0.1, treesGroup);
+            placeRemoteAsset('foxglove', 16.0, 8.0, 1.4, 0, treesGroup);
+            placeRemoteAsset('hydrangea-bush', 22.0, 5.0, 1.5, 0, treesGroup);
+            placeRemoteAsset('tulip', 18.0, 14.0, 0.44, 0, treesGroup);
+            placeRemoteAsset('daisy-patch', 21.0, 14.0, 0.45, 0, treesGroup);
+          } else if (isCaveMapId(mapId)) {
+            // Mine structures, rails, lamps and ore deposits vary by underground floor.
+            placeRemoteAsset('mine-entrance-tunnel', 14.0, 3.0, 4.8, 0, buildingsGroup);
+            placeRemoteAsset('mine-support-beams', 6.0, 7.0, 2.6, 0, buildingsGroup);
+            placeRemoteAsset('mine-support-beams', 22.0, 7.0, 2.6, 0, buildingsGroup);
+            placeRemoteAsset('mine-lantern-post', 8.0, 11.0, 2.0, 0, buildingsGroup);
+            placeRemoteAsset('mine-lantern-post', 20.0, 11.0, 2.0, 0, buildingsGroup);
+            placeRemoteAsset('mine-rail-straight', 14.0, 14.0, 0.35, 0, buildingsGroup);
+            placeRemoteAsset('loaded-mine-cart', 16.0, 14.0, 1.35, 0, buildingsGroup);
+            if (mapId === 'crystal_cave') {
+              placeRemoteAsset('copper-ore-boulder', 5.0, 15.0, 1.5, 0, treesGroup);
+              placeRemoteAsset('iron-ore-boulder', 24.0, 15.0, 1.5, 0, treesGroup);
+            } else if (mapId === 'azure_grotto') {
+              placeRemoteAsset('crystal-ore-boulder', 5.0, 15.0, 1.4, 0, treesGroup);
+              placeRemoteAsset('iron-ore-boulder', 24.0, 15.0, 1.5, 0, treesGroup);
+            } else if (mapId === 'deep_cavern') {
+              placeRemoteAsset('gold-ore-boulder', 5.0, 15.0, 1.5, 0, treesGroup);
+              placeRemoteAsset('ore-crate', 22.0, 14.0, 1.4, 0, buildingsGroup);
+              placeRemoteAsset('cozy-smelting-furnace', 8.0, 4.0, 2.3, 0, buildingsGroup);
+              placeRemoteAsset('ore-storage-silo', 24.0, 4.0, 2.5, 0, buildingsGroup);
+            } else if (mapId === 'ice_cavern') {
+              placeRemoteAsset('crystal-ore-boulder', 5.0, 15.0, 1.4, 0, treesGroup);
+              placeRemoteAsset('ore-crusher', 24.0, 4.0, 2.2, 0, buildingsGroup);
+              placeRemoteAsset('mining-camp-tent', 8.0, 4.0, 2.4, 0, buildingsGroup);
+            }
           }
 
           // Render tile surfaces cleanly per region (plaza, farmable pads, bridges, paths, water)
