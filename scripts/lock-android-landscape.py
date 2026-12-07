@@ -10,7 +10,7 @@ if not manifest.is_file():
     sys.exit(1)
 
 source = manifest.read_text(encoding="utf-8")
-pattern = re.compile(r'<activity\\b(?=[^>]*android:name="\\.MainActivity")[^>]*>', re.DOTALL)
+pattern = re.compile(r'<activity\b(?=[^>]*android:name="\.MainActivity")[^>]*>', re.DOTALL)
 match = pattern.search(source)
 if not match:
     print("Could not locate the Capacitor .MainActivity declaration.", file=sys.stderr)
