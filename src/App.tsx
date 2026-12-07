@@ -693,6 +693,9 @@ export default function App() {
             }
           } else if (msg.type === 'employment_result') {
             showToast(msg.messageTh || (msg.ok ? 'ดำเนินการสำเร็จ' : 'ดำเนินการไม่สำเร็จ'));
+          } else if (msg.type === 'employment_hired') {
+            if (typeof msg.roomId === 'string' && msg.roomId) setRoomId(msg.roomId);
+            showToast('ได้รับจ้างงานแล้ว กำลังเข้าฟาร์มผู้ว่าจ้าง');
           } else if (msg.type === 'employment_refund') {
             const amount = Math.max(0, Math.floor(Number(msg.amount) || 0));
             setPlayer((prev) => ({ ...prev, gold: prev.gold + amount }));
