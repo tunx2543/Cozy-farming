@@ -372,7 +372,10 @@ export default function App() {
 
   useEffect(() => {
     const syncAuthToken = () => {
-      try { setAuthToken(localStorage.getItem(CLOUD_TOKEN_KEY) || ''); } catch { setAuthToken(''); }
+      let nextToken = '';
+      try { nextToken = localStorage.getItem(CLOUD_TOKEN_KEY) || ''; } catch { nextToken = ''; }
+      setAuthToken(nextToken);
+      if (!nextToken) setScreenState('title');
     };
     window.addEventListener('cozy-auth-changed', syncAuthToken);
     return () => window.removeEventListener('cozy-auth-changed', syncAuthToken);
@@ -494,6 +497,9 @@ export default function App() {
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === 'auth_success') {
+            if (typeof msg.playerId === 'string') {
+              setPlayer((prev) => ({ ...prev, playerId: msg.playerId }));
+            }
             ws.send(JSON.stringify({
               type: 'join_room',
               roomId,
@@ -515,6 +521,7 @@ export default function App() {
           } else if (msg.type === 'auth_error') {
             try { localStorage.removeItem(CLOUD_TOKEN_KEY); } catch { /* ignore */ }
             setAuthToken('');
+            setScreenState('title');
             setActiveModal({ type: 'settings' });
             showToast('เซสชันหมดอายุหรือไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่');
           } else if (msg.type === 'player_joined') {
