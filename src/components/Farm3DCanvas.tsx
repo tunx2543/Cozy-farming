@@ -135,7 +135,7 @@ export const Farm3DCanvas:React.FC<Farm3DCanvasProps>=({room,player,onlinePlayer
       const stemH=.20+stage*.18;
       for(const side of [-1,1]){const d:number[]=[];segment(d,[x+.5,.04,z+.5],[x+.5+side*.10,.04+stemH,z+.5],.075,.075);calls.push({data:d,color:leaf});}
       draw(x+.5,.08+stemH,z+.5,.09,.10,.09);submit([.35,.66,.29]);
-      if(stage>=2){const fruit=cropId==='tomato'?[.86,.19,.12]:cropId==='strawberry'?[.90,.22,.30]:cropId==='pumpkin'?[.96,.53,.12]:cropId==='corn'?[.94,.76,.22]:cropId==='moonflower'?[.94,.82,.36]:[.91,.89,.78];draw(x+.5,.10+stemH,z+.5,.19,.19,.19);submit(fruit);}
+      if(stage>=2){const fruit:V3=cropId==='tomato'?[.86,.19,.12]:cropId==='strawberry'?[.90,.22,.30]:cropId==='pumpkin'?[.96,.53,.12]:cropId==='corn'?[.94,.76,.22]:cropId==='moonflower'?[.94,.82,.36]:[.91,.89,.78];draw(x+.5,.10+stemH,z+.5,.19,.19,.19);submit(fruit);}
       if(cropId==='corn'&&stage>=1){draw(x+.5,.10+stemH*.6,z+.5,.11,stemH,.11);submit([.27,.48,.16]);}
       if(t.crop.wilted){draw(x+.5,.12+stemH,z+.5,.22,.06,.22);submit([.57,.43,.23]);}
     }
