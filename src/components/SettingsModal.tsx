@@ -68,15 +68,22 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
     try {
       const response = await fetch('/api/auth/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), password }) });
       const data = await response.json();
-      if (!response.ok || !data.access_token) throw new Error(data.message || 'เข้าสู่ระบบไม่สำเร็จ');
+      if (!response.ok) throw new Error(data.message || 'สมัครหรือเข้าสู่ระบบไม่สำเร็จ');
+
+      // Supabase returns a successful user object without a session when email confirmation is required.
+      // Treat that as a successful signup, not as a failed login.
+      if (mode === 'signup' && !data.access_token) {
+        setMessage('สมัครบัญชีสำเร็จแล้ว · กรุณายืนยันอีเมลจากกล่องจดหมาย แล้วกลับมาเข้าสู่ระบบ');
+        return;
+      }
+      if (!data.access_token) throw new Error(data.message || 'เข้าสู่ระบบไม่สำเร็จ');
+
       localStorage.setItem(CLOUD_TOKEN_KEY, data.access_token);
       if (data.refresh_token) localStorage.setItem(CLOUD_REFRESH_TOKEN_KEY, data.refresh_token);
       window.dispatchEvent(new Event('cozy-auth-changed'));
       setToken(data.access_token);
-      setMessage(mode === 'signup' ? 'สมัครสำเร็จ · ตรวจอีเมลหากระบบขอให้ยืนยัน แล้วจึงเข้าสู่ระบบ' : 'เข้าสู่ระบบแล้ว · ตรวจสอบเซฟบนคลาวด์');
-      if (mode === 'signup') setMessage('สมัครบัญชีแล้ว · หากระบบเปิดยืนยันอีเมล ให้ยืนยันก่อนเข้าสู่ระบบ');
-      if (mode === 'signup') { localStorage.removeItem(CLOUD_TOKEN_KEY); localStorage.removeItem(CLOUD_REFRESH_TOKEN_KEY); window.dispatchEvent(new Event('cozy-auth-changed')); setToken(''); }
-      else await checkCloud(data.access_token);
+      setMessage(mode === 'signup' ? 'สมัครและเข้าสู่ระบบแล้ว · กำลังตรวจสอบเซฟคลาวด์' : 'เข้าสู่ระบบแล้ว · ตรวจสอบเซฟบนคลาวด์');
+      await checkCloud(data.access_token);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'เกิดข้อผิดพลาด'); }
     finally { setBusy(false); }
   };
