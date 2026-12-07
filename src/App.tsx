@@ -116,6 +116,7 @@ import {
   Farm3DViewport,
   type Farm3DViewportHandle,
 } from './game3d/Farm3DViewport';
+import { Farm2DViewport } from './game2d/Farm2DViewport';
 
 type ActiveModal =
   | null
@@ -286,6 +287,8 @@ function createPreviewRoom(roomId: string): RoomState {
 }
 
 export default function App() {
+  const use2DRenderer = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('renderer') === '2d';
+  const ActiveFarmViewport = use2DRenderer ? Farm2DViewport : Farm3DViewport;
   const initialAutostart =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('autostart') === '1';
@@ -2159,7 +2162,7 @@ export default function App() {
       )}
 
       {/* Real-time 3D Three.js World Canvas (always live, powers both Title & Gameplay) */}
-      <Farm3DViewport
+      <ActiveFarmViewport
         ref={viewportRef}
         mode={screenState === 'title' ? 'title' : 'playing'}
         sceneLocation={sceneLocation}
