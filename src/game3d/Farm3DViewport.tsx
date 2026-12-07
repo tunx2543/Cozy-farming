@@ -656,8 +656,28 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       valleyGroundGeo.computeVertexNormals();
       const valleyGroundMat = new THREE.MeshStandardMaterial({
         map: texLib.getGrass('spring', 'meadow'),
-        roughness: 0.92,
+        roughness: 0.94,
+        normalScale: new THREE.Vector2(0.32, 0.32),
       });
+      let terrainPbrRevision = 0;
+      const getBiomeGroundSurface = (mapId: WorldMapId): 'grass' | 'forest' | 'sand' | 'rock' | 'cave' | 'autumn' => {
+        if (isCaveMapId(mapId)) return 'cave';
+        if (mapId === 'suncoast' || mapId === 'starlight_island' || mapId === 'frostpeak') return 'sand';
+        if (mapId === 'mountain_pass') return 'rock';
+        if (mapId === 'whisperwood' || mapId === 'moonlake') return 'forest';
+        if (mapId === 'goldenfield') return 'autumn';
+        return 'grass';
+      };
+      const getBiomeGroundTint = (mapId: WorldMapId) => {
+        if (mapId === 'frostpeak') return '#e8f3fb';
+        if (mapId === 'goldenfield') return '#d9b96d';
+        if (mapId === 'sakura_ridge') return '#e4efda';
+        if (mapId === 'lavender_vale') return '#d9d1e7';
+        if (mapId === 'crystal_cave') return '#b8a9c9';
+        if (mapId === 'azure_grotto' || mapId === 'ice_cavern') return '#a8d6e8';
+        if (mapId === 'deep_cavern') return '#a6c9b5';
+        return '#ffffff';
+      };
       const valleyGround = new THREE.Mesh(valleyGroundGeo, valleyGroundMat);
       valleyGround.receiveShadow = true;
       exteriorGroup.add(valleyGround);
@@ -1327,8 +1347,22 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         const terrainSig = `${room.roomId}:${mapId}:${room.season}:${room.expandedFarmUnlocked ? 1 : 0}`;
         if (terrainSig !== lastTerrainSig) {
           lastTerrainSig = terrainSig;
+          const pbrRevision = ++terrainPbrRevision;
           valleyGroundMat.map = texLib.getGrass(room.season, mapId);
+          valleyGroundMat.normalMap = null;
+          valleyGroundMat.color.set('#ffffff');
           valleyGroundMat.needsUpdate = true;
+          texLib.loadPbrSurface(getBiomeGroundSurface(mapId)).then(({ map, normalMap }) => {
+            if (pbrRevision !== terrainPbrRevision) return;
+            map.repeat.set(38, 38);
+            normalMap.repeat.set(38, 38);
+            valleyGroundMat.map = map;
+            valleyGroundMat.normalMap = normalMap;
+            valleyGroundMat.color.set(getBiomeGroundTint(mapId));
+            valleyGroundMat.needsUpdate = true;
+          }).catch((error) => {
+            console.warn('[terrain] PBR ground texture unavailable; keeping local fallback', error);
+          });
           rebuildValleyElevation(room.tiles);
 
           const isCoastal = mapId === 'suncoast' || mapId === 'starlight_island';
@@ -1579,6 +1613,23 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               : mapId === 'frostpeak'
                 ? new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.86 })
                 : pathMat;
+
+          const pathSurface: 'grass' | 'forest' | 'sand' | 'rock' | 'cave' | 'dirt' | 'autumn' =
+            isCave ? 'cave' : isCoastal || mapId === 'frostpeak' ? 'sand' : mapId === 'mountain_pass' ? 'rock' : mapId === 'whisperwood' || mapId === 'moonlake' ? 'forest' : mapId === 'goldenfield' ? 'autumn' : 'dirt';
+          texLib.loadPbrSurface(pathSurface).then(({ map, normalMap }) => {
+            if (pbrRevision !== terrainPbrRevision) return;
+            map.repeat.set(2.2, 2.2);
+            normalMap.repeat.set(2.2, 2.2);
+            activePathMat.map = map;
+            activePathMat.normalMap = normalMap;
+            activePathMat.normalScale.set(0.24, 0.24);
+            if (isCoastal) activePathMat.color.set('#ead29c');
+            else if (mapId === 'frostpeak') activePathMat.color.set('#e8f3fb');
+            else if (mapId === 'goldenfield') activePathMat.color.set('#d9b96d');
+            activePathMat.needsUpdate = true;
+          }).catch((error) => {
+            console.warn('[terrain] PBR path texture unavailable; keeping local fallback', error);
+          });
 
           const farmPadMat = new THREE.MeshStandardMaterial({
             color: room.season === 'winter' ? '#cbd5e1' : '#7ea84c',
