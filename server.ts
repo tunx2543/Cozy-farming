@@ -739,6 +739,14 @@ async function startServer() {
       return;
     }
 
+    if (msg.type === 'employment_cancel') {
+      const result = store.cancelEmploymentJob(String(msg.jobId || ''), session.playerId);
+      if (result.ok && result.refund > 0) ws.send(JSON.stringify({ type: 'employment_refund', jobId: msg.jobId, amount: result.refund }));
+      ws.send(JSON.stringify({ type: 'employment_result', ok: result.ok, messageTh: result.messageTh || 'ยกเลิกประกาศและคืนเงินสำรองแล้ว' }));
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      return;
+    }
+
     if (msg.type === 'employment_decide') {
       const result = store.decideEmploymentApplicant(String(msg.jobId || ''), session.playerId, String(msg.applicantId || ''), msg.accept === true);
       ws.send(JSON.stringify({ type: 'employment_result', ...result, messageTh: result.messageTh || (msg.accept ? 'รับเข้าทำงานแล้ว' : 'ปฏิเสธใบสมัครแล้ว') }));
