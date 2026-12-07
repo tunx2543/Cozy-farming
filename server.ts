@@ -749,6 +749,10 @@ async function startServer() {
 
     if (msg.type === 'employment_decide') {
       const result = store.decideEmploymentApplicant(String(msg.jobId || ''), session.playerId, String(msg.applicantId || ''), msg.accept === true);
+      if (result.ok && msg.accept === true && result.job) {
+        const hiredSession = [...clients.values()].find((c) => c.playerId === String(msg.applicantId));
+        hiredSession?.ws.send(JSON.stringify({ type: 'employment_hired', roomId: result.job.roomId, jobTitle: result.job.title }));
+      }
       ws.send(JSON.stringify({ type: 'employment_result', ...result, messageTh: result.messageTh || (msg.accept ? 'รับเข้าทำงานแล้ว' : 'ปฏิเสธใบสมัครแล้ว') }));
       broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
       return;
