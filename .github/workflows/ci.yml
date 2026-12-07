@@ -30,3 +30,17 @@ jobs:
         run: bun run build
       - name: Verify build output
         run: test -s dist/index.html
+      - name: Verify same-origin Farm Stand GLB proxy
+        run: |
+          PORT=4179 HOST=127.0.0.1 NODE_ENV=production bun run start > /tmp/cozy-farming-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4179/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4179/api/health
+          curl -fsS --max-time 60 http://127.0.0.1:4179/api/assets/farm-stand.glb -o /tmp/farm-stand.glb
+          test -s /tmp/farm-stand.glb
+          test "$(head -c 4 /tmp/farm-stand.glb)" = "glTF"
+          echo "Farm Stand GLB proxy returned a valid GLB file ($(wc -c < /tmp/farm-stand.glb) bytes)."

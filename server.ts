@@ -77,6 +77,47 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '256kb' }));
 
+  // Same-origin proxy for the CC0 Farm Stand model. Grab3D serves the GLB
+  // without Access-Control-Allow-Origin, so browsers cannot load it directly.
+  // Whitelist the exact upstream asset; never accept an arbitrary URL here.
+  let farmStandAssetCache: Buffer | null = null;
+  let farmStandAssetLoad: Promise<Buffer> | null = null;
+  app.get('/api/assets/farm-stand.glb', async (_req, res) => {
+    try {
+      if (!farmStandAssetCache) {
+        farmStandAssetLoad ??= fetch('https://grab3d.com/dl/farm-stand/farm-stand.glb', {
+          signal: AbortSignal.timeout(45_000),
+          headers: { Accept: 'model/gltf-binary, application/octet-stream;q=0.9, */*;q=0.8' },
+        })
+          .then(async (upstream) => {
+            if (!upstream.ok) throw new Error(`Grab3D returned HTTP ${upstream.status}`);
+            const contentType = upstream.headers.get('content-type') || '';
+            if (!contentType.includes('model/gltf-binary') && !contentType.includes('application/octet-stream')) {
+              throw new Error(`Unexpected Farm Stand content type: ${contentType || 'missing'}`);
+            }
+            const bytes = Buffer.from(await upstream.arrayBuffer());
+            if (bytes.length < 12 || bytes.subarray(0, 4).toString('ascii') !== 'glTF') {
+              throw new Error('Grab3D response is not a valid GLB file');
+            }
+            farmStandAssetCache = bytes;
+            return bytes;
+          })
+          .catch((error) => {
+            farmStandAssetLoad = null;
+            throw error;
+          });
+        await farmStandAssetLoad;
+      }
+      res.setHeader('Content-Type', 'model/gltf-binary');
+      res.setHeader('Content-Length', String(farmStandAssetCache!.length));
+      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.status(200).send(farmStandAssetCache);
+    } catch (error) {
+      console.error('Farm Stand GLB proxy failed:', error);
+      res.status(502).json({ ok: false, message: 'โหลดโมเดลฟาร์มไม่สำเร็จ' });
+    }
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, connectedPlayers: clients.size });
   });
