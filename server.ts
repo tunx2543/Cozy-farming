@@ -20,7 +20,7 @@ import {
   VALID_OUTFIT_STYLES,
 } from './src/game/fashionCatalog';
 import { WorldStore } from './src/server/worldStore';
-import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave } from './src/server/supabaseStore';
+import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot } from './src/server/supabaseStore';
 
 function readCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -103,6 +103,28 @@ function broadcastAll(msg: unknown) {
 }
 
 async function startServer() {
+  if (isSupabasePersistenceConfigured()) {
+    try {
+      const remoteSnapshot = await loadWorldSnapshot();
+      if (remoteSnapshot) {
+        store.hydrateFromPersistence(remoteSnapshot);
+        console.log('Loaded shared farm world from Supabase.');
+      } else {
+        console.log('No shared world found in Supabase; preserving and seeding the existing local world.');
+      }
+      store.setPersistenceHandler((snapshot) => {
+        void persistWorldSnapshot(snapshot).catch((error) => {
+          console.error('Could not persist shared farm world:', error);
+        });
+      });
+      // Write the merged snapshot once so local seed rooms are also available to every instance.
+      await persistWorldSnapshot(store.getPersistenceSnapshot());
+    } catch (error) {
+      // Never overwrite a possibly healthy remote world when its initial read fails.
+      console.error('Supabase world bootstrap failed; continuing with local fallback only:', error);
+    }
+  }
+
   const app = express();
   app.use(express.json({ limit: '256kb' }));
 

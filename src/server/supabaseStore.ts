@@ -1,4 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
+import type { RoomState, GuildData, MarketListing } from '../game/types';
+import type { PersistedWorld } from './worldStore';
 
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, '');
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -108,4 +110,73 @@ export async function writePlayerSave(req: Request, res: Response) {
   } catch {
     res.status(502).json({ ok: false, code: 'SAVE_WRITE_FAILED' });
   }
+}
+
+
+let worldPersistenceQueue: Promise<void> = Promise.resolve();
+
+export async function loadWorldSnapshot(): Promise<Partial<PersistedWorld> | null> {
+  if (!isSupabasePersistenceConfigured()) return null;
+
+  const [roomRows, globalRows] = await Promise.all([
+    supabaseRequest('world_rooms?select=room_id,room_data&order=room_id.asc') as Promise<Array<{ room_id: string; room_data: RoomState }>>,
+    supabaseRequest('world_state?state_key=eq.global&select=state_data&limit=1') as Promise<Array<{ state_data: { guilds?: GuildData[]; market?: MarketListing[] } }>>,
+  ]);
+
+  const rooms: Record<string, RoomState> = {};
+  for (const row of roomRows || []) {
+    if (row?.room_id && row.room_data && Array.isArray(row.room_data.tiles)) {
+      rooms[row.room_id] = row.room_data;
+    }
+  }
+
+  const global = globalRows?.[0]?.state_data;
+  if (Object.keys(rooms).length === 0 && !global) return null;
+
+  return {
+    rooms,
+    guilds: Array.isArray(global?.guilds) ? global.guilds : undefined,
+    market: Array.isArray(global?.market) ? global.market : undefined,
+  };
+}
+
+export function persistWorldSnapshot(snapshot: PersistedWorld): Promise<void> {
+  if (!isSupabasePersistenceConfigured()) return Promise.resolve();
+
+  // Serialize writes so a slower earlier save cannot overwrite a newer snapshot.
+  worldPersistenceQueue = worldPersistenceQueue.then(async () => {
+    const entries = Object.entries(snapshot.rooms);
+    for (let offset = 0; offset < entries.length; offset += 20) {
+      const batch = entries.slice(offset, offset + 20).map(([roomId, room]) => ({
+        room_id: roomId,
+        map_id: room.mapId || 'meadow',
+        room_data: room,
+        revision: Date.now(),
+        updated_at: new Date().toISOString(),
+      }));
+      await supabaseRequest('world_rooms?on_conflict=room_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify(batch),
+      });
+    }
+
+    await supabaseRequest('world_state?on_conflict=state_key', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        state_key: 'global',
+        state_data: { guilds: snapshot.guilds, market: snapshot.market },
+        revision: Date.now(),
+        updated_at: new Date().toISOString(),
+      }),
+    });
+  }).catch((error) => {
+    console.error('Supabase world persistence failed:', error);
+    // Keep the queue usable after a transient failure; a later game mutation retries.
+    worldPersistenceQueue = Promise.resolve();
+    throw error;
+  });
+
+  return worldPersistenceQueue;
 }
