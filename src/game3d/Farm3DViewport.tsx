@@ -3071,7 +3071,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           contextLost = true;
           return;
         }
-        grassWind.value = elapsed;\n        renderer.render(scene, camera);
+        grassWind.value = elapsed;
+        renderer.render(scene, camera);
 
         if (isSoftwareGl) {
           afterDraw(stepFrame);
