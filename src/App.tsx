@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getGameWebSocketUrl, resolveGameApiUrl } from './platform/nativeRuntime';
 import {
   Backpack,
   BriefcaseBusiness,
@@ -495,8 +496,7 @@ export default function App() {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const connect = () => {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      const ws = new WebSocket(getGameWebSocketUrl());
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -538,7 +538,7 @@ export default function App() {
               })();
               if (refreshToken) {
                 try {
-                  const response = await fetch('/api/auth/refresh', {
+                  const response = await fetch(resolveGameApiUrl('/api/auth/refresh'), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ refreshToken }),
