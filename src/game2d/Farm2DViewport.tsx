@@ -3,6 +3,7 @@ import type { AnimalEntity, RoomState, WorldMapId } from '../game/types';
 import { CROPS, VILLAGERS } from '../game/catalog';
 import { isTileWalkable } from '../game/rules';
 import { getPortalsForMap } from '../game/worldMaps';
+import { createInitialNpcStates, isNpcPresentInMap, updateNpcMovement } from '../game3d/npcSchedule';
 import type { Farm3DViewportProps, Farm3DViewportHandle } from '../game3d/Farm3DViewport';
 import { getRegionSceneArt } from './regionSceneAssets';
 import { getPaintedBuildingSprite, getPaintedNatureSprite, getPaintedPeopleSheet, type PaintedBuildingKind, type PaintedNatureKind } from './zuujisCatalog';
@@ -82,6 +83,7 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
     const propsRef = useRef(props);
     propsRef.current = props;
     const playerPos = useRef({ x: 7.5, y: 8.5, dir: 'down' as 'down' | 'up' | 'left' | 'right' });
+    const npcStates = useRef(createInitialNpcStates());
     const keys = useRef(new Set<string>());
     const joystick = useRef({ x: 0, y: 0 });
     const zoom = useRef(props.cameraZoom || 1);
@@ -233,6 +235,11 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         }
 
         if (room) {
+          npcStates.current.forEach(npc => {
+            if (isNpcPresentInMap(npc.id, mapId as WorldMapId)) {
+              updateNpcMovement(npc, room.tiles, room.width, room.height, current.timeOfDay, room.weather, dt, mapId as WorldMapId);
+            }
+          });
           const tiles = [...room.tiles].sort((a, b) => a.x + a.y - (b.x + b.y) || a.x - b.x);
           for (const tile of tiles) {
             const pt = project(tile.x + 0.5, tile.y + 0.5);
@@ -284,14 +291,19 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             ctx.fillStyle = actorColor(animal.kind); ctx.beginPath(); ctx.ellipse(q.x, q.y - 8 * zoomNow, 14 * zoomNow, 10 * zoomNow, 0, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q.x + 5 * zoomNow, q.y - 12 * zoomNow, 2.5 * zoomNow, 0, Math.PI * 2); ctx.fill();
           }}));
-          (mapId === 'willowbrook' ? Object.values(VILLAGERS) : []).forEach(v => actors.push({ x: v.homeX, y: v.homeY, kind: 'npc', name: v.nameTh, color: '#d98e74', draw: () => {
-            const q = project(v.homeX + 0.5, v.homeY + 0.5);
-            const sheet = getPaintedPeopleSheet('walk');
-            const image = images.current?.(sheet.src);
-            if (image) ctx.drawImage(image, 0, 3 * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, q.x - 21 * zoomNow, q.y - 51 * zoomNow, 42 * zoomNow, 51 * zoomNow);
-            else { ctx.fillStyle = '#d98e74'; ctx.beginPath(); ctx.arc(q.x, q.y - 17 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill(); }
-            ctx.fillStyle = '#fff7e8'; ctx.font = `${10 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(v.nameTh, q.x, q.y - 54 * zoomNow);
-          }}));
+          npcStates.current.filter(npc => isNpcPresentInMap(npc.id, mapId as WorldMapId)).forEach(npc => {
+            const villager = VILLAGERS[npc.id];
+            if (!villager) return;
+            actors.push({ x: npc.x, y: npc.y, kind: 'npc', name: villager.nameTh, color: '#d98e74', draw: () => {
+              const q = project(npc.x, npc.y);
+              const sheet = getPaintedPeopleSheet(npc.state === 'work' ? 'work' : 'walk');
+              const image = images.current?.(sheet.src);
+              const row = npc.dirAngle < -1.1 ? 1 : npc.dirAngle > 1.1 ? 2 : npc.dirAngle < 0 ? 0 : 3;
+              if (image) ctx.drawImage(image, 0, Math.min(row, sheet.rows - 1) * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, q.x - 21 * zoomNow, q.y - 51 * zoomNow, 42 * zoomNow, 51 * zoomNow);
+              else { ctx.fillStyle = '#d98e74'; ctx.beginPath(); ctx.arc(q.x, q.y - 17 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill(); }
+              ctx.fillStyle = '#fff7e8'; ctx.font = `${10 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(villager.nameTh, q.x, q.y - 54 * zoomNow);
+            }});
+          });
           current.onlinePlayers.forEach(o => actors.push({ x: o.x, y: o.y, kind: 'online', name: o.name, color: o.color, draw: () => {
             const q = project(o.x, o.y);
             const sheet = getPaintedPeopleSheet('walk');
@@ -407,8 +419,12 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       const gy = Math.floor((y - x) / 2);
       const animal = room.animals.find(a => Math.abs(a.x - gx) <= 1 && Math.abs(a.y - gy) <= 1);
       if (animal) { propsRef.current.onAnimalInteract(animal); return; }
-      const villager = Object.values(VILLAGERS).find(v => Math.abs(v.homeX - gx) <= 1 && Math.abs(v.homeY - gy) <= 1);
-      if (villager) { propsRef.current.onVillagerInteract(villager.id); return; }
+      const villager = npcStates.current.find(npc =>
+        isNpcPresentInMap(npc.id, room.mapId || 'meadow') &&
+        Math.hypot(npc.x - (gx + 0.5), npc.y - (gy + 0.5)) <= 1.5 &&
+        Math.hypot(npc.x - playerPos.current.x, npc.y - playerPos.current.y) <= 3.6
+      );
+      if (villager) { propsRef.current.onVillagerInteract(villager.id, villager.activityLabelTh); return; }
       const portal = getPortalsForMap(room.mapId || 'meadow').find(v => Math.abs(v.tx - gx) <= 1 && Math.abs(v.ty - gy) <= 1);
       if (portal) { propsRef.current.onPortalTravel(portal); return; }
       const tile = room.tiles.find(t => t.x === gx && t.y === gy);
