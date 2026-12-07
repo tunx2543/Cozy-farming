@@ -63,3 +63,19 @@ Sources: Grab3D Cozy Mining & Resources Kit and Cozy Plants Kit, CC0 1.0. Assets
 
 
 All remaining allow-listed models are now placed in-world as well: the farm uses an egg basket, gate, grain bin and rain barrel; Lavender Vale receives a garden arbor, trellis and hedge. The Farm Stand remains loaded by its existing dedicated scene loader.
+
+
+## Photorealistic biome ground materials
+
+The active 3D terrain now loads lightweight 1K CC0 PBR color + OpenGL normal maps through a same-origin allow-listed image proxy. The existing locally generated textures remain the immediate fallback if a remote texture is unavailable.
+
+| Biome surface | PBR material | Source |
+|---|---|---|
+| Farm, village, Sakura and Lavender grasslands | Turf grass color + normal | ambientCG Grass 004 derivative hosted in the RCForge scenery asset pack (CC0) |
+| Whisperwood and Moonlake | Mud Forest | Poly Haven, CC0, mirrored by zuujis-cc0 |
+| Suncoast, Starlight Island and snowy Frostpeak | Park Sand (Frostpeak uses a cool snow tint) | Poly Haven, CC0, mirrored by zuujis-cc0 |
+| Mountain Pass | Rocky Terrain 02 | Poly Haven, CC0, mirrored by zuujis-cc0 |
+| Underground caves | Rock Ground 02 | Poly Haven, CC0, mirrored by zuujis-cc0 |
+| Dirt paths and Goldenfield paths | Park Dirt / Red Laterite Soil Stones | Poly Haven, CC0, mirrored by zuujis-cc0 |
+
+Textures are loaded only for the active region, use 1K JPEG maps, and keep a procedural local fallback. The proxy accepts fixed texture IDs only, validates JPEG signatures and caps each response at 6 MB.

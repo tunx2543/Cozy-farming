@@ -3,6 +3,7 @@ import type { Season, WorldMapId } from '../game/types';
 
 export interface TextureLibrary {
   getGrass(season: Season, mapId: WorldMapId): THREE.CanvasTexture;
+  loadPbrSurface(surface: 'grass' | 'forest' | 'sand' | 'rock' | 'cave' | 'dirt' | 'autumn'): Promise<{ map: THREE.Texture; normalMap: THREE.Texture }>;
   getDirtPath(): THREE.CanvasTexture;
   getPlazaCobble(): THREE.CanvasTexture;
   getSoil(watered: boolean): THREE.CanvasTexture;
@@ -30,6 +31,9 @@ function seededRand(seed: number) {
 
 export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
   const cache = new Map<string, THREE.CanvasTexture>();
+  const pbrTextures = new Set<THREE.Texture>();
+  const pbrPromises = new Map<string, Promise<{ map: THREE.Texture; normalMap: THREE.Texture }>>();
+  const pbrLoader = new THREE.TextureLoader();
   const aniso = Math.min(8, Math.max(1, maxAnisotropy));
 
   function makeCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -196,6 +200,38 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
       }
 
       return register(key, c, true, 14, 14);
+    },
+
+    loadPbrSurface(surface: 'grass' | 'forest' | 'sand' | 'rock' | 'cave' | 'dirt' | 'autumn') {
+      const ids: Record<typeof surface, { color: string; normal: string }> = {
+        grass: { color: 'grass-color', normal: 'grass-normal' },
+        forest: { color: 'forest-color', normal: 'forest-normal' },
+        sand: { color: 'sand-color', normal: 'sand-normal' },
+        rock: { color: 'rock-color', normal: 'rock-normal' },
+        cave: { color: 'cave-color', normal: 'cave-normal' },
+        dirt: { color: 'dirt-color', normal: 'dirt-normal' },
+        autumn: { color: 'autumn-color', normal: 'autumn-normal' },
+      };
+      let pending = pbrPromises.get(surface);
+      if (!pending) {
+        const loadTexture = async (id: string, isColor: boolean) => {
+          const texture = await pbrLoader.loadAsync(`/api/terrain-textures/${id}.jpg`);
+          texture.wrapS = THREE.RepeatWrapping;
+          texture.wrapT = THREE.RepeatWrapping;
+          texture.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+          texture.anisotropy = aniso;
+          texture.needsUpdate = true;
+          pbrTextures.add(texture);
+          return texture;
+        };
+        pending = Promise.all([
+          loadTexture(ids[surface].color, true),
+          loadTexture(ids[surface].normal, false),
+        ]).then(([map, normalMap]) => ({ map, normalMap }));
+        pbrPromises.set(surface, pending);
+        pending.catch(() => pbrPromises.delete(surface));
+      }
+      return pending;
     },
 
     getDirtPath() {
@@ -583,6 +619,9 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
       for (const tex of cache.values()) {
         tex.dispose();
       }
+      for (const tex of pbrTextures) tex.dispose();
+      pbrTextures.clear();
+      pbrPromises.clear();
       cache.clear();
     },
   };
