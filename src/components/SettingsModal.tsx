@@ -91,28 +91,21 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
     finally { setBusy(false); }
   };
 
-  const continueAsGuest = async () => {
-    setBusy(true);
+  const continueAsGuest = () => {
     try {
-      const response = await fetch('/api/auth/guest', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      const data = await response.json();
-      if (!response.ok || !data.access_token) throw new Error(data.message || 'เข้าเล่นแบบ Guest ไม่สำเร็จ');
-      localStorage.setItem(CLOUD_TOKEN_KEY, data.access_token);
-      if (data.refresh_token) localStorage.setItem(CLOUD_REFRESH_TOKEN_KEY, data.refresh_token);
+      let guestId = localStorage.getItem('cozy_farming_guest_id_v1');
+      if (!guestId) {
+        guestId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+        localStorage.setItem('cozy_farming_guest_id_v1', guestId);
+      }
       localStorage.setItem('cozy_farming_account_type_v1', 'guest');
       window.dispatchEvent(new Event('cozy-auth-changed'));
-      setToken(data.access_token);
       setAccountType('guest');
-      setMessage('เข้าเล่นแบบ Guest สำเร็จ · บัญชีนี้มีเซฟคลาวด์แยกของตัวเอง');
-      await checkCloud(data.access_token);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'เข้าเล่นแบบ Guest ไม่สำเร็จ');
-    } finally {
-      setBusy(false);
+      setMessage(`เข้าเล่นแบบ Guest แล้ว · รหัสผู้เล่น ${guestId.slice(0, 8)} · เซฟในอุปกรณ์นี้`);
+    } catch {
+      setMessage('เบราว์เซอร์ไม่อนุญาตให้บันทึกข้อมูลในเครื่อง');
     }
   };
 
@@ -157,12 +150,13 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
   return <section className="p-4 rounded-xl bg-[#e8f3e4] border-2 border-[#73966a] space-y-3">
     <div className="flex items-center justify-between gap-2"><h3 className="font-display font-bold text-sm text-[#24432b]">บัญชีและเซฟข้ามอุปกรณ์</h3><span className="text-[10px] font-bold text-[#386641]">SUPABASE CLOUD</span></div>
     {!token ? <>
-      <p className="text-[11px] text-[#38533a]">เลือกเข้าเล่นทันทีแบบ Guest หรือใช้บัญชีอีเมลเพื่อย้ายเซฟข้ามอุปกรณ์ · เซฟเครื่องเดิมจะไม่ถูกลบ</p>\n      <button disabled={busy} onClick={()=>void continueAsGuest()} className="w-full rounded-lg bg-[#d97706] text-white py-2.5 text-sm font-bold shadow-sm disabled:opacity-50">เข้าเล่นแบบ Guest · ไม่ต้องสมัคร</button>
+      <p className="text-[11px] text-[#38533a]">{accountType === 'guest' ? 'กำลังใช้ Guest ID ในเครื่องนี้ · ไม่ต้องเชื่อม Supabase' : 'Guest เล่นได้ทันทีโดยไม่ต้องสมัคร · เซฟอยู่ในอุปกรณ์และเบราว์เซอร์นี้'}</p>
+      <button disabled={busy} onClick={()=>void continueAsGuest()} className="w-full rounded-lg bg-[#d97706] text-white py-2.5 text-sm font-bold shadow-sm disabled:opacity-50">เข้าเล่นแบบ Guest · ไม่ต้องสมัคร</button>
       <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="อีเมล" autoComplete="email" className="w-full px-3 py-2 rounded-lg border border-[#8ca984] bg-white text-sm" />
       <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="รหัสผ่านอย่างน้อย 8 ตัว" autoComplete="current-password" className="w-full px-3 py-2 rounded-lg border border-[#8ca984] bg-white text-sm" />
       <div className="grid grid-cols-2 gap-2"><button disabled={busy} onClick={()=>void authenticate('login')} className="rounded-lg bg-[#386641] text-white py-2 text-xs font-bold disabled:opacity-50">เข้าสู่ระบบ</button><button disabled={busy} onClick={()=>void authenticate('signup')} className="rounded-lg bg-white border border-[#73966a] text-[#24432b] py-2 text-xs font-bold disabled:opacity-50">สมัครบัญชี</button></div>
     </> : <>
-      <p className="text-[11px] text-[#38533a]">{accountType === 'guest' ? 'เข้าเล่นด้วยบัญชี Guest · เซฟคลาวด์แยกตามผู้เล่น' : 'เชื่อมบัญชีอีเมลแล้ว'} · เซฟเครื่องนี้ยังคงอยู่</p>
+      <p className="text-[11px] text-[#38533a]">{accountType === 'guest' ? 'Guest ID ในเครื่องนี้ · ไม่ได้เชื่อม Supabase · เซฟอยู่ในอุปกรณ์นี้เท่านั้น' : 'เชื่อมบัญชีอีเมลแล้ว'} · เซฟเครื่องนี้ยังคงอยู่</p>
       <div className="grid grid-cols-2 gap-2"><button disabled={busy} onClick={()=>void checkCloud()} className="rounded-lg bg-white border border-[#73966a] py-2 text-xs font-bold">ตรวจเซฟคลาวด์</button><button disabled={busy} onClick={signOut} className="rounded-lg bg-white border border-[#73966a] py-2 text-xs font-bold">ออกจากบัญชี</button></div>
       {cloudHasSave && <button disabled={busy} onClick={()=>void loadCloud()} className="w-full rounded-lg bg-[#386641] text-white py-2 text-xs font-bold">โหลดเซฟจากคลาวด์มาเล่น</button>}
       <button disabled={busy} onClick={()=>void saveCloud()} className="w-full rounded-lg bg-[#fffaf0] border-2 border-[#8d5b34] text-[#4d2c14] py-2 text-xs font-bold">สำรองเซฟเครื่องขึ้นคลาวด์</button>
