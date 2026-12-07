@@ -50,7 +50,7 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
   const [token, setToken] = useState(() => { try { return localStorage.getItem(CLOUD_TOKEN_KEY) || ''; } catch { return ''; } });
   const [message, setMessage] = useState('เซฟในเครื่องยังทำงานตามปกติ');
   const [busy, setBusy] = useState(false);
-  const [cloudHasSave, setCloudHasSave] = useState<boolean | null>(null);
+  const [cloudHasSave, setCloudHasSave] = useState<boolean | null>(null);\n  const [accountType, setAccountType] = useState<'guest' | 'registered'>(() => { try { return localStorage.getItem('cozy_farming_account_type_v1') === 'guest' ? 'guest' : 'registered'; } catch { return 'registered'; } });
 
   useEffect(() => { if (token) void checkCloud(token); }, []);
 
@@ -86,6 +86,31 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
       await checkCloud(data.access_token);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'เกิดข้อผิดพลาด'); }
     finally { setBusy(false); }
+  };
+
+  const continueAsGuest = async () => {
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/guest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.access_token) throw new Error(data.message || 'เข้าเล่นแบบ Guest ไม่สำเร็จ');
+      localStorage.setItem(CLOUD_TOKEN_KEY, data.access_token);
+      if (data.refresh_token) localStorage.setItem(CLOUD_REFRESH_TOKEN_KEY, data.refresh_token);
+      localStorage.setItem('cozy_farming_account_type_v1', 'guest');
+      window.dispatchEvent(new Event('cozy-auth-changed'));
+      setToken(data.access_token);
+      setAccountType('guest');
+      setMessage('เข้าเล่นแบบ Guest สำเร็จ · บัญชีนี้มีเซฟคลาวด์แยกของตัวเอง');
+      await checkCloud(data.access_token);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'เข้าเล่นแบบ Guest ไม่สำเร็จ');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const checkCloud = async (accessToken = token) => {
@@ -124,17 +149,17 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
     finally { setBusy(false); }
   };
 
-  const signOut = () => { localStorage.removeItem(CLOUD_TOKEN_KEY); localStorage.removeItem(CLOUD_REFRESH_TOKEN_KEY); window.dispatchEvent(new Event('cozy-auth-changed')); setToken(''); setCloudHasSave(null); setMessage('ออกจากบัญชีคลาวด์แล้ว · เซฟในเครื่องไม่ถูกลบ'); };
+  const signOut = () => { localStorage.removeItem('cozy_farming_account_type_v1'); localStorage.removeItem(CLOUD_TOKEN_KEY); localStorage.removeItem(CLOUD_REFRESH_TOKEN_KEY); window.dispatchEvent(new Event('cozy-auth-changed')); setToken(''); setCloudHasSave(null); setMessage('ออกจากบัญชีคลาวด์แล้ว · เซฟในเครื่องไม่ถูกลบ'); };
 
   return <section className="p-4 rounded-xl bg-[#e8f3e4] border-2 border-[#73966a] space-y-3">
     <div className="flex items-center justify-between gap-2"><h3 className="font-display font-bold text-sm text-[#24432b]">บัญชีและเซฟข้ามอุปกรณ์</h3><span className="text-[10px] font-bold text-[#386641]">SUPABASE CLOUD</span></div>
     {!token ? <>
-      <p className="text-[11px] text-[#38533a]">สมัครหรือเข้าสู่ระบบเพื่อผูกเซฟกับบัญชี · เซฟเครื่องเดิมจะไม่ถูกลบ</p>
+      <p className="text-[11px] text-[#38533a]">เลือกเข้าเล่นทันทีแบบ Guest หรือใช้บัญชีอีเมลเพื่อย้ายเซฟข้ามอุปกรณ์ · เซฟเครื่องเดิมจะไม่ถูกลบ</p>\n      <button disabled={busy} onClick={()=>void continueAsGuest()} className="w-full rounded-lg bg-[#d97706] text-white py-2.5 text-sm font-bold shadow-sm disabled:opacity-50">เข้าเล่นแบบ Guest · ไม่ต้องสมัคร</button>
       <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="อีเมล" autoComplete="email" className="w-full px-3 py-2 rounded-lg border border-[#8ca984] bg-white text-sm" />
       <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="รหัสผ่านอย่างน้อย 8 ตัว" autoComplete="current-password" className="w-full px-3 py-2 rounded-lg border border-[#8ca984] bg-white text-sm" />
       <div className="grid grid-cols-2 gap-2"><button disabled={busy} onClick={()=>void authenticate('login')} className="rounded-lg bg-[#386641] text-white py-2 text-xs font-bold disabled:opacity-50">เข้าสู่ระบบ</button><button disabled={busy} onClick={()=>void authenticate('signup')} className="rounded-lg bg-white border border-[#73966a] text-[#24432b] py-2 text-xs font-bold disabled:opacity-50">สมัครบัญชี</button></div>
     </> : <>
-      <p className="text-[11px] text-[#38533a]">เชื่อมบัญชีแล้ว · เซฟเครื่องนี้ยังคงอยู่</p>
+      <p className="text-[11px] text-[#38533a]">{accountType === 'guest' ? 'เข้าเล่นด้วยบัญชี Guest · เซฟคลาวด์แยกตามผู้เล่น' : 'เชื่อมบัญชีอีเมลแล้ว'} · เซฟเครื่องนี้ยังคงอยู่</p>
       <div className="grid grid-cols-2 gap-2"><button disabled={busy} onClick={()=>void checkCloud()} className="rounded-lg bg-white border border-[#73966a] py-2 text-xs font-bold">ตรวจเซฟคลาวด์</button><button disabled={busy} onClick={signOut} className="rounded-lg bg-white border border-[#73966a] py-2 text-xs font-bold">ออกจากบัญชี</button></div>
       {cloudHasSave && <button disabled={busy} onClick={()=>void loadCloud()} className="w-full rounded-lg bg-[#386641] text-white py-2 text-xs font-bold">โหลดเซฟจากคลาวด์มาเล่น</button>}
       <button disabled={busy} onClick={()=>void saveCloud()} className="w-full rounded-lg bg-[#fffaf0] border-2 border-[#8d5b34] text-[#4d2c14] py-2 text-xs font-bold">สำรองเซฟเครื่องขึ้นคลาวด์</button>
