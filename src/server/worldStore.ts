@@ -861,6 +861,16 @@ export class WorldStore {
     return payouts;
   }
 
+  rollbackEmploymentPayout(jobId: string, playerId: string): void {
+    const job = this.getEmploymentJobs().find((entry) => entry.id === jobId);
+    const worker = job?.acceptedWorkers.find((entry) => entry.playerId === playerId);
+    if (!job || !worker || !worker.paid) return;
+    worker.paid = false;
+    worker.progress = Math.max(0, job.targetActions - 1);
+    job.status = 'in_progress';
+    this.scheduleSave();
+  }
+
   removeMarketListing(listingId: string): MarketListing | null {
     const idx = this.data.market.findIndex((m) => m.id === listingId);
     if (idx === -1) return null;
