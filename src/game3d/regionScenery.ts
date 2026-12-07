@@ -1107,46 +1107,83 @@ export function buildRegionScenery(
     addStoneLantern(17.8, 12.8);
   }
 
-  // 5. Instanced Biome Ground Detail Layer 1 (Grass tufts / Cave Crystal Shards / Snow drifts)
+  // 5. Biome ground cover. Grass uses a purpose-built multi-blade mesh (not cones),
+  // instanced per tile so the meadow reads as layered vegetation without heavy draw calls.
+  const makeGrassTuftGeometry = () => {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let blade = 0; blade < 7; blade++) {
+      const angle = (blade / 7) * Math.PI * 2 + (blade % 2) * 0.19;
+      const height = 0.24 + (blade % 3) * 0.075;
+      const width = 0.045 + (blade % 2) * 0.012;
+      const baseX = Math.cos(angle) * 0.035;
+      const baseZ = Math.sin(angle) * 0.035;
+      const lean = 0.08 + (blade % 3) * 0.025;
+      const tipX = baseX + Math.cos(angle) * lean;
+      const tipZ = baseZ + Math.sin(angle) * lean;
+      const sideX = -Math.sin(angle) * width;
+      const sideZ = Math.cos(angle) * width;
+      const i = positions.length / 3;
+      positions.push(
+        baseX - sideX, 0.015, baseZ - sideZ,
+        baseX + sideX, 0.015, baseZ + sideZ,
+        tipX - sideX * 0.14, height, tipZ - sideZ * 0.14,
+        tipX + sideX * 0.14, height, tipZ + sideZ * 0.14
+      );
+      indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  };
+
   const detailGeo = isCave
     ? new THREE.OctahedronGeometry(0.18, 0)
-    : new THREE.ConeGeometry(0.14, 0.36, 5);
+    : makeGrassTuftGeometry();
   const detailMat = new THREE.MeshStandardMaterial({
-    color: palette.grassTuft,
+    color: '#ffffff',
+    side: THREE.DoubleSide,
     emissive: isCave ? palette.grassTuft : '#000000',
     emissiveIntensity: isCave ? 0.58 : 0,
-    roughness: isCave ? 0.25 : 0.85,
+    roughness: isCave ? 0.25 : 0.9,
   });
 
-  // Layer 2: Colorful wildflowers / pebbles / glowing mineral flecks
+  // Tiny flower heads / pebbles / mineral flecks provide a second, much lighter detail layer.
   const accentGeo = isCave
     ? new THREE.DodecahedronGeometry(0.13, 0)
-    : new THREE.SphereGeometry(0.12, 6, 5);
+    : new THREE.SphereGeometry(0.105, 8, 6);
   const accentMat = new THREE.MeshStandardMaterial({
     color: palette.accentTuft,
     emissive: isCave ? palette.accentTuft : '#000000',
     emissiveIntensity: isCave ? 0.45 : 0,
-    roughness: isCave ? 0.3 : 0.65,
+    roughness: isCave ? 0.3 : 0.62,
   });
 
-  const detailPoints: Array<{ x: number; z: number; s: number; r: number }> = [];
+  const detailPoints: Array<{ x: number; z: number; s: number; r: number; tint: number }> = [];
   const accentPoints: Array<{ x: number; z: number; s: number; r: number }> = [];
+  const grassBase = new THREE.Color(palette.grassTuft);
+  const grassTints = ['#ffffff', '#d9f99d', '#bbf7d0', '#a3e635', '#86a94a'];
 
   for (const t of room.tiles) {
+    // Never decorate crop, forage, rock, gadget, building, or non-grass tiles.
     if (t.kind !== 'grass' || t.forage || t.rock || t.gadget || t.buildingId) continue;
     const hash = (t.x * 37 + t.y * 91) % 11;
-    if (hash < 3) {
+    // Dense clumps collect naturally in small drifts rather than making an even carpet.
+    if (hash < 5) {
       detailPoints.push({
-        x: toWorldX(t.x) + (((t.x % 3) - 1) * 0.45),
-        z: toWorldZ(t.y) + (((t.y % 3) - 1) * 0.45),
-        s: 0.78 + hash * 0.22,
-        r: ((t.x + t.y) % 6) * 0.9,
+        x: toWorldX(t.x) + (((t.x % 3) - 1) * 0.46),
+        z: toWorldZ(t.y) + (((t.y % 3) - 1) * 0.46),
+        s: 0.78 + ((t.x * 3 + t.y) % 5) * 0.11,
+        r: ((t.x * 2 + t.y * 3) % 9) * 0.69,
+        tint: (t.x * 7 + t.y * 11) % grassTints.length,
       });
-    } else if (hash === 5 || hash === 8) {
+    } else if (hash === 6 || hash === 9) {
       accentPoints.push({
         x: toWorldX(t.x) + (((t.y % 3) - 1) * 0.42),
         z: toWorldZ(t.y) + (((t.x % 3) - 1) * 0.42),
-        s: 0.85 + (hash % 3) * 0.2,
+        s: 0.68 + (hash % 3) * 0.12,
         r: ((t.x * 3 + t.y) % 6) * 0.8,
       });
     }
@@ -1155,15 +1192,22 @@ export function buildRegionScenery(
   if (detailPoints.length > 0) {
     const inst = new THREE.InstancedMesh(detailGeo, detailMat, detailPoints.length);
     inst.frustumCulled = true;
+    inst.castShadow = false;
     const dummy = new THREE.Object3D();
     detailPoints.forEach((p, idx) => {
-      dummy.position.set(p.x, isCave ? 0.18 * p.s : 0.15 * p.s, p.z);
+      dummy.position.set(p.x, isCave ? 0.18 * p.s : 0.015, p.z);
       dummy.rotation.set(0, p.r, 0);
       dummy.scale.set(p.s, isCave ? p.s * 1.55 : p.s, p.s);
       dummy.updateMatrix();
       inst.setMatrixAt(idx, dummy.matrix);
+      if (!isCave) {
+        const shade = new THREE.Color(grassTints[p.tint]);
+        shade.lerp(grassBase, 0.58);
+        inst.setColorAt(idx, shade);
+      }
     });
     inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     inst.computeBoundingSphere();
     group.add(inst);
   }
@@ -1171,11 +1215,12 @@ export function buildRegionScenery(
   if (accentPoints.length > 0) {
     const inst2 = new THREE.InstancedMesh(accentGeo, accentMat, accentPoints.length);
     inst2.frustumCulled = true;
+    inst2.castShadow = false;
     const dummy = new THREE.Object3D();
     accentPoints.forEach((p, idx) => {
       dummy.position.set(p.x, 0.11 * p.s, p.z);
       dummy.rotation.set(0, p.r, 0);
-      dummy.scale.set(p.s, p.s * (isCave ? 1.2 : 0.85), p.s);
+      dummy.scale.set(p.s, p.s * (isCave ? 1.2 : 0.72), p.s);
       dummy.updateMatrix();
       inst2.setMatrixAt(idx, dummy.matrix);
     });
