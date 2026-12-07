@@ -65,7 +65,7 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
       setToken(data.access_token);
       setMessage(mode === 'signup' ? 'สมัครสำเร็จ · ตรวจอีเมลหากระบบขอให้ยืนยัน แล้วจึงเข้าสู่ระบบ' : 'เข้าสู่ระบบแล้ว · ตรวจสอบเซฟบนคลาวด์');
       if (mode === 'signup') setMessage('สมัครบัญชีแล้ว · หากระบบเปิดยืนยันอีเมล ให้ยืนยันก่อนเข้าสู่ระบบ');
-      if (mode === 'signup') { localStorage.removeItem(CLOUD_TOKEN_KEY); setToken(''); }
+      if (mode === 'signup') { localStorage.removeItem(CLOUD_TOKEN_KEY); window.dispatchEvent(new Event('cozy-auth-changed')); setToken(''); }
       else await checkCloud(data.access_token);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'เกิดข้อผิดพลาด'); }
     finally { setBusy(false); }
