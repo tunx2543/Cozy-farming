@@ -11,3 +11,20 @@
 - Fallback: the existing local shipping-bin model remains visible if the upstream host is unavailable
 
 The Node server fetches this fixed, allow-listed upstream URL and caches the validated GLB in memory. It checks the GLB magic header before serving it. The browser only requests the same-origin `/api/assets/farm-stand.glb` route, avoiding Grab3D's missing CORS response header. The model binary is not committed to this repository.
+
+
+## Expanded live-world CC0 GLB set
+
+The server exposes these fixed, allow-listed same-origin routes. The game loads and places the GLBs in the actual Three.js world (not only in UI previews). The first-party local scenery remains in place as a graceful fallback.
+
+| Asset | Upstream model | In-game use |
+|---|---|---|
+| `farm-stand` | Grab3D Farm Stand | Greenvale Farm shipping area |
+| `market-stall` | Grab3D Market Stall | Willowbrook market square |
+| `village-well` | Grab3D Village Well | Willowbrook village square |
+| `apple-tree` | Grab3D Apple Tree | Greenvale orchard |
+| `oak-tree` | Grab3D Oak Tree | Village green and Whisperwood |
+| `pine-tree` | Grab3D Pine Tree | Whisperwood and Crystaldeep Pass |
+| `snowy-pine-tree` | Grab3D Snowy Pine Tree | Frostpeak Highlands |
+
+All listed models are published as CC0 assets by Grab3D. The proxy accepts only these fixed asset IDs, validates the GLB magic header, and caches downloaded bytes in memory. GLTF geometry and materials are retained as shared resources across map changes.

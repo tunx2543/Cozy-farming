@@ -357,9 +357,32 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
       const texLib: TextureLibrary = createTextureLibrary(renderer.capabilities.getMaxAnisotropy());
 
-      // Real PBR farm stand loaded directly from the publisher's immutable GLB endpoint.
-      // CC0 asset; keep the procedural shipping-bin model as a safe offline fallback.
+      // CC0 PBR GLBs are loaded through the same-origin server proxy and cached per session.
+      // Keep local models as fallbacks so a remote asset outage never blocks the map.
       const remoteGlbLoader = new GLTFLoader();
+      const remoteModelPromises = new Map<string, Promise<THREE.Group>>();
+      const loadRemoteModel = (assetId: string): Promise<THREE.Group> => {
+        let promise = remoteModelPromises.get(assetId);
+        if (!promise) {
+          promise = remoteGlbLoader.loadAsync(`/api/assets/${assetId}.glb`).then((gltf) => {
+            const root = gltf.scene;
+            // Clones share immutable GLTF resources; mark them shared so map cleanup
+            // does not dispose materials/geometries still used by later map visits.
+            root.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (mesh.isMesh) {
+                if (mesh.geometry) mesh.geometry.userData.sharedAsset = true;
+                const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                materials.forEach((material) => { material.userData.sharedAsset = true; });
+              }
+            });
+            return root;
+          });
+          remoteModelPromises.set(assetId, promise);
+          promise.catch(() => remoteModelPromises.delete(assetId));
+        }
+        return promise;
+      };
       let farmStandModelPromise: Promise<THREE.Group> | null = null;
 
       // Scene & Sunlit Storybook Sky Dome
@@ -868,9 +891,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
           if (id === 'shipping_bin') {
             const fallbackGroup = handle.group;
-            farmStandModelPromise ??= remoteGlbLoader
-              .loadAsync('/api/assets/farm-stand.glb')
-              .then((gltf) => gltf.scene);
+            farmStandModelPromise ??= loadRemoteModel('farm-stand');
             farmStandModelPromise
               .then((sourceModel) => {
                 // Ignore stale responses if the player changed maps before the model finished loading.
@@ -912,6 +933,48 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           minZ: pos.z - halfD,
           maxZ: pos.z + halfD,
           maxY,
+        });
+      };
+
+      // Place a real textured GLB in the live world. Each clone is fitted to a
+      // deliberate real-world height, grounded from its bounding box and guarded
+      // against late loads from a previous map build.
+      let regionBuildRevision = 0;
+      const placeRemoteAsset = (
+        assetId: string,
+        tx: number,
+        ty: number,
+        targetHeight: number,
+        yaw = 0,
+        targetGroup: THREE.Group = buildingsGroup
+      ) => {
+        const pos = tileToWorld(tx, ty);
+        const revision = regionBuildRevision;
+        loadRemoteModel(assetId).then((sourceModel) => {
+          if (revision !== regionBuildRevision || !targetGroup.visible) return;
+          const model = sourceModel.clone(true);
+          model.traverse((obj) => {
+            const mesh = obj as THREE.Mesh;
+            if (mesh.isMesh) {
+              mesh.castShadow = true;
+              mesh.receiveShadow = true;
+            }
+          });
+          const bounds = new THREE.Box3().setFromObject(model);
+          const size = bounds.getSize(new THREE.Vector3());
+          const center = bounds.getCenter(new THREE.Vector3());
+          const fitScale = targetHeight / Math.max(size.y, 0.001);
+          model.scale.setScalar(fitScale);
+          model.position.set(
+            pos.x - center.x * fitScale,
+            -bounds.min.y * fitScale,
+            pos.z - center.z * fitScale
+          );
+          model.rotation.y = yaw;
+          model.updateMatrixWorld(true);
+          targetGroup.add(model);
+        }).catch((error) => {
+          console.warn(`[Cozy Farming] CC0 model ${assetId} unavailable; local scenery remains visible.`, error);
         });
       };
 
@@ -1262,6 +1325,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           clearAndDisposeGroup(regionSceneryGroup);
           clearAndDisposeGroup(treesGroup);
           clearAndDisposeGroup(portalsGroup);
+          regionBuildRevision += 1;
           clearAndDisposeGroup(buildingsGroup);
           buildingHandles = {};
           buildingColliderBoxes = [];
@@ -1289,6 +1353,11 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeBuilding('storage_shed', 22.0, 3.0, 2.5, 2.1, 4.4, createRegionBuildingModel('storage_shed', texLib));
             placeBuilding('coop', 19.0, 14.5, 2.3, 1.8, 3.8, createRegionBuildingModel('coop', texLib));
 
+            // Real fruit-bearing orchard trees frame the outer farm boundary.
+            placeRemoteAsset('apple-tree', 24.5, 6.2, 4.02, -0.25, treesGroup);
+            placeRemoteAsset('apple-tree', 24.5, 11.0, 4.02, 0.45, treesGroup);
+            placeRemoteAsset('apple-tree', 10.5, 16.0, 4.02, 0.8, treesGroup);
+
             // Wooden Farm Pier at Pond (12.5, 12.2)
             const pierGroup = new THREE.Group();
             const pierPos = tileToWorld(12.5, 12.2);
@@ -1306,6 +1375,25 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeBuilding('guild_market', 16.0, 14.5, 2.8, 1.8, 4.2);
             placeBuilding('npc_house', 22.5, 14.0, 2.9, 2.3, 4.8, createRegionBuildingModel('npc_house', texLib));
             placeBuilding('fountain', 13.5, 8.5, 1.8, 1.8, 2.4);
+
+            // Real market stalls and a stone village well complete the square.
+            placeRemoteAsset('market-stall', 10.4, 14.1, 2.65, 0, buildingsGroup);
+            placeRemoteAsset('market-stall', 19.0, 14.1, 2.65, Math.PI, buildingsGroup);
+            placeRemoteAsset('village-well', 7.0, 11.8, 2.34, 0, buildingsGroup);
+            placeRemoteAsset('oak-tree', 25.0, 7.2, 5.6, 0.25, treesGroup);
+          } else if (mapId === 'whisperwood') {
+            // Layered real oak and pine silhouettes form a dense forest edge.
+            placeRemoteAsset('oak-tree', 4.5, 4.0, 5.8, 0.2, treesGroup);
+            placeRemoteAsset('oak-tree', 22.0, 4.0, 5.8, -0.4, treesGroup);
+            placeRemoteAsset('pine-tree', 5.0, 13.0, 5.7, 0.5, treesGroup);
+            placeRemoteAsset('pine-tree', 22.0, 13.0, 5.7, -0.2, treesGroup);
+          } else if (mapId === 'mountain_pass') {
+            placeRemoteAsset('pine-tree', 4.0, 4.0, 5.7, 0.2, treesGroup);
+            placeRemoteAsset('pine-tree', 23.0, 4.0, 5.7, -0.3, treesGroup);
+          } else if (mapId === 'frostpeak') {
+            placeRemoteAsset('snowy-pine-tree', 5.0, 5.0, 5.76, 0.15, treesGroup);
+            placeRemoteAsset('snowy-pine-tree', 22.0, 5.0, 5.76, -0.35, treesGroup);
+            placeRemoteAsset('snowy-pine-tree', 5.0, 13.0, 5.76, 0.45, treesGroup);
           } else if (mapId === 'suncoast') {
             placeBuilding('lighthouse', 16.5, 3.0, 1.8, 1.8, 9.2, createRegionBuildingModel('lighthouse', texLib));
             placeBuilding('npc_house', 6.0, 4.0, 2.9, 2.3, 4.8, createRegionBuildingModel('npc_house', texLib));
