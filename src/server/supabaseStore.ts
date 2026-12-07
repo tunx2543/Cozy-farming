@@ -186,6 +186,38 @@ export function persistWorldSnapshot(snapshot: PersistedWorld): Promise<void> {
 }
 
 
+export async function getPlayerWalletBalance(userId: string): Promise<number> {
+  if (!isSupabasePersistenceConfigured()) throw new Error('WALLET_NOT_CONFIGURED');
+  const rows = await supabaseRequest('rpc/wallet_get_balance', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId }),
+  }) as Array<{ balance: number | string }>;
+  const balance = Number(rows?.[0]?.balance);
+  if (!Number.isSafeInteger(balance) || balance < 0) throw new Error('INVALID_WALLET_BALANCE');
+  return balance;
+}
+
+export async function applyPlayerWalletDelta(
+  userId: string,
+  delta: number,
+  reason: string,
+  reference: string,
+): Promise<{ balance: number; replayed: boolean }> {
+  if (!isSupabasePersistenceConfigured()) throw new Error('WALLET_NOT_CONFIGURED');
+  const rows = await supabaseRequest('rpc/wallet_apply_delta', {
+    method: 'POST',
+    body: JSON.stringify({
+      p_user_id: userId,
+      p_delta: delta,
+      p_reason: reason,
+      p_reference: reference,
+    }),
+  }) as Array<{ balance: number | string; replayed: boolean }>;
+  const balance = Number(rows?.[0]?.balance);
+  if (!Number.isSafeInteger(balance) || balance < 0) throw new Error('INVALID_WALLET_BALANCE');
+  return { balance, replayed: Boolean(rows?.[0]?.replayed) };
+}
+
 export interface VerifiedSupabaseIdentity { id: string; email: string; isMayor: boolean }
 
 export async function verifySupabaseIdentity(accessToken: string): Promise<VerifiedSupabaseIdentity | null> {
