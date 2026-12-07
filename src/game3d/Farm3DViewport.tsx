@@ -1357,6 +1357,20 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('apple-tree', 24.5, 6.2, 4.02, -0.25, treesGroup);
             placeRemoteAsset('apple-tree', 24.5, 11.0, 4.02, 0.45, treesGroup);
             placeRemoteAsset('apple-tree', 10.5, 16.0, 4.02, 0.8, treesGroup);
+            // Expanded CC0 farmyard dressing: production props, livestock support and harvest displays.
+            placeRemoteAsset('apple-crate', 7.4, 4.8, 0.72, 0.2, buildingsGroup);
+            placeRemoteAsset('beehive', 23.0, 8.0, 1.25, 0.15, buildingsGroup);
+            placeRemoteAsset('chicken-feeder', 18.7, 15.4, 1.05, 0, buildingsGroup);
+            placeRemoteAsset('compost-bin', 9.0, 5.2, 1.25, 0.1, buildingsGroup);
+            placeRemoteAsset('corn-crib', 24.0, 14.5, 3.0, 0, buildingsGroup);
+            placeRemoteAsset('feed-trough', 17.8, 14.6, 1.15, 0, buildingsGroup);
+            placeRemoteAsset('hay-bale-stack', 15.8, 15.0, 1.7, 0.1, buildingsGroup);
+            placeRemoteAsset('rabbit-hutch', 21.2, 14.4, 2.1, 0, buildingsGroup);
+            placeRemoteAsset('vegetable-garden', 11.2, 5.5, 1.55, 0, buildingsGroup);
+            placeRemoteAsset('water-trough', 17.6, 16.1, 0.85, 0, buildingsGroup);
+            placeRemoteAsset('weathervane', 3.5, 2.2, 1.1, 0, buildingsGroup);
+            placeRemoteAsset('windpump', 25.0, 15.0, 4.0, 0.2, buildingsGroup);
+            placeRemoteAsset('wooden-fence', 14.0, 17.0, 1.0, Math.PI / 2, buildingsGroup);
 
             // Wooden Farm Pier at Pond (12.5, 12.2)
             const pierGroup = new THREE.Group();
@@ -1381,6 +1395,18 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('market-stall', 19.0, 14.1, 2.65, Math.PI, buildingsGroup);
             placeRemoteAsset('village-well', 7.0, 11.8, 2.34, 0, buildingsGroup);
             placeRemoteAsset('oak-tree', 25.0, 7.2, 5.6, 0.25, treesGroup);
+            // Market and public-garden details from the matching CC0 garden and produce kits.
+            placeRemoteAsset('fruit-basket', 10.0, 14.6, 0.72, 0, buildingsGroup);
+            placeRemoteAsset('vegetable-crate', 19.4, 14.7, 0.72, 0, buildingsGroup);
+            placeRemoteAsset('flower-planter', 8.8, 8.0, 1.0, 0, buildingsGroup);
+            placeRemoteAsset('garden-lantern', 5.0, 10.0, 1.9, 0, buildingsGroup);
+            placeRemoteAsset('garden-gnome', 21.0, 8.2, 0.8, 0, buildingsGroup);
+            placeRemoteAsset('bird-bath', 23.2, 10.8, 1.25, 0, buildingsGroup);
+            placeRemoteAsset('potting-bench', 24.0, 15.8, 1.35, 0, buildingsGroup);
+            placeRemoteAsset('pergola', 12.8, 15.6, 2.8, 0, buildingsGroup);
+            placeRemoteAsset('garden-string-lights', 13.0, 13.0, 2.2, 0, buildingsGroup);
+            placeRemoteAsset('picket-fence', 8.5, 16.2, 1.15, Math.PI / 2, buildingsGroup);
+            placeRemoteAsset('hedge-row', 25.0, 12.5, 1.35, Math.PI / 2, treesGroup);
           } else if (mapId === 'whisperwood') {
             // Layered real oak and pine silhouettes form a dense forest edge.
             placeRemoteAsset('oak-tree', 4.5, 4.0, 5.8, 0.2, treesGroup);
@@ -1397,10 +1423,19 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           } else if (mapId === 'suncoast') {
             placeBuilding('lighthouse', 16.5, 3.0, 1.8, 1.8, 9.2, createRegionBuildingModel('lighthouse', texLib));
             placeBuilding('npc_house', 6.0, 4.0, 2.9, 2.3, 4.8, createRegionBuildingModel('npc_house', texLib));
+            // Stilted coastal home and garden dressing bring a stronger seaside identity.
+            placeRemoteAsset('stilt-house', 23.0, 13.0, 5.2, -0.25, buildingsGroup);
+            placeRemoteAsset('dry-stone-wall', 5.0, 16.0, 1.15, Math.PI / 2, buildingsGroup);
+            placeRemoteAsset('duck-pond', 12.0, 14.0, 1.0, 0, buildingsGroup);
           } else if (mapId === 'starlight_island') {
             placeBuilding('lighthouse', 13.5, 4.5, 1.8, 1.8, 9.2, createRegionBuildingModel('lighthouse', texLib));
           } else if (mapId === 'sakura_ridge') {
             placeBuilding('fountain', 13.5, 8.5, 1.8, 1.8, 2.4);
+            // Japanese garden landmarks use a coordinated CC0 kit.
+            placeRemoteAsset('japanese-bridge', 18.5, 13.5, 1.6, 0, buildingsGroup);
+            placeRemoteAsset('stone-lantern', 8.0, 8.0, 1.55, 0, buildingsGroup);
+            placeRemoteAsset('zen-garden', 21.5, 8.0, 1.2, 0, buildingsGroup);
+            placeRemoteAsset('bamboo-stalks', 5.0, 12.0, 3.0, 0, treesGroup);
           }
 
           // Render tile surfaces cleanly per region (plaza, farmable pads, bridges, paths, water)
