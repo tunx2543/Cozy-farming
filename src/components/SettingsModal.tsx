@@ -50,7 +50,8 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
   const [token, setToken] = useState(() => { try { return localStorage.getItem(CLOUD_TOKEN_KEY) || ''; } catch { return ''; } });
   const [message, setMessage] = useState('เซฟในเครื่องยังทำงานตามปกติ');
   const [busy, setBusy] = useState(false);
-  const [cloudHasSave, setCloudHasSave] = useState<boolean | null>(null);\n  const [accountType, setAccountType] = useState<'guest' | 'registered'>(() => { try { return localStorage.getItem('cozy_farming_account_type_v1') === 'guest' ? 'guest' : 'registered'; } catch { return 'registered'; } });
+  const [cloudHasSave, setCloudHasSave] = useState<boolean | null>(null);
+  const [accountType, setAccountType] = useState<'guest' | 'registered'>(() => { try { return localStorage.getItem('cozy_farming_account_type_v1') === 'guest' ? 'guest' : 'registered'; } catch { return 'registered'; } });
 
   useEffect(() => { if (token) void checkCloud(token); }, []);
 
@@ -79,6 +80,8 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
       if (!data.access_token) throw new Error(data.message || 'เข้าสู่ระบบไม่สำเร็จ');
 
       localStorage.setItem(CLOUD_TOKEN_KEY, data.access_token);
+      localStorage.setItem('cozy_farming_account_type_v1', 'registered');
+      setAccountType('registered');
       if (data.refresh_token) localStorage.setItem(CLOUD_REFRESH_TOKEN_KEY, data.refresh_token);
       window.dispatchEvent(new Event('cozy-auth-changed'));
       setToken(data.access_token);
