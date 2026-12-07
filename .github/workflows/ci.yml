@@ -30,8 +30,8 @@ jobs:
         run: bun run build
       - name: Verify build output
         run: test -s dist/index.html
-      - name: Verify remote Farm Stand GLB is browser-loadable
+      - name: Verify remote Farm Stand GLB supports browser CORS
         run: |
-          headers="$(curl -fsSI -L --max-time 30 https://grab3d.com/dl/farm-stand/farm-stand.glb)"
-          printf '%s\\n' "$headers"
-          printf '%s\\n' "$headers" | grep -Eiq '^access-control-allow-origin: \\*|^access-control-allow-origin: https://'
+          curl -fsSL -D /tmp/farm-stand-headers -o /dev/null --max-time 45 https://grab3d.com/dl/farm-stand/farm-stand.glb
+          cat /tmp/farm-stand-headers
+          grep -Eiq '^access-control-allow-origin:[[:space:]]*\\*' /tmp/farm-stand-headers
