@@ -112,7 +112,7 @@ async function startServer() {
     'garden-arbor': 'https://grab3d.com/dl/garden-arbor/garden-arbor.glb',
     'garden-gnome': 'https://grab3d.com/dl/garden-gnome/garden-gnome.glb',
     'garden-lantern': 'https://grab3d.com/dl/garden-lantern/garden-lantern.glb',
-    'garden-string-lights': 'https://grab3d.com/dl/garden-string-lights/garden-string-lights.glb',
+    'garden-string-lights': 'https://grab3d.com/dl/string-lights/string-lights.glb',
     'garden-trellis': 'https://grab3d.com/dl/garden-trellis/garden-trellis.glb',
     'hedge-row': 'https://grab3d.com/dl/hedge-row/hedge-row.glb',
     'pergola': 'https://grab3d.com/dl/pergola/pergola.glb',
