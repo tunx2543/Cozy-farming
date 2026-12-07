@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Gamepad2, Maximize2, Minimize2, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import type {
   AccessoryStyle,
@@ -49,7 +49,7 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
   const [token, setToken] = useState(() => { try { return localStorage.getItem(CLOUD_TOKEN_KEY) || ''; } catch { return ''; } });
   const [message, setMessage] = useState('เซฟในเครื่องยังทำงานตามปกติ');
   const [busy, setBusy] = useState(false);
-  const [cloudHasSave, setCloudHasSave] = useState<boolean | null>(null);
+  const [cloudHasSave, setCloudHasSave] = useState<boolean | null>(null);\n\n  useEffect(() => { if (token) void checkCloud(token); }, []);
 
   const authenticate = async (mode: 'login' | 'signup') => {
     if (!email.trim() || password.length < 8) { setMessage('กรอกอีเมลและรหัสผ่านอย่างน้อย 8 ตัวอักษร'); return; }
