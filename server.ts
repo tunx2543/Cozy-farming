@@ -369,10 +369,9 @@ async function startServer() {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
 
-  wss.on('connection', (ws, request) => {
-    const requestUrl = new URL(request.url || '/ws', 'http://localhost');
-    const accessToken = requestUrl.searchParams.get('access_token') || '';
-    const authenticatedUserIdPromise = verifySupabaseAccessToken(accessToken);
+  wss.on('connection', (ws) => {
+    let authenticatedUserId: string | null = null;
+    let authenticationPending = false;
 
     ws.on('message', (raw) => {
       const now = Date.now();
@@ -408,16 +407,34 @@ async function startServer() {
           if (now - windowState.lastChatAt < CHAT_COOLDOWN_MS) return;
           windowState.lastChatAt = now;
         }
-        void authenticatedUserIdPromise.then((userId) => {
-          if (!userId) {
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'กรุณาเข้าสู่ระบบก่อนเชื่อมต่อออนไลน์' }));
-              ws.close(1008, 'Authentication required');
-            }
+        if (!authenticatedUserId) {
+          if (msg.type !== 'authenticate' || authenticationPending) {
+            ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'กรุณาเข้าสู่ระบบก่อนเชื่อมต่อออนไลน์' }));
+            ws.close(1008, 'Authentication required');
             return;
           }
-          handleWsMessage(ws, msg, userId);
-        });
+          authenticationPending = true;
+          void verifySupabaseAccessToken(String(msg.accessToken || '')).then((userId) => {
+            if (!userId) {
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'เซสชันไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่' }));
+                ws.close(1008, 'Invalid session');
+              }
+              return;
+            }
+            authenticatedUserId = userId;
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'auth_success' }));
+            }
+          }).catch(() => {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'ตรวจสอบบัญชีไม่สำเร็จ' }));
+              ws.close(1011, 'Authentication unavailable');
+            }
+          });
+          return;
+        }
+        handleWsMessage(ws, msg, authenticatedUserId);
       } catch (err) {
         console.warn('Invalid WS message:', err);
       }
