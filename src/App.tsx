@@ -3355,12 +3355,16 @@ export default function App() {
               showToast('เงินไม่พอสำหรับสำรองค่าจ้าง ' + deposit + 'G');
               return;
             }
+            if (!sendWs({ type: 'employment_create', ...input })) {
+              showToast('ยังไม่ได้เชื่อมต่อออนไลน์ ไม่ได้ลงประกาศและไม่หักเงิน');
+              return;
+            }
             setPlayer((prev) => ({ ...prev, gold: prev.gold - deposit }));
-            sendWs({ type: 'employment_create', ...input });
             showToast('สำรองค่าจ้าง ' + deposit + 'G และลงประกาศแล้ว');
           }}
           onApply={(jobId) => sendWs({ type: 'employment_apply', jobId })}
           onDecide={(jobId, applicantId, accept) => sendWs({ type: 'employment_decide', jobId, applicantId, accept })}
+          onCancel={(jobId) => sendWs({ type: 'employment_cancel', jobId })}
         />
       )}
 
