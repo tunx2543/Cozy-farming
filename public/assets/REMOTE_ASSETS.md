@@ -49,3 +49,14 @@ Sources: Grab3D Farming Sim Pack (CC0 1.0), Cozy Garden & Backyard Kit (CC0 1.0)
 A further 20 Grab3D CC0 nature models are now routed and placed by biome: flowering borders on the farm, understory and fallen timber in Whisperwood, rocks and deadwood in the mountain regions, pondside reeds on Starlight Island, and cherry blossoms and garden flowers in Sakura Ridge. Models load only when their map is built.
 
 Source: Grab3D Cozy Isometric Nature Sprites linked 3D models, CC0 1.0.
+
+
+## Underground mines and remaining wild biomes
+
+The asset set now also covers every remaining world-map theme:
+- Moonlake: willow, pond, cattails and reeds
+- Goldenfield: autumn trees, wheat stalks and hay harvest props
+- Lavender Vale: lavender, foxglove, hydrangea and meadow flowers
+- Crystaldeep Mine floors and Frostpeak Ice Cavern: mine entrance, support beams, lamps, rails, loaded cart and floor-specific ore, processing and camp props
+
+Sources: Grab3D Cozy Mining & Resources Kit and Cozy Plants Kit, CC0 1.0. Assets are map-scoped and loaded only for the active scene.
