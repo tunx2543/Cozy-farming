@@ -101,7 +101,7 @@ async function startServer() {
     'grain-bin': 'https://grab3d.com/dl/grain-bin/grain-bin.glb',
     'hay-bale-stack': 'https://grab3d.com/dl/hay-bale-stack/hay-bale-stack.glb',
     'rabbit-hutch': 'https://grab3d.com/dl/rabbit-hutch/rabbit-hutch.glb',
-    'round-hay-bale': 'https://grab3d.com/dl/round-hay-bale/round-hay-bale.glb',
+    'round-hay-bale': 'https://grab3d.com/dl/hay-bale/hay-bale.glb',
     'vegetable-garden': 'https://grab3d.com/dl/vegetable-garden/vegetable-garden.glb',
     'water-trough': 'https://grab3d.com/dl/water-trough/water-trough.glb',
     'weathervane': 'https://grab3d.com/dl/weathervane/weathervane.glb',
