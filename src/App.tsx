@@ -303,9 +303,14 @@ export default function App() {
     guilds: [],
     market: [],
     employmentJobs: [],
+    announcements: [],
   });
   const [roomChats, setRoomChats] = useState<ChatMessage[]>([]);
   const [guildChats, setGuildChats] = useState<ChatMessage[]>([]);
+  const [serverChats, setServerChats] = useState<ChatMessage[]>([]);
+  const [activeChatChannel, setActiveChatChannel] = useState<'room' | 'server'>('room');
+  const [announcementInput, setAnnouncementInput] = useState('');
+  const [isMayor, setIsMayor] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -503,6 +508,7 @@ export default function App() {
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === 'auth_success') {
+            setIsMayor(Boolean(msg.isMayor));
             if (typeof msg.playerId === 'string') {
               setPlayer((prev) => ({ ...prev, playerId: msg.playerId }));
             }
@@ -524,6 +530,7 @@ export default function App() {
             setOnlinePlayers(msg.players || []);
             if (msg.global) setGlobalState(msg.global);
             if (msg.chatHistory) setRoomChats(msg.chatHistory);
+            if (msg.serverChatHistory) setServerChats(msg.serverChatHistory);
           } else if (msg.type === 'auth_error') {
             void (async () => {
               const refreshToken = (() => {
@@ -679,7 +686,9 @@ export default function App() {
             );
           } else if (msg.type === 'chat_message') {
             const cm: ChatMessage = msg.message;
-            if (cm.channel === 'guild') {
+            if (cm.channel === 'server') {
+              setServerChats((prev) => [...prev.slice(-49), cm]);
+            } else if (cm.channel === 'guild') {
               setGuildChats((prev) => [...prev.slice(-49), cm]);
             } else {
               setRoomChats((prev) => [...prev.slice(-49), cm]);
@@ -691,6 +700,17 @@ export default function App() {
                 )
               );
             }
+          } else if (msg.type === 'server_announcement') {
+            const announcement = msg.announcement;
+            if (announcement?.text) {
+              showToast(`📢 ประกาศจากผู้ใหญ่บ้าน: ${announcement.text}`);
+              setGlobalState((prev) => ({
+                ...prev,
+                announcements: [...(prev.announcements || []).filter((a) => a.id !== announcement.id), announcement].slice(-20),
+              }));
+            }
+          } else if (msg.type === 'mayor_announcement_result') {
+            showToast(msg.messageTh || (msg.ok ? 'ประกาศสำเร็จ' : 'ประกาศไม่สำเร็จ'));
           } else if (msg.type === 'employment_result') {
             showToast(msg.messageTh || (msg.ok ? 'ดำเนินการสำเร็จ' : 'ดำเนินการไม่สำเร็จ'));
           } else if (msg.type === 'employment_hired') {
@@ -707,7 +727,7 @@ export default function App() {
             soundFx.playCoin();
             showToast(`ทำงาน ${msg.title || 'ฟาร์ม'} สำเร็จ รับค่าจ้างเข้ากระเป๋าเซิร์ฟเวอร์แล้ว`);
           } else if (msg.type === 'global_updated') {
-            setGlobalState({ guilds: msg.global?.guilds || [], market: msg.global?.market || [], employmentJobs: msg.global?.employmentJobs || [] });
+            setGlobalState({ guilds: msg.global?.guilds || [], market: msg.global?.market || [], employmentJobs: msg.global?.employmentJobs || [], announcements: msg.global?.announcements || [] });
           } else if (msg.type === 'guild_joined') {
             setPlayer((prev) => ({ ...prev, guildId: msg.guildId }));
             showToast('เข้าร่วมกิลด์เรียบร้อย!');
@@ -2856,37 +2876,38 @@ export default function App() {
                 {chatOpen && (
                   <div
                     className={`wood-panel rounded-xl p-2.5 sm:p-3 mb-2 space-y-2 shadow-2xl ${
-                      isShortLandscape ? 'w-64 fixed left-1/2 -translate-x-1/2 bottom-16 z-40' : 'w-68 sm:w-72'
+                      isShortLandscape ? 'w-72 fixed left-1/2 -translate-x-1/2 bottom-16 z-40' : 'w-72 sm:w-80'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-bold text-[#4d2c14]">
                       <span className="flex items-center gap-1">
                         <Users className="w-3.5 h-3.5 text-[#0369a1]" />
-                        <span>ห้อง {roomId} ({onlinePlayers.length || 1} คน)</span>
+                        <span>แชทสด · ห้อง {roomId} ({onlinePlayers.length || 1} คน)</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setChatOpen(false)}
-                        className="text-[#754f2f] hover:text-[#2f1f14] cursor-pointer"
-                      >
-                        ซ่อน
-                      </button>
+                      <button type="button" onClick={() => setChatOpen(false)} className="text-[#754f2f] hover:text-[#2f1f14] cursor-pointer">ซ่อน</button>
                     </div>
                     <div className="text-[11px] text-[#6e4c2f] truncate">
                       ออนไลน์: {onlinePlayers.map((p) => p.name).join(', ') || player.playerName}
                     </div>
-                    <div
-                      className={`overflow-y-auto bg-[#fffdf7] border border-[#bfa074] rounded-lg p-2 space-y-1 text-xs pixel-scroll ${
-                        isShortLandscape ? 'h-20' : 'h-28'
-                      }`}
-                    >
-                      {roomChats.length === 0 ? (
-                        <div className="text-[#785334]">พิมพ์ทักทายเพื่อนในฟาร์มได้เลย!</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      <button type="button" onClick={() => setActiveChatChannel('room')} className={`rounded-md px-2 py-1 text-xs font-bold ${activeChatChannel === 'room' ? 'bg-[#8b5a2b] text-white' : 'bg-[#ead7b6] text-[#59391e]'}`}>แชทในห้อง</button>
+                      <button type="button" onClick={() => setActiveChatChannel('server')} className={`rounded-md px-2 py-1 text-xs font-bold ${activeChatChannel === 'server' ? 'bg-[#8b5a2b] text-white' : 'bg-[#ead7b6] text-[#59391e]'}`}>แชททั้งเซิร์ฟ</button>
+                    </div>
+                    {(globalState.announcements || []).length > 0 && (
+                      <div className="rounded-lg border border-[#d49b35] bg-[#fff2c8] p-2 space-y-1">
+                        <div className="text-[11px] font-black text-[#875016]">📢 ประกาศล่าสุดจากผู้ใหญ่บ้าน</div>
+                        <div className="text-xs text-[#543519] break-words">{globalState.announcements[globalState.announcements.length - 1].text}</div>
+                        <div className="text-[10px] text-[#8b6a42]">{new Date(globalState.announcements[globalState.announcements.length - 1].createdAt).toLocaleString('th-TH')}</div>
+                      </div>
+                    )}
+                    <div className={`overflow-y-auto bg-[#fffdf7] border border-[#bfa074] rounded-lg p-2 space-y-1 text-xs pixel-scroll ${isShortLandscape ? 'h-24' : 'h-36'}`}>
+                      {(activeChatChannel === 'room' ? roomChats : serverChats).length === 0 ? (
+                        <div className="text-[#785334]">{activeChatChannel === 'room' ? 'พิมพ์ทักทายเพื่อนในฟาร์มได้เลย!' : 'เริ่มพูดคุยกับผู้เล่นทุกห้องบนเซิร์ฟเวอร์'}</div>
                       ) : (
-                        roomChats.map((c) => (
-                          <div key={c.id}>
-                            <span className="font-bold text-[#8d4b18]">{c.senderName}: </span>
-                            <span>{c.text}</span>
+                        (activeChatChannel === 'room' ? roomChats : serverChats).map((c) => (
+                          <div key={c.id} className="break-words">
+                            <span className={`font-bold ${c.channel === 'server' ? 'text-[#176b58]' : 'text-[#8d4b18]'}`}>{c.senderName}: </span>
+                            <span className="text-[#3f3023]">{c.text}</span>
                           </div>
                         ))
                       )}
@@ -2896,21 +2917,45 @@ export default function App() {
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (!chatInput.trim()) return;
-                        sendWs({ type: 'chat_message', channel: 'room', text: chatInput });
+                        sendWs({ type: 'chat_message', channel: activeChatChannel, text: chatInput });
                         setChatInput('');
                       }}
                     >
                       <input
                         type="text"
+                        maxLength={activeChatChannel === 'server' ? 180 : 140}
                         value={chatInput}
                         onChange={(e) => setChatInput(e.target.value)}
-                        placeholder="พิมพ์ข้อความ..."
-                        className="flex-1 px-2.5 py-1 rounded-md bg-white border border-[#8d5b34] text-xs"
+                        placeholder={activeChatChannel === 'room' ? 'ข้อความถึงคนในห้อง...' : 'ข้อความถึงทุกคนในเซิร์ฟ...'}
+                        className="min-w-0 flex-1 px-2.5 py-1 rounded-md bg-white border border-[#8d5b34] text-xs"
                       />
-                      <button type="submit" className="wood-btn px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">
-                        ส่ง
-                      </button>
+                      <button type="submit" className="wood-btn px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">ส่ง</button>
                     </form>
+                    {isMayor && (
+                      <form
+                        className="border-t border-[#c7a77d] pt-2 space-y-1.5"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (announcementInput.trim().length < 3) return;
+                          sendWs({ type: 'mayor_announcement', text: announcementInput });
+                          setAnnouncementInput('');
+                        }}
+                      >
+                        <div className="text-[11px] font-black text-[#8a4b16]">📢 แผงประกาศผู้ใหญ่บ้าน · ส่งถึงทั้งเซิร์ฟเวอร์</div>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={220}
+                            value={announcementInput}
+                            onChange={(e) => setAnnouncementInput(e.target.value)}
+                            placeholder="เขียนประกาศถึงผู้เล่นทุกคน..."
+                            className="min-w-0 flex-1 px-2.5 py-1 rounded-md bg-white border border-[#d49b35] text-xs"
+                          />
+                          <button type="submit" className="rounded-md bg-[#9a5b18] text-white px-2.5 py-1 text-xs font-bold cursor-pointer">ประกาศ</button>
+                        </div>
+                        <div className="text-[10px] text-[#7b6248]">ระบบตรวจสิทธิ์ผู้ใหญ่บ้านจากบัญชีที่ยืนยันแล้ว · จำกัด 30 วินาทีต่อประกาศ</div>
+                      </form>
+                    )}
                   </div>
                 )}
 
