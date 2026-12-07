@@ -61,7 +61,7 @@ export function installNativeApiBridge(): void {
   }) as typeof window.fetch;
 
   const originalXhrOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (...args: any[]) {
+  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, ...args: any[]) {
     args[1] = resolveGameApiUrl(String(args[1]));
     return Reflect.apply(originalXhrOpen, this, args);
   } as typeof XMLHttpRequest.prototype.open;
