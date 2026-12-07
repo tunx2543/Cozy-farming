@@ -633,51 +633,117 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       exteriorGroup.add(outerTrunks, outerCrowns);
 
 
-      // Meadow dressing: deterministic instanced grass, wildflowers and stones.
-      // Kept outside the farm's main crop grid so it enriches the horizon without
-      // obstructing paths, building doors or player interaction tiles.
+      // Meadow dressing: layered, curved grass blades with gentle shader-driven wind.
+      // Dense only on the outer valley ring; crop beds, paths and interaction tiles remain clear.
       const meadowGroup = new THREE.Group();
-      const grassGeo = new THREE.ConeGeometry(0.055, 0.42, 5);
-      grassGeo.translate(0, 0.2, 0);
-      const grassMat = new THREE.MeshStandardMaterial({ color: '#5d9d45', roughness: 0.96 });
-      const grassCount = 680;
-      const grassInstances = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
+      const grassBladeGeo = new THREE.BufferGeometry();
+      const bladePositions: number[] = [];
+      const bladeIndices: number[] = [];
+      const bladeWidths = [0.115, 0.105, 0.078, 0.042, 0.008];
+      for (let segment = 0; segment < bladeWidths.length; segment++) {
+        const t = segment / (bladeWidths.length - 1);
+        const y = t * 0.78;
+        const bend = t * t * 0.15;
+        const half = bladeWidths[segment] * 0.5;
+        bladePositions.push(-half + bend, y, 0, half + bend, y, 0.012 * t);
+        if (segment < bladeWidths.length - 1) {
+          const a = segment * 2;
+          bladeIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        }
+      }
+      grassBladeGeo.setAttribute('position', new THREE.Float32BufferAttribute(bladePositions, 3));
+      grassBladeGeo.setIndex(bladeIndices);
+      grassBladeGeo.computeVertexNormals();
+      // Double-sided ribbons retain their fine silhouette from the elevated camera.
+      const grassWind = { value: 0 };
+      const grassMat = new THREE.MeshStandardMaterial({
+        color: '#78ad50',
+        roughness: 0.94,
+        side: THREE.DoubleSide,
+        vertexColors: true,
+      });
+      grassMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uGrassTime = grassWind;
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <common>',
+          '#include <common>\nuniform float uGrassTime;'
+        );
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float grassPhase = uGrassTime * 1.15 + instanceMatrix[3][0] * 0.31 + instanceMatrix[3][2] * 0.23;
+          transformed.x += sin(grassPhase + position.y * 2.1) * position.y * 0.105;
+          transformed.z += cos(grassPhase * 0.83 + position.y * 1.7) * position.y * 0.035;`
+        );
+      };
+      grassMat.customProgramCacheKey = () => 'cozy-lush-grass-wind-v1';
+      const grassClumps = 760;
+      const bladesPerClump = 4;
+      const grassInstances = new THREE.InstancedMesh(
+        grassBladeGeo,
+        grassMat,
+        grassClumps * bladesPerClump
+      );
       grassInstances.castShadow = false;
-      for (let i = 0; i < grassCount; i++) {
+      grassInstances.receiveShadow = true;
+      const grassPalette = ['#477f35', '#5b963d', '#72aa48', '#86b956', '#3f7332'];
+      let bladeIndex = 0;
+      for (let i = 0; i < grassClumps; i++) {
         const angle = i * 2.399963;
-        const radius = 34 + ((i * 37) % 190) / 10;
+        const radius = 33.5 + ((i * 37) % 205) / 10;
         let px = Math.cos(angle) * radius;
         const pz = Math.sin(angle) * (radius * 0.66);
-        if (px > 30.5 && pz > -14 && pz < 24) px = -px;
+        if (px > 30.5 && pz > -14 && pz < 24) px = -Math.abs(px);
         const py = getValleyHillY(px, pz);
-        const scale = 0.55 + ((i * 13) % 10) * 0.07;
-        _scale.set(scale, scale, scale);
-        _quat.setFromEuler(_euler.set(0, (i * 0.73) % (Math.PI * 2), ((i % 5) - 2) * 0.08));
-        _vA.set(px, py, pz);
-        _mat4.compose(_vA, _quat, _scale);
-        grassInstances.setMatrixAt(i, _mat4);
-        _color.setHSL(0.27 + ((i % 7) - 3) * 0.008, 0.38, 0.34 + (i % 4) * 0.035);
-        grassInstances.setColorAt(i, _color);
+        for (let blade = 0; blade < bladesPerClump; blade++) {
+          const seed = i * 17 + blade * 31;
+          const bladeAngle = (blade / bladesPerClump) * Math.PI * 2 + (i % 11) * 0.17;
+          const spread = 0.035 + (seed % 7) * 0.018;
+          const height = 0.68 + (seed % 9) * 0.055;
+          _scale.set(0.78 + (seed % 5) * 0.11, height, 0.82 + (seed % 4) * 0.12);
+          _quat.setFromEuler(_euler.set(
+            ((seed % 5) - 2) * 0.055,
+            bladeAngle,
+            ((seed % 7) - 3) * 0.045
+          ));
+          _vA.set(
+            px + Math.cos(bladeAngle) * spread,
+            py + 0.015,
+            pz + Math.sin(bladeAngle) * spread
+          );
+          _mat4.compose(_vA, _quat, _scale);
+          grassInstances.setMatrixAt(bladeIndex, _mat4);
+          _color.set(grassPalette[seed % grassPalette.length]);
+          grassInstances.setColorAt(bladeIndex, _color);
+          bladeIndex++;
+        }
       }
       grassInstances.instanceMatrix.needsUpdate = true;
       if (grassInstances.instanceColor) grassInstances.instanceColor.needsUpdate = true;
+      grassInstances.computeBoundingSphere();
       meadowGroup.add(grassInstances);
 
-      const flowerGeo = new THREE.SphereGeometry(0.105, 8, 6);
-      const flowerMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.48, emissive: '#fff7ed', emissiveIntensity: 0.06 });
-      const flowerCount = 190;
+      // Small seasonal meadow blooms are scattered between the grass clumps.
+      const flowerGeo = new THREE.SphereGeometry(0.075, 7, 5);
+      const flowerMat = new THREE.MeshStandardMaterial({
+        color: '#fff7ed',
+        roughness: 0.52,
+        emissive: '#fff7ed',
+        emissiveIntensity: 0.045,
+      });
+      const flowerCount = 220;
       const flowerInstances = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
       flowerInstances.castShadow = false;
       const flowerColors = ['#fff7ed', '#f9a8d4', '#facc15', '#c4b5fd', '#93c5fd'];
       for (let i = 0; i < flowerCount; i++) {
         const angle = i * 2.399963 + 0.6;
-        const radius = 35 + ((i * 29) % 165) / 10;
+        const radius = 34 + ((i * 29) % 175) / 10;
         let px = Math.cos(angle) * radius;
         const pz = Math.sin(angle) * (radius * 0.66);
-        if (px > 30.5 && pz > -14 && pz < 24) px = -px;
-        const py = getValleyHillY(px, pz) + 0.13;
-        const scale = 0.55 + ((i * 7) % 8) * 0.08;
-        _scale.set(scale, scale, scale);
+        if (px > 30.5 && pz > -14 && pz < 24) px = -Math.abs(px);
+        const py = getValleyHillY(px, pz) + 0.12;
+        const scale = 0.48 + ((i * 7) % 8) * 0.075;
+        _scale.set(scale, scale * 0.72, scale);
         _quat.setFromEuler(_euler.set(0, angle, 0));
         _vA.set(px, py, pz);
         _mat4.compose(_vA, _quat, _scale);
@@ -699,7 +765,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         const radius = 36 + ((i * 31) % 150) / 10;
         let px = Math.cos(angle) * radius;
         const pz = Math.sin(angle) * (radius * 0.66);
-        if (px > 30.5 && pz > -14 && pz < 24) px = -px;
+        if (px > 30.5 && pz > -14 && pz < 24) px = -Math.abs(px);
         const py = getValleyHillY(px, pz) + 0.12;
         _scale.set(0.55 + (i % 4) * 0.16, 0.45 + (i % 3) * 0.13, 0.6 + (i % 5) * 0.1);
         _quat.setFromEuler(_euler.set((i % 3) * 0.12, angle, (i % 4) * 0.08));
@@ -3005,6 +3071,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           contextLost = true;
           return;
         }
+        grassWind.value = elapsed;
         renderer.render(scene, camera);
 
         if (isSoftwareGl) {
