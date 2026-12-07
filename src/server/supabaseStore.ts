@@ -39,12 +39,14 @@ export async function requireSupabaseUser(req: Request, res: Response, next: Nex
       res.status(401).json({ ok: false, code: 'INVALID_SESSION' });
       return;
     }
-    const user = await response.json() as { id?: string };
+    const user = await response.json() as { id?: string; email?: string };
     if (!user.id) {
       res.status(401).json({ ok: false, code: 'INVALID_SESSION' });
       return;
     }
     res.locals.supabaseUserId = user.id;
+    res.locals.supabaseUserEmail = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+    res.locals.isMayor = res.locals.supabaseUserEmail === (process.env.GM_EMAIL || 'ffsmilepay53@gmail.com').trim().toLowerCase();
     next();
   } catch (error) {
     console.error('Supabase auth verification failed:', error);
@@ -183,7 +185,9 @@ export function persistWorldSnapshot(snapshot: PersistedWorld): Promise<void> {
 }
 
 
-export async function verifySupabaseAccessToken(accessToken: string): Promise<string | null> {
+export interface VerifiedSupabaseIdentity { id: string; email: string; isMayor: boolean }
+
+export async function verifySupabaseIdentity(accessToken: string): Promise<VerifiedSupabaseIdentity | null> {
   if (!isSupabasePersistenceConfigured() || !accessToken || accessToken.length > 8192) return null;
   try {
     const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
@@ -194,8 +198,11 @@ export async function verifySupabaseAccessToken(accessToken: string): Promise<st
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) return null;
-    const user = await response.json() as { id?: string };
-    return typeof user.id === 'string' && user.id.length > 0 ? user.id : null;
+    const user = await response.json() as { id?: string; email?: string };
+    if (typeof user.id !== 'string' || !user.id) return null;
+    const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+    const mayorEmail = (process.env.GM_EMAIL || 'ffsmilepay53@gmail.com').trim().toLowerCase();
+    return { id: user.id, email, isMayor: Boolean(email) && email === mayorEmail };
   } catch {
     return null;
   }
