@@ -122,7 +122,7 @@ async function startServer() {
     'fruit-basket': 'https://grab3d.com/dl/fruit-basket/fruit-basket.glb',
     'vegetable-crate': 'https://grab3d.com/dl/vegetable-crate/vegetable-crate.glb',
     'stilt-house': 'https://grab3d.com/dl/stilt-house/stilt-house.glb',
-    'bamboo-stalks': 'https://grab3d.com/dl/bamboo-stalks/bamboo-stalks.glb',
+    'bamboo-stalks': 'https://grab3d.com/dl/bamboo-stalk/bamboo-stalk.glb',
     'japanese-bridge': 'https://grab3d.com/dl/japanese-bridge/japanese-bridge.glb',
     'stone-lantern': 'https://grab3d.com/dl/stone-lantern/stone-lantern.glb',
     'zen-garden': 'https://grab3d.com/dl/zen-garden/zen-garden.glb',
