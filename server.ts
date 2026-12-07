@@ -20,7 +20,7 @@ import {
   VALID_OUTFIT_STYLES,
 } from './src/game/fashionCatalog';
 import { WorldStore } from './src/server/worldStore';
-import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot, verifySupabaseIdentity, refreshSupabaseSession } from './src/server/supabaseStore';
+import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot, verifySupabaseIdentity, refreshSupabaseSession, getPlayerWalletBalance, applyPlayerWalletDelta } from './src/server/supabaseStore';
 
 function readCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -417,7 +417,7 @@ async function startServer() {
             return;
           }
           authenticationPending = true;
-          void verifySupabaseIdentity(String(msg.accessToken || '')).then((identity) => {
+          void verifySupabaseIdentity(String(msg.accessToken || '')).then(async (identity) => {
             if (!identity) {
               if (ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'เซสชันไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่' }));
@@ -425,10 +425,22 @@ async function startServer() {
               }
               return;
             }
+            let walletBalance: number;
+            try {
+              walletBalance = await getPlayerWalletBalance(identity.id);
+            } catch (error) {
+              console.error('Could not initialize authoritative player wallet:', error);
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'ระบบกระเป๋าเงินยังไม่พร้อม กรุณาลองใหม่ภายหลัง' }));
+                ws.close(1011, 'Wallet unavailable');
+              }
+              return;
+            }
             authenticatedUserId = identity.id;
             authenticatedIsMayor = identity.isMayor;
             if (ws.readyState === WebSocket.OPEN) {
               ws.send(JSON.stringify({ type: 'auth_success', playerId: identity.id, isMayor: identity.isMayor }));
+              ws.send(JSON.stringify({ type: 'wallet_update', balance: walletBalance }));
             }
           }).catch(() => {
             if (ws.readyState === WebSocket.OPEN) {
@@ -438,7 +450,7 @@ async function startServer() {
           });
           return;
         }
-        handleWsMessage(ws, msg, authenticatedUserId, authenticatedIsMayor);
+        void handleWsMessage(ws, msg, authenticatedUserId, authenticatedIsMayor).catch((error) => console.error('WebSocket action failed:', error));
       } catch (err) {
         console.warn('Invalid WS message:', err);
       }
@@ -456,7 +468,48 @@ async function startServer() {
     });
   });
 
-  function handleWsMessage(ws: WebSocket, msg: any, authenticatedUserId: string, authenticatedIsMayor: boolean) {
+  async function publishWalletBalance(playerId: string, balance: number) {
+    const playerSession = [...clients.values()].find((client) => client.playerId === playerId);
+    if (playerSession?.ws.readyState === WebSocket.OPEN) {
+      playerSession.ws.send(JSON.stringify({ type: 'wallet_update', balance }));
+    }
+  }
+
+  async function payEmploymentPayouts(payouts: Array<{ job: import('./src/game/types').FarmEmploymentJob; playerId: string; wage: number }>) {
+    for (const payout of payouts) {
+      try {
+        const result = await applyPlayerWalletDelta(
+          payout.playerId,
+          payout.wage,
+          'employment_payout',
+          `employment-payout:${payout.job.id}:${payout.playerId}`,
+        );
+        await publishWalletBalance(payout.playerId, result.balance);
+        const workerSession = [...clients.values()].find((client) => client.playerId === payout.playerId);
+        workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, title: payout.job.title }));
+        if (payout.job.status === 'completed') {
+          const refund = Math.max(0, payout.job.maxWorkers - payout.job.acceptedWorkers.length) * payout.job.wage;
+          if (refund > 0) {
+            const refundResult = await applyPlayerWalletDelta(
+              payout.job.employerId,
+              refund,
+              'employment_unused_refund',
+              `employment-unused-refund:${payout.job.id}`,
+            );
+            await publishWalletBalance(payout.job.employerId, refundResult.balance);
+          }
+        }
+      } catch (error) {
+        console.error('Employment payout failed; rolling back completion:', error);
+        store.rollbackEmploymentPayout(payout.job.id, payout.playerId);
+        const workerSession = [...clients.values()].find((client) => client.playerId === payout.playerId);
+        workerSession?.ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'จ่ายค่าจ้างไม่สำเร็จ ระบบจะลองใหม่เมื่อทำงานครบอีกครั้ง' }));
+      }
+    }
+    broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+  }
+
+  async function handleWsMessage(ws: WebSocket, msg: any, authenticatedUserId: string, authenticatedIsMayor: boolean) {
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join_room') {
@@ -587,16 +640,7 @@ async function startServer() {
           : msg.action === 'harvest' ? 'harvest' : null;
         if (task) {
           const payouts = store.recordEmploymentAction(session.playerId, session.roomId, task);
-          for (const payout of payouts) {
-            const workerSession = [...clients.values()].find((c) => c.playerId === payout.playerId);
-            workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, wage: payout.wage, title: payout.job.title }));
-            if (payout.job.status === 'completed') {
-              const refund = Math.max(0, payout.job.maxWorkers - payout.job.acceptedWorkers.length) * payout.job.wage;
-              const employerSession = [...clients.values()].find((c) => c.playerId === payout.job.employerId);
-              if (refund > 0) employerSession?.ws.send(JSON.stringify({ type: 'employment_refund', jobId: payout.job.id, amount: refund }));
-            }
-          }
-          broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+          if (payouts.length) await payEmploymentPayouts(payouts);
         }
       }
 
@@ -623,16 +667,7 @@ async function startServer() {
 
       if (res.ok) {
         const payouts = store.recordEmploymentAction(session.playerId, session.roomId, 'animal_care');
-        for (const payout of payouts) {
-          const workerSession = [...clients.values()].find((c) => c.playerId === payout.playerId);
-          workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, wage: payout.wage, title: payout.job.title }));
-          if (payout.job.status === 'completed') {
-            const refund = Math.max(0, payout.job.maxWorkers - payout.job.acceptedWorkers.length) * payout.job.wage;
-            const employerSession = [...clients.values()].find((c) => c.playerId === payout.job.employerId);
-            if (refund > 0) employerSession?.ws.send(JSON.stringify({ type: 'employment_refund', jobId: payout.job.id, amount: refund }));
-          }
-        }
-        broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+        if (payouts.length) await payEmploymentPayouts(payouts);
       }
       if (res.ok && res.animal) {
         broadcastToRoom(session.roomId, {
@@ -725,10 +760,45 @@ async function startServer() {
       const targetActions = Math.max(1, Math.min(100, Math.floor(Number(msg.targetActions) || 1)));
       const wage = Math.max(1, Math.min(100000, Math.floor(Number(msg.wage) || 0)));
       const maxWorkers = Math.max(1, Math.min(5, Math.floor(Number(msg.maxWorkers) || 1)));
-      if (!title || !wage) { ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'กรอกข้อมูลงานและค่าจ้างให้ครบ' })); return; }
-      const job = store.createEmploymentJob({ roomId: session.roomId, employerId: session.playerId, employerName: session.playerName, title, task, targetActions, wage, maxWorkers });
+      const requestId = typeof msg.requestId === 'string' ? msg.requestId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+      if (!title || !wage || requestId.length < 8) {
+        ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'ข้อมูลประกาศหรือรหัสคำขอไม่ถูกต้อง' }));
+        return;
+      }
+      const reserveReference = `employment-reserve:${requestId}`;
+      let reservation: { balance: number; replayed: boolean };
+      try {
+        reservation = await applyPlayerWalletDelta(
+          session.playerId,
+          -(wage * maxWorkers),
+          'employment_reserve',
+          reserveReference,
+        );
+      } catch (error) {
+        const message = String(error);
+        ws.send(JSON.stringify({
+          type: 'employment_result',
+          ok: false,
+          messageTh: message.includes('insufficient_funds') ? 'เงินในกระเป๋าไม่พอสำหรับสำรองค่าจ้าง' : 'ระบบสำรองค่าจ้างขัดข้อง กรุณาลองใหม่',
+        }));
+        return;
+      }
+      if (reservation.replayed) {
+        ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'คำขอนี้ถูกดำเนินการแล้ว กรุณาตรวจสอบรายการงาน' }));
+        ws.send(JSON.stringify({ type: 'wallet_update', balance: reservation.balance }));
+        return;
+      }
+      let job;
+      try {
+        job = store.createEmploymentJob({ roomId: session.roomId, employerId: session.playerId, employerName: session.playerName, title, task, targetActions, wage, maxWorkers });
+      } catch (error) {
+        const rollback = await applyPlayerWalletDelta(session.playerId, wage * maxWorkers, 'employment_reserve_rollback', `employment-reserve-rollback:${requestId}`);
+        await publishWalletBalance(session.playerId, rollback.balance);
+        throw error;
+      }
+      await publishWalletBalance(session.playerId, reservation.balance);
       broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
-      ws.send(JSON.stringify({ type: 'employment_result', ok: true, messageTh: 'ลงประกาศรับสมัครแล้ว' }));
+      ws.send(JSON.stringify({ type: 'employment_result', ok: true, messageTh: 'ลงประกาศแล้วและสำรองค่าจ้างในกระเป๋าเซิร์ฟเวอร์เรียบร้อย' }));
       return;
     }
 
@@ -741,7 +811,16 @@ async function startServer() {
 
     if (msg.type === 'employment_cancel') {
       const result = store.cancelEmploymentJob(String(msg.jobId || ''), session.playerId);
-      if (result.ok && result.refund > 0) ws.send(JSON.stringify({ type: 'employment_refund', jobId: msg.jobId, amount: result.refund }));
+      if (result.ok && result.refund > 0) {
+        try {
+          const wallet = await applyPlayerWalletDelta(session.playerId, result.refund, 'employment_cancel_refund', `employment-cancel-refund:${String(msg.jobId)}`);
+          await publishWalletBalance(session.playerId, wallet.balance);
+        } catch (error) {
+          console.error('Employment cancellation refund failed:', error);
+          ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'ยกเลิกงานแล้วแต่คืนเงินไม่สำเร็จ กรุณาติดต่อผู้ดูแล' }));
+          return;
+        }
+      }
       ws.send(JSON.stringify({ type: 'employment_result', ok: result.ok, messageTh: result.messageTh || 'ยกเลิกประกาศและคืนเงินสำรองแล้ว' }));
       broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
       return;
