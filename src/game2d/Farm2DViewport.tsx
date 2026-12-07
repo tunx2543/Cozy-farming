@@ -88,6 +88,10 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
     if (!images.current) images.current = imageCache();
 
     const triggerAction = () => {
+      if (propsRef.current.sceneLocation === 'interior') {
+        propsRef.current.onInteriorInteract('exit_door', propsRef.current.interiorKind);
+        return;
+      }
       const p = playerPos.current;
       const tile = propsRef.current.room?.tiles.find(t => Math.abs(t.x - p.x) < 1.1 && Math.abs(t.y - p.y) < 1.1);
       if (tile) propsRef.current.onTileInteract(tile.x, tile.y);
@@ -275,7 +279,7 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             ctx.fillStyle = actorColor(animal.kind); ctx.beginPath(); ctx.ellipse(q.x, q.y - 8 * zoomNow, 14 * zoomNow, 10 * zoomNow, 0, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q.x + 5 * zoomNow, q.y - 12 * zoomNow, 2.5 * zoomNow, 0, Math.PI * 2); ctx.fill();
           }}));
-          Object.values(VILLAGERS).forEach(v => actors.push({ x: v.homeX, y: v.homeY, kind: 'npc', name: v.nameTh, color: '#d98e74', draw: () => {
+          (mapId === 'willowbrook' ? Object.values(VILLAGERS) : []).forEach(v => actors.push({ x: v.homeX, y: v.homeY, kind: 'npc', name: v.nameTh, color: '#d98e74', draw: () => {
             const q = project(v.homeX + 0.5, v.homeY + 0.5);
             ctx.fillStyle = '#d98e74'; ctx.beginPath(); ctx.arc(q.x, q.y - 17 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#f2d2a9'; ctx.fillRect(q.x - 7 * zoomNow, q.y - 12 * zoomNow, 14 * zoomNow, 14 * zoomNow);
@@ -354,6 +358,10 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       const canvas = canvasRef.current;
       const room = propsRef.current.room;
       if (!canvas || !room) return;
+      if (propsRef.current.sceneLocation === 'interior') {
+        propsRef.current.onInteriorInteract('exit_door', propsRef.current.interiorKind);
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
       const p = playerPos.current;
       const zoomNow = zoom.current;
