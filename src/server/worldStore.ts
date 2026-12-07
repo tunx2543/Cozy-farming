@@ -17,6 +17,7 @@ import {
   seedSeasonalForageables,
 } from '../game/worldLayouts';
 import { isCaveMapId, isWorldMapId } from '../game/worldMaps';
+import type { FarmEmploymentJob, FarmJobTask } from '../game/types';
 import type {
   AnimalEntity,
   AnimalKind,
