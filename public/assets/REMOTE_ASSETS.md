@@ -28,3 +28,17 @@ The server exposes these fixed, allow-listed same-origin routes. The game loads 
 | `snowy-pine-tree` | Grab3D Snowy Pine Tree | Frostpeak Highlands |
 
 All listed models are published as CC0 assets by Grab3D. The proxy accepts only these fixed asset IDs, validates the GLB magic header, and caches downloaded bytes in memory. GLTF geometry and materials are retained as shared resources across map changes.
+
+
+## Full-world CC0 expansion
+
+The live-world loader now also supports and places additional CC0 models across the farm, village, coast and Sakura garden. All use the same-origin proxy and retain local scene fallbacks.
+
+| Area | Added live-world models |
+|---|---|
+| Greenvale Farm | Apple crate, beehive, chicken feeder, compost bin, corn crib, feed trough, hay bale stack, rabbit hutch, vegetable garden, water trough, weathervane, windpump and wooden fence |
+| Willowbrook Village | Fruit basket, vegetable crate, flower planter, garden lantern, garden gnome, bird bath, potting bench, pergola, string lights, picket fence and hedge row |
+| Suncoast | Stilt house, dry stone wall and duck pond |
+| Sakura Ridge | Japanese bridge, stone lantern, zen garden and bamboo stalks |
+
+Sources: Grab3D Farming Sim Pack (CC0 1.0), Cozy Garden & Backyard Kit (CC0 1.0), Cozy Fruit & Vegetables Kit (CC0 1.0), Cozy Homes Around the World Kit (CC0 1.0), and Cozy Japanese Garden Kit (CC0 1.0). Models are loaded on demand per map; no 286 MB bundle is downloaded at startup.
