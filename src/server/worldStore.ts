@@ -17,7 +17,7 @@ import {
   seedSeasonalForageables,
 } from '../game/worldLayouts';
 import { isCaveMapId, isWorldMapId } from '../game/worldMaps';
-import type { FarmEmploymentJob, FarmJobTask } from '../game/types';
+import type { FarmEmploymentJob, FarmJobTask, ServerAnnouncement } from '../game/types';
 import type {
   AnimalEntity,
   AnimalKind,
@@ -34,6 +34,7 @@ export interface PersistedWorld {
   guilds: GuildData[];
   market: MarketListing[];
   employmentJobs?: FarmEmploymentJob[];
+  announcements?: ServerAnnouncement[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -148,6 +149,7 @@ export class WorldStore {
     if (Array.isArray(snapshot.guilds)) this.data.guilds = snapshot.guilds;
     if (Array.isArray(snapshot.market)) this.data.market = snapshot.market;
     if (Array.isArray(snapshot.employmentJobs)) this.data.employmentJobs = snapshot.employmentJobs;
+    if (Array.isArray(snapshot.announcements)) this.data.announcements = snapshot.announcements.slice(-20);
   }
 
   private upgradeRoomDefaults(room: RoomState): boolean {
@@ -203,6 +205,7 @@ export class WorldStore {
       guilds: createSeedGuilds(),
       market: createSeedMarket(),
       employmentJobs: [],
+      announcements: [],
     };
   }
 
@@ -247,11 +250,25 @@ export class WorldStore {
     return this.data.rooms[cleanId];
   }
 
+  createServerAnnouncement(authorId: string, authorName: string, text: string): ServerAnnouncement {
+    const announcement: ServerAnnouncement = {
+      id: `announcement_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      authorId,
+      authorName,
+      text: text.trim().slice(0, 220),
+      createdAt: Date.now(),
+    };
+    this.data.announcements = [...(this.data.announcements || []), announcement].slice(-20);
+    this.scheduleSave();
+    return announcement;
+  }
+
   getGlobalState(): GlobalMultiplayerState {
     return {
       guilds: this.data.guilds,
       market: this.data.market,
       employmentJobs: this.data.employmentJobs || [],
+      announcements: this.data.announcements || [],
     };
   }
 
