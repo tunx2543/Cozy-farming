@@ -3480,6 +3480,12 @@ export default function App() {
           }}
           onChangeAppearance={handleUpdateAppearance}
           onOpenWardrobe={() => setActiveModal({ type: 'bag', tab: 'outfit' })}
+          onCloudLoad={(save) => {
+            setPlayer(save);
+            setHasSavedGame(true);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch { /* keep in-memory save */ }
+            showToast('โหลดความคืบหน้าจากคลาวด์แล้ว');
+          }}
           onBackToTitle={() => {
             setActiveModal(null);
             setSceneLocation('exterior');
