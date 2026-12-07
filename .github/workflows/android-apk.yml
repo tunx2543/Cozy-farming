@@ -1,8 +1,9 @@
 name: Build Android APK
 
 on:
+  push:
+    branches: [feature/farm-livestock-workers-mayor]
   workflow_dispatch:
-  workflow_call:
 
 permissions:
   contents: read
