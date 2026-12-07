@@ -829,6 +829,17 @@ export class WorldStore {
     return { ok: true, job };
   }
 
+  cancelEmploymentJob(jobId: string, employerId: string): { ok: boolean; refund: number; job?: FarmEmploymentJob; messageTh?: string } {
+    const job = this.getEmploymentJobs().find((j) => j.id === jobId);
+    if (!job || job.employerId !== employerId || job.acceptedWorkers.length > 0 || job.status !== 'open') {
+      return { ok: false, refund: 0, messageTh: 'ยกเลิกได้เฉพาะงานที่ยังไม่มีคนรับเข้าทำงาน' };
+    }
+    job.status = 'cancelled';
+    const refund = job.wage * job.maxWorkers;
+    this.scheduleSave();
+    return { ok: true, refund, job };
+  }
+
   recordEmploymentAction(playerId: string, roomId: string, task: FarmJobTask): Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> {
     const payouts: Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> = [];
     let changed = false;
