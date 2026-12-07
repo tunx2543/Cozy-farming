@@ -1004,7 +1004,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         ty: number,
         targetHeight: number,
         yaw = 0,
-        targetGroup: THREE.Group = buildingsGroup
+        targetGroup: THREE.Group = buildingsGroup,
+        castShadow = true,
+        receiveShadow = true
       ) => {
         const pos = tileToWorld(tx, ty);
         const revision = regionBuildRevision;
@@ -1014,8 +1016,8 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           model.traverse((obj) => {
             const mesh = obj as THREE.Mesh;
             if (mesh.isMesh) {
-              mesh.castShadow = true;
-              mesh.receiveShadow = true;
+              mesh.castShadow = castShadow;
+              mesh.receiveShadow = receiveShadow;
             }
           });
           const bounds = new THREE.Box3().setFromObject(model);
@@ -1598,6 +1600,86 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               placeRemoteAsset('crystal-ore-boulder', 5.0, 15.0, 1.4, 0, treesGroup);
               placeRemoteAsset('ore-crusher', 24.0, 4.0, 2.2, 0, buildingsGroup);
               placeRemoteAsset('mining-camp-tent', 8.0, 4.0, 2.4, 0, buildingsGroup);
+            }
+          }
+
+          // Real CC0 GLB ground-cover: scatter only on natural grass tiles, never on crops,
+          // paths, buildings, rocks or forage. LOD1 models are shared/cached and cast no shadows.
+          const vegetationPalette =
+            mapId === 'whisperwood'
+              ? [
+                  { id: 'bracken-fern', height: 0.62 },
+                  { id: 'male-fern', height: 0.72 },
+                  { id: 'bilberry-bush', height: 0.28 },
+                  { id: 'wild-grass-clump', height: 0.42 },
+                ]
+              : mapId === 'mountain_pass'
+                ? [
+                    { id: 'bracken-fern', height: 0.52 },
+                    { id: 'wild-grass-clump', height: 0.38 },
+                    { id: 'clover-patch', height: 0.2 },
+                  ]
+                : mapId === 'moonlake'
+                  ? [
+                      { id: 'bracken-fern', height: 0.58 },
+                      { id: 'bilberry-bush', height: 0.28 },
+                      { id: 'meadow-grass-patch', height: 0.48 },
+                    ]
+                  : mapId === 'goldenfield'
+                    ? [
+                        { id: 'meadow-grass-patch', height: 0.52 },
+                        { id: 'wildflower-patch', height: 0.38 },
+                        { id: 'wild-grass-clump', height: 0.42 },
+                      ]
+                    : mapId === 'lavender_vale' || mapId === 'sakura_ridge'
+                      ? [
+                          { id: 'wildflower-patch', height: 0.38 },
+                          { id: 'clover-patch', height: 0.2 },
+                          { id: 'meadow-grass-patch', height: 0.44 },
+                        ]
+                      : mapId === 'suncoast' || mapId === 'starlight_island'
+                        ? [
+                            { id: 'wild-grass-clump', height: 0.38 },
+                            { id: 'clover-patch', height: 0.18 },
+                          ]
+                        : [
+                            { id: 'wild-grass-clump', height: 0.4 },
+                            { id: 'meadow-grass-patch', height: 0.46 },
+                            { id: 'wildflower-patch', height: 0.36 },
+                            { id: 'clover-patch', height: 0.2 },
+                          ];
+          const vegetationLimit =
+            isCaveMapId(mapId) || mapId === 'frostpeak'
+              ? 0
+              : mapId === 'whisperwood' || mapId === 'moonlake' || mapId === 'goldenfield'
+                ? 34
+                : mapId === 'meadow' || mapId === 'lavender_vale' || mapId === 'sakura_ridge'
+                  ? 28
+                  : mapId === 'willowbrook'
+                    ? 12
+                    : 18;
+          let vegetationPlaced = 0;
+          if (vegetationLimit > 0) {
+            for (const tile of room.tiles) {
+              if (vegetationPlaced >= vegetationLimit) break;
+              if (tile.kind !== 'grass' || tile.crop || tile.forage || tile.rock || tile.ore || tile.gadget || tile.buildingId) continue;
+              const seed = Math.abs((tile.x * 73856093) ^ (tile.y * 19349663));
+              if (seed % 100 > (mapId === 'whisperwood' ? 66 : 42)) continue;
+              const plant = vegetationPalette[seed % vegetationPalette.length];
+              const jitterX = (((seed >>> 5) % 100) / 100 - 0.5) * 0.58;
+              const jitterY = (((seed >>> 13) % 100) / 100 - 0.5) * 0.58;
+              const yaw = ((seed >>> 19) % 628) / 100;
+              placeRemoteAsset(
+                plant.id,
+                tile.x + jitterX,
+                tile.y + jitterY,
+                plant.height,
+                yaw,
+                treesGroup,
+                false,
+                false
+              );
+              vegetationPlaced += 1;
             }
           }
 

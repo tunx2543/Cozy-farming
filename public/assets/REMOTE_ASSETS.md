@@ -79,3 +79,20 @@ The active 3D terrain now loads lightweight 1K CC0 PBR color + OpenGL normal map
 | Dirt paths and Goldenfield paths | Park Dirt / Red Laterite Soil Stones | Poly Haven, CC0, mirrored by zuujis-cc0 |
 
 Textures are loaded only for the active region, use 1K JPEG maps, and keep a procedural local fallback. The proxy accepts fixed texture IDs only, validates JPEG signatures and caps each response at 6 MB.
+
+
+## CC0 3D biome ground-cover models
+
+Outdoor grass tufts and understory plants are loaded as real GLB models from tevy (all CC0 1.0). The runtime uses pinned v1 LOD1 assets, which are compact enough for mobile; the server exposes them through the existing fixed allow-list `/api/assets/:assetId.glb` proxy and validates GLB signatures. The scene scatters them deterministically on eligible grass tiles only, never on crop, forage, rock, ore, gadget, building or path tiles. Vegetation casts no shadows to reduce GPU cost.
+
+| Runtime asset ID | Model | Placement |
+|---|---|---|
+| wild-grass-clump | Wild Grass Clump | Farm, village, coast and general meadow edges |
+| meadow-grass-patch | Meadow Grass Patch | Dense meadow and lakeside ground cover |
+| wildflower-patch | Wildflower Patch | Meadow, Sakura Ridge, Lavender Vale and Goldenfield |
+| clover-patch | White Clover Patch | Short meadow borders and garden edges |
+| bracken-fern | Bracken Fern | Whisperwood, Moonlake and rocky highland understory |
+| male-fern | Male Fern | Deep forest understory |
+| bilberry-bush | Bilberry Bush | Forest and lakeside low shrubs |
+
+Pinned model files use `https://tevy.dev/models/<slug>/v1/lod1.glb`. Source model pages: https://tevy.dev/models/grass-clump, https://tevy.dev/models/meadow-grass-patch, https://tevy.dev/models/wildflower-patch, https://tevy.dev/models/clover-patch, https://tevy.dev/models/bracken-fern, https://tevy.dev/models/male-fern, and https://tevy.dev/models/bilberry-bush. tevy documents its GLB files and CC0 licensing at https://tevy.dev/docs.

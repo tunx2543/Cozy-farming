@@ -164,6 +164,14 @@ async function startServer() {
     'hydrangea-bush': 'https://grab3d.com/dl/hydrangea/hydrangea.glb',
     'wheat-stalks': 'https://grab3d.com/dl/wheat-stalk/wheat-stalk.glb',
     'common-reed': 'https://grab3d.com/dl/reed/reed.glb',
+    // tevy CC0 vegetation models. Pinned v1 LOD1 files keep the live map light on mobile.
+    'wild-grass-clump': 'https://tevy.dev/models/grass-clump/v1/lod1.glb',
+    'meadow-grass-patch': 'https://tevy.dev/models/meadow-grass-patch/v1/lod1.glb',
+    'wildflower-patch': 'https://tevy.dev/models/wildflower-patch/v1/lod1.glb',
+    'clover-patch': 'https://tevy.dev/models/clover-patch/v1/lod1.glb',
+    'bracken-fern': 'https://tevy.dev/models/bracken-fern/v1/lod1.glb',
+    'male-fern': 'https://tevy.dev/models/male-fern/v1/lod1.glb',
+    'bilberry-bush': 'https://tevy.dev/models/bilberry-bush/v1/lod1.glb',
   };
   // Same-origin, allow-listed CC0 PBR terrain textures. Only fixed raw image URLs are reachable.
   const remoteTerrainTextureSources: Record<string, string> = {
@@ -252,6 +260,9 @@ async function startServer() {
               throw new Error(`Unexpected GLB content type for ${assetId}: ${contentType || 'missing'}`);
             }
             const data = Buffer.from(await upstream.arrayBuffer());
+            if (data.length > 12 * 1024 * 1024) {
+              throw new Error(`GLB for ${assetId} exceeds the 12 MB runtime asset limit`);
+            }
             if (data.length < 12 || data.subarray(0, 4).toString('ascii') !== 'glTF') {
               throw new Error(`Grab3D response for ${assetId} is not a valid GLB file`);
             }
