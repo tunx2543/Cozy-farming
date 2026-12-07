@@ -379,10 +379,6 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       const canvas = canvasRef.current;
       const room = propsRef.current.room;
       if (!canvas || !room) return;
-      if (propsRef.current.sceneLocation === 'interior') {
-        propsRef.current.onInteriorInteract('exit_door', propsRef.current.interiorKind);
-        return;
-      }
       const rect = canvas.getBoundingClientRect();
       if (propsRef.current.sceneLocation === 'interior') {
         const x = event.clientX - rect.left;
