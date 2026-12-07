@@ -1,5 +1,6 @@
 import http from 'node:http';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import type {
@@ -20,7 +21,7 @@ import {
   VALID_OUTFIT_STYLES,
 } from './src/game/fashionCatalog';
 import { WorldStore } from './src/server/worldStore';
-import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot, verifySupabaseAccessToken, refreshSupabaseSession } from './src/server/supabaseStore';
+import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot, verifySupabaseIdentity, refreshSupabaseSession, getPlayerWalletBalance, applyPlayerWalletDelta } from './src/server/supabaseStore';
 
 function readCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -45,6 +46,8 @@ interface ClientSession {
 const clients = new Map<WebSocket, ClientSession>();
 const roomChats = new Map<string, ChatMessage[]>();
 const guildChats = new Map<string, ChatMessage[]>();
+const serverChats: ChatMessage[] = [];
+const mayorAnnouncementCooldowns = new Map<string, number>();
 
 // Connection-level abuse controls. These reduce accidental flooding but do not
 // replace verified identity or server-authoritative inventory/economy checks.
@@ -334,6 +337,35 @@ async function startServer() {
     }
   });
 
+  // Version metadata and data-only live content updates. Never serve executable OTA code.
+  const appUpdateManifest = {
+    schemaVersion: 1,
+    latestAppVersion: '1.0.0',
+    minimumSupportedAppVersion: '1.0.0',
+    apkDownloadUrl: null as string | null,
+    releaseNotes: [] as string[],
+  };
+
+  app.get('/api/app-update/manifest', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(appUpdateManifest);
+  });
+
+  app.get('/api/game-content', async (_req, res) => {
+    const contentPath = process.env.NODE_ENV === 'production'
+      ? path.resolve(process.cwd(), 'dist/live-game-content.json')
+      : path.resolve(process.cwd(), 'public/live-game-content.json');
+    try {
+      const content = await readFile(contentPath, 'utf8');
+      const parsed = JSON.parse(content);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(parsed);
+    } catch (error) {
+      console.error('Could not read live game content:', error);
+      res.status(503).json({ ok: false, message: 'Live game content is temporarily unavailable' });
+    }
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, connectedPlayers: clients.size });
   });
@@ -373,6 +405,7 @@ async function startServer() {
 
   wss.on('connection', (ws) => {
     let authenticatedUserId: string | null = null;
+    let authenticatedIsMayor = false;
     let authenticationPending = false;
 
     ws.on('message', (raw) => {
@@ -416,17 +449,30 @@ async function startServer() {
             return;
           }
           authenticationPending = true;
-          void verifySupabaseAccessToken(String(msg.accessToken || '')).then((userId) => {
-            if (!userId) {
+          void verifySupabaseIdentity(String(msg.accessToken || '')).then(async (identity) => {
+            if (!identity) {
               if (ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'เซสชันไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่' }));
                 ws.close(1008, 'Invalid session');
               }
               return;
             }
-            authenticatedUserId = userId;
+            let walletBalance: number;
+            try {
+              walletBalance = await getPlayerWalletBalance(identity.id);
+            } catch (error) {
+              console.error('Could not initialize authoritative player wallet:', error);
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'ระบบกระเป๋าเงินยังไม่พร้อม กรุณาลองใหม่ภายหลัง' }));
+                ws.close(1011, 'Wallet unavailable');
+              }
+              return;
+            }
+            authenticatedUserId = identity.id;
+            authenticatedIsMayor = identity.isMayor;
             if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: 'auth_success', playerId: userId }));
+              ws.send(JSON.stringify({ type: 'auth_success', playerId: identity.id, isMayor: identity.isMayor }));
+              ws.send(JSON.stringify({ type: 'wallet_update', balance: walletBalance }));
             }
           }).catch(() => {
             if (ws.readyState === WebSocket.OPEN) {
@@ -436,7 +482,7 @@ async function startServer() {
           });
           return;
         }
-        handleWsMessage(ws, msg, authenticatedUserId);
+        void handleWsMessage(ws, msg, authenticatedUserId, authenticatedIsMayor).catch((error) => console.error('WebSocket action failed:', error));
       } catch (err) {
         console.warn('Invalid WS message:', err);
       }
@@ -454,14 +500,56 @@ async function startServer() {
     });
   });
 
-  function handleWsMessage(ws: WebSocket, msg: any, authenticatedUserId: string) {
+  async function publishWalletBalance(playerId: string, balance: number) {
+    const playerSession = [...clients.values()].find((client) => client.playerId === playerId);
+    if (playerSession?.ws.readyState === WebSocket.OPEN) {
+      playerSession.ws.send(JSON.stringify({ type: 'wallet_update', balance }));
+    }
+  }
+
+  async function payEmploymentPayouts(payouts: Array<{ job: import('./src/game/types').FarmEmploymentJob; playerId: string; wage: number }>) {
+    for (const payout of payouts) {
+      try {
+        const result = await applyPlayerWalletDelta(
+          payout.playerId,
+          payout.wage,
+          'employment_payout',
+          `employment-payout:${payout.job.id}:${payout.playerId}`,
+        );
+        await publishWalletBalance(payout.playerId, result.balance);
+        const workerSession = [...clients.values()].find((client) => client.playerId === payout.playerId);
+        workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, title: payout.job.title }));
+        if (payout.job.status === 'completed') {
+          const refund = Math.max(0, payout.job.maxWorkers - payout.job.acceptedWorkers.length) * payout.job.wage;
+          if (refund > 0) {
+            const refundResult = await applyPlayerWalletDelta(
+              payout.job.employerId,
+              refund,
+              'employment_unused_refund',
+              `employment-unused-refund:${payout.job.id}`,
+            );
+            await publishWalletBalance(payout.job.employerId, refundResult.balance);
+          }
+        }
+      } catch (error) {
+        console.error('Employment payout failed; rolling back completion:', error);
+        store.rollbackEmploymentPayout(payout.job.id, payout.playerId);
+        const workerSession = [...clients.values()].find((client) => client.playerId === payout.playerId);
+        workerSession?.ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'จ่ายค่าจ้างไม่สำเร็จ ระบบจะลองใหม่เมื่อทำงานครบอีกครั้ง' }));
+      }
+    }
+    broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+  }
+
+  async function handleWsMessage(ws: WebSocket, msg: any, authenticatedUserId: string, authenticatedIsMayor: boolean) {
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join_room') {
       const roomId = String(msg.roomId || 'sunvale-1').trim().slice(0, 32) || 'sunvale-1';
       // Identity is derived from the verified Supabase session, never from client-supplied playerId.
       const playerId = authenticatedUserId;
-      const playerName = String(msg.playerName || 'ชาวไร่').replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, 24) || 'ชาวไร่';
+      const requestedName = String(msg.playerName || 'ชาวไร่').replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, 24) || 'ชาวไร่';
+      const playerName = authenticatedIsMayor ? 'ธัญ' : requestedName;
       const roomOccupancy = [...clients.values()].filter((client) => client.roomId === roomId && client.ws !== ws).length;
       if (roomOccupancy >= MAX_PLAYERS_PER_ROOM) {
         ws.send(JSON.stringify({ type: 'join_error', messageTh: 'ห้องนี้มีผู้เล่นครบแล้ว กรุณาเลือกห้องอื่น' }));
@@ -491,6 +579,8 @@ async function startServer() {
         eyewear,
         aura,
         characterId,
+        isMayor: authenticatedIsMayor,
+        title: authenticatedIsMayor ? 'ผู้ใหญ่บ้าน' : undefined,
       };
 
       const prev = clients.get(ws);
@@ -509,6 +599,7 @@ async function startServer() {
           players: getRoomPlayers(roomId),
           global: store.getGlobalState(),
           chatHistory,
+          serverChatHistory: serverChats.slice(-50),
         })
       );
 
@@ -577,6 +668,15 @@ async function startServer() {
         })
       );
 
+      if (res.ok) {
+        const task = msg.action === 'water' || msg.action === 'water_wide' ? 'water'
+          : msg.action === 'harvest' ? 'harvest' : null;
+        if (task) {
+          const payouts = store.recordEmploymentAction(session.playerId, session.roomId, task);
+          if (payouts.length) await payEmploymentPayouts(payouts);
+        }
+      }
+
       if (res.ok && res.changedTiles.length > 0) {
         broadcastToRoom(session.roomId, {
           type: 'tiles_updated',
@@ -597,6 +697,11 @@ async function startServer() {
           ...res,
         })
       );
+
+      if (res.ok) {
+        const payouts = store.recordEmploymentAction(session.playerId, session.roomId, 'animal_care');
+        if (payouts.length) await payEmploymentPayouts(payouts);
+      }
       if (res.ok && res.animal) {
         broadcastToRoom(session.roomId, {
           type: 'animal_updated',
@@ -650,10 +755,34 @@ async function startServer() {
       return;
     }
 
+    if (msg.type === 'mayor_announcement') {
+      if (!authenticatedIsMayor || !session.player.isMayor || session.player.id !== authenticatedUserId) {
+        ws.send(JSON.stringify({ type: 'mayor_announcement_result', ok: false, messageTh: 'เฉพาะผู้ใหญ่บ้านที่ยืนยันตัวตนแล้วเท่านั้นที่ประกาศได้' }));
+        return;
+      }
+      const now = Date.now();
+      const previous = mayorAnnouncementCooldowns.get(session.playerId) || 0;
+      if (now - previous < 30_000) {
+        ws.send(JSON.stringify({ type: 'mayor_announcement_result', ok: false, messageTh: 'กรุณารอ 30 วินาทีก่อนประกาศอีกครั้ง' }));
+        return;
+      }
+      const announcementText = String(msg.text || '').replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, 220);
+      if (announcementText.length < 3) {
+        ws.send(JSON.stringify({ type: 'mayor_announcement_result', ok: false, messageTh: 'ประกาศต้องมีอย่างน้อย 3 ตัวอักษร' }));
+        return;
+      }
+      mayorAnnouncementCooldowns.set(session.playerId, now);
+      const announcement = store.createServerAnnouncement(session.playerId, 'ธัญ · ผู้ใหญ่บ้าน', announcementText);
+      broadcastAll({ type: 'server_announcement', announcement });
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      ws.send(JSON.stringify({ type: 'mayor_announcement_result', ok: true, messageTh: 'ประกาศถึงผู้เล่นทุกคนบนเซิร์ฟเวอร์แล้ว' }));
+      return;
+    }
+
     if (msg.type === 'chat_message') {
-      const text = String(msg.text || '').trim().slice(0, 140);
+      const text = String(msg.text || '').trim().slice(0, msg.channel === 'server' ? 180 : 140);
       if (!text) return;
-      const channel = msg.channel === 'guild' ? 'guild' : 'room';
+      const channel = msg.channel === 'guild' ? 'guild' : msg.channel === 'server' ? 'server' : 'room';
       const chatMsg: ChatMessage = {
         id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         senderId: session.playerId,
@@ -672,6 +801,10 @@ async function startServer() {
         if (list.length > 50) list.shift();
         roomChats.set(session.roomId, list);
         broadcastToRoom(session.roomId, { type: 'chat_message', message: chatMsg });
+      } else if (channel === 'server') {
+        serverChats.push(chatMsg);
+        if (serverChats.length > 50) serverChats.shift();
+        broadcastAll({ type: 'chat_message', message: chatMsg });
       } else if (msg.guildId) {
         const list = guildChats.get(msg.guildId) || [];
         list.push(chatMsg);
@@ -679,6 +812,91 @@ async function startServer() {
         guildChats.set(msg.guildId, list);
         broadcastAll({ type: 'chat_message', message: chatMsg });
       }
+      return;
+    }
+
+    if (msg.type === 'employment_create') {
+      const title = String(msg.title || '').trim().slice(0, 48);
+      const task = ['any', 'water', 'harvest', 'animal_care'].includes(msg.task) ? msg.task : 'any';
+      const targetActions = Math.max(1, Math.min(100, Math.floor(Number(msg.targetActions) || 1)));
+      const wage = Math.max(1, Math.min(100000, Math.floor(Number(msg.wage) || 0)));
+      const maxWorkers = Math.max(1, Math.min(5, Math.floor(Number(msg.maxWorkers) || 1)));
+      const requestId = typeof msg.requestId === 'string' ? msg.requestId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : '';
+      if (!title || !wage || requestId.length < 8) {
+        ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'ข้อมูลประกาศหรือรหัสคำขอไม่ถูกต้อง' }));
+        return;
+      }
+      const reserveReference = `employment-reserve:${requestId}`;
+      let reservation: { balance: number; replayed: boolean };
+      try {
+        reservation = await applyPlayerWalletDelta(
+          session.playerId,
+          -(wage * maxWorkers),
+          'employment_reserve',
+          reserveReference,
+        );
+      } catch (error) {
+        const message = String(error);
+        ws.send(JSON.stringify({
+          type: 'employment_result',
+          ok: false,
+          messageTh: message.includes('insufficient_funds') ? 'เงินในกระเป๋าไม่พอสำหรับสำรองค่าจ้าง' : 'ระบบสำรองค่าจ้างขัดข้อง กรุณาลองใหม่',
+        }));
+        return;
+      }
+      if (reservation.replayed) {
+        ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'คำขอนี้ถูกดำเนินการแล้ว กรุณาตรวจสอบรายการงาน' }));
+        ws.send(JSON.stringify({ type: 'wallet_update', balance: reservation.balance }));
+        return;
+      }
+      let job;
+      try {
+        job = store.createEmploymentJob({ roomId: session.roomId, employerId: session.playerId, employerName: session.playerName, title, task, targetActions, wage, maxWorkers });
+      } catch (error) {
+        const rollback = await applyPlayerWalletDelta(session.playerId, wage * maxWorkers, 'employment_reserve_rollback', `employment-reserve-rollback:${requestId}`);
+        await publishWalletBalance(session.playerId, rollback.balance);
+        throw error;
+      }
+      await publishWalletBalance(session.playerId, reservation.balance);
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      ws.send(JSON.stringify({ type: 'employment_result', ok: true, messageTh: 'ลงประกาศแล้วและสำรองค่าจ้างในกระเป๋าเซิร์ฟเวอร์เรียบร้อย' }));
+      return;
+    }
+
+    if (msg.type === 'employment_apply') {
+      const result = store.applyForEmployment(String(msg.jobId || ''), session.playerId, session.playerName);
+      ws.send(JSON.stringify({ type: 'employment_result', ...result, messageTh: result.messageTh || 'ส่งใบสมัครแล้ว' }));
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      return;
+    }
+
+    if (msg.type === 'employment_cancel') {
+      const result = store.cancelEmploymentJob(String(msg.jobId || ''), session.playerId);
+      if (result.ok && result.refund > 0) {
+        try {
+          const wallet = await applyPlayerWalletDelta(session.playerId, result.refund, 'employment_cancel_refund', `employment-cancel-refund:${String(msg.jobId)}`);
+          await publishWalletBalance(session.playerId, wallet.balance);
+        } catch (error) {
+          console.error('Employment cancellation refund failed:', error);
+          store.rollbackEmploymentCancellation(String(msg.jobId || ''));
+          broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+          ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'คืนเงินไม่สำเร็จ ระบบเปิดประกาศกลับเพื่อให้ลองยกเลิกใหม่ได้' }));
+          return;
+        }
+      }
+      ws.send(JSON.stringify({ type: 'employment_result', ok: result.ok, messageTh: result.messageTh || 'ยกเลิกประกาศและคืนเงินสำรองแล้ว' }));
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      return;
+    }
+
+    if (msg.type === 'employment_decide') {
+      const result = store.decideEmploymentApplicant(String(msg.jobId || ''), session.playerId, String(msg.applicantId || ''), msg.accept === true);
+      if (result.ok && msg.accept === true && result.job) {
+        const hiredSession = [...clients.values()].find((c) => c.playerId === String(msg.applicantId));
+        hiredSession?.ws.send(JSON.stringify({ type: 'employment_hired', roomId: result.job.roomId, jobTitle: result.job.title }));
+      }
+      ws.send(JSON.stringify({ type: 'employment_result', ...result, messageTh: result.messageTh || (msg.accept ? 'รับเข้าทำงานแล้ว' : 'ปฏิเสธใบสมัครแล้ว') }));
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
       return;
     }
 

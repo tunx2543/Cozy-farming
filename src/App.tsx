@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getGameWebSocketUrl, resolveGameApiUrl } from './platform/nativeRuntime';
+import { fetchLiveUpdates, type LiveUpdateState } from './platform/updateClient';
 import {
   Backpack,
+  BriefcaseBusiness,
   BedDouble,
   Calendar,
   Check,
@@ -38,6 +41,7 @@ import { FarmMiniMap } from './components/FarmMiniMap';
 import { FarmerAvatar } from './components/FarmerAvatar';
 import { FestivalCalendarModal } from './components/FestivalCalendarModal';
 import { GuildMarketModal } from './components/GuildMarketModal';
+import { EmploymentModal } from './components/EmploymentModal';
 import { HouseDecorModal } from './components/HouseDecorModal';
 import { ItemIcon } from './components/ItemIcon';
 import { MobileControls } from './components/MobileControls';
@@ -91,6 +95,7 @@ import type {
   HatStyle,
   InteriorKind,
   MarketListing,
+  FarmJobTask,
   OnlinePlayer,
   OutfitStyle,
   PlayerProgress,
@@ -118,6 +123,7 @@ type ActiveModal =
   | { type: 'shop' }
   | { type: 'service'; kind: VillageServiceKind }
   | { type: 'guild_market'; tab?: 'guild' | 'market' }
+  | { type: 'employment' }
   | { type: 'festival' }
   | { type: 'animals' }
   | { type: 'bag'; tab?: 'bag' | 'storage' | 'outfit' }
@@ -298,9 +304,15 @@ export default function App() {
   const [globalState, setGlobalState] = useState<GlobalMultiplayerState>({
     guilds: [],
     market: [],
+    employmentJobs: [],
+    announcements: [],
   });
   const [roomChats, setRoomChats] = useState<ChatMessage[]>([]);
   const [guildChats, setGuildChats] = useState<ChatMessage[]>([]);
+  const [serverChats, setServerChats] = useState<ChatMessage[]>([]);
+  const [activeChatChannel, setActiveChatChannel] = useState<'room' | 'server'>('room');
+  const [announcementInput, setAnnouncementInput] = useState('');
+  const [isMayor, setIsMayor] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -309,6 +321,9 @@ export default function App() {
   const [isRunning, setIsRunning] = useState(false);
   const [cameraZoom, setCameraZoom] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
+  const [liveUpdateState, setLiveUpdateState] = useState<LiveUpdateState | null>(null);
+  const [showLiveContentNotice, setShowLiveContentNotice] = useState(false);
+  const [liveUpdateDismissed, setLiveUpdateDismissed] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState(0.28);
   const [playerTilePos, setPlayerTilePos] = useState({ x: 7, y: 8 });
   const [sceneLocation, setSceneLocation] = useState<'exterior' | 'interior'>('exterior');
@@ -382,6 +397,28 @@ export default function App() {
     return () => window.removeEventListener('cozy-auth-changed', syncAuthToken);
   }, []);
 
+  // Poll trusted version metadata and data-only live content; never execute remote JavaScript.
+  useEffect(() => {
+    let active = true;
+    const checkLiveUpdates = async () => {
+      try {
+        const result = await fetchLiveUpdates();
+        if (!active) return;
+        setLiveUpdateState(result);
+        const contentVersion = result.content?.contentVersion || '';
+        let seenVersion = '';
+        try { seenVersion = localStorage.getItem('cozy_live_content_version_v1') || ''; } catch { /* optional storage */ }
+        setShowLiveContentNotice(Boolean(contentVersion && contentVersion !== seenVersion &&
+          (result.content?.announcement || (result.content?.patchNotes?.length || 0) > 0)));
+        setLiveUpdateDismissed(false);
+      } catch {
+        // Keep the game playable when the update service is temporarily unavailable.
+      }
+    };
+    void checkLiveUpdates();
+    const interval = window.setInterval(() => void checkLiveUpdates(), 5 * 60 * 1000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, []);
   // Sync body state attribute
   useEffect(() => {
     document.body.dataset.state = screenState;
@@ -485,8 +522,7 @@ export default function App() {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const connect = () => {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      const ws = new WebSocket(getGameWebSocketUrl());
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -498,6 +534,7 @@ export default function App() {
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === 'auth_success') {
+            setIsMayor(Boolean(msg.isMayor));
             if (typeof msg.playerId === 'string') {
               setPlayer((prev) => ({ ...prev, playerId: msg.playerId }));
             }
@@ -519,6 +556,7 @@ export default function App() {
             setOnlinePlayers(msg.players || []);
             if (msg.global) setGlobalState(msg.global);
             if (msg.chatHistory) setRoomChats(msg.chatHistory);
+            if (msg.serverChatHistory) setServerChats(msg.serverChatHistory);
           } else if (msg.type === 'auth_error') {
             void (async () => {
               const refreshToken = (() => {
@@ -526,7 +564,7 @@ export default function App() {
               })();
               if (refreshToken) {
                 try {
-                  const response = await fetch('/api/auth/refresh', {
+                  const response = await fetch(resolveGameApiUrl('/api/auth/refresh'), {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ refreshToken }),
@@ -674,7 +712,9 @@ export default function App() {
             );
           } else if (msg.type === 'chat_message') {
             const cm: ChatMessage = msg.message;
-            if (cm.channel === 'guild') {
+            if (cm.channel === 'server') {
+              setServerChats((prev) => [...prev.slice(-49), cm]);
+            } else if (cm.channel === 'guild') {
               setGuildChats((prev) => [...prev.slice(-49), cm]);
             } else {
               setRoomChats((prev) => [...prev.slice(-49), cm]);
@@ -686,8 +726,34 @@ export default function App() {
                 )
               );
             }
+          } else if (msg.type === 'server_announcement') {
+            const announcement = msg.announcement;
+            if (announcement?.text) {
+              showToast(`📢 ประกาศจากผู้ใหญ่บ้าน: ${announcement.text}`);
+              setGlobalState((prev) => ({
+                ...prev,
+                announcements: [...(prev.announcements || []).filter((a) => a.id !== announcement.id), announcement].slice(-20),
+              }));
+            }
+          } else if (msg.type === 'mayor_announcement_result') {
+            showToast(msg.messageTh || (msg.ok ? 'ประกาศสำเร็จ' : 'ประกาศไม่สำเร็จ'));
+          } else if (msg.type === 'employment_result') {
+            showToast(msg.messageTh || (msg.ok ? 'ดำเนินการสำเร็จ' : 'ดำเนินการไม่สำเร็จ'));
+          } else if (msg.type === 'employment_hired') {
+            if (typeof msg.roomId === 'string' && msg.roomId) setRoomId(msg.roomId);
+            showToast('ได้รับจ้างงานแล้ว กำลังเข้าฟาร์มผู้ว่าจ้าง');
+          } else if (msg.type === 'wallet_update') {
+            const balance = Math.floor(Number(msg.balance));
+            if (Number.isSafeInteger(balance) && balance >= 0) {
+              setPlayer((prev) => ({ ...prev, gold: balance }));
+            }
+          } else if (msg.type === 'employment_refund') {
+            if (Number(msg.amount) > 0) showToast('คืนงบจ้างงานที่ไม่ได้ใช้แล้ว');
+          } else if (msg.type === 'employment_payout') {
+            soundFx.playCoin();
+            showToast(`ทำงาน ${msg.title || 'ฟาร์ม'} สำเร็จ รับค่าจ้างเข้ากระเป๋าเซิร์ฟเวอร์แล้ว`);
           } else if (msg.type === 'global_updated') {
-            setGlobalState(msg.global);
+            setGlobalState({ guilds: msg.global?.guilds || [], market: msg.global?.market || [], employmentJobs: msg.global?.employmentJobs || [], announcements: msg.global?.announcements || [] });
           } else if (msg.type === 'guild_joined') {
             setPlayer((prev) => ({ ...prev, guildId: msg.guildId }));
             showToast('เข้าร่วมกิลด์เรียบร้อย!');
@@ -861,6 +927,18 @@ export default function App() {
     fresh.characterId =
       cur.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
     setPlayer(fresh);
+    // Publish the newly selected farmer profile immediately, even before the
+    // player takes the first step; remote clients otherwise keep the old avatar.
+    sendWs({
+      type: 'player_move',
+      color: fresh.avatarColor,
+      hatStyle: fresh.hatStyle || 'straw',
+      outfitStyle: fresh.outfitStyle || 'overalls',
+      accessory: fresh.accessory || 'none',
+      eyewear: fresh.eyewear || 'none',
+      aura: fresh.aura || 'none',
+      characterId: fresh.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
+    });
     setSceneLocation('exterior');
     setTimeOfDay(0.28);
     setFishingState('idle');
@@ -872,7 +950,7 @@ export default function App() {
     }
     setScreenState('playing');
     showToast('เริ่มต้นชีวิตชาวไร่ใหม่ ณ หุบเขาแสงตะวัน 3D!');
-  }, [authToken, clearFishTimers, showToast]);
+  }, [authToken, clearFishTimers, sendWs, showToast]);
 
   const handleSaveManual = useCallback(() => {
     try {
@@ -2044,6 +2122,42 @@ export default function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#1e2b18]">
+      {liveUpdateState && !liveUpdateDismissed && (
+        liveUpdateState.updateAvailable || liveUpdateState.updateRequired || showLiveContentNotice
+      ) && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[100] w-[min(92vw,440px)] pointer-events-auto">
+          <div className="rounded-2xl border-2 border-[#d9a441] bg-[#2b1b10]/95 p-3 text-[#fff7e6] shadow-2xl backdrop-blur">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-bold text-sm text-[#fbd38d]">
+                  {liveUpdateState.updateRequired ? 'ต้องอัปเดตแอปเพื่อเล่นต่อ' : liveUpdateState.updateAvailable ? 'มี Cozy-farming เวอร์ชันใหม่' : liveUpdateState.content?.announcement?.titleTh || 'มีเนื้อหาเกมใหม่'}
+                </div>
+                {liveUpdateState.content?.announcement?.messageTh && (
+                  <p className="mt-1 text-xs leading-relaxed">{liveUpdateState.content.announcement.messageTh}</p>
+                )}
+                {!liveUpdateState.content?.announcement?.messageTh && showLiveContentNotice && (
+                  <ul className="mt-1 list-disc pl-4 text-xs leading-relaxed">
+                    {(liveUpdateState.content?.patchNotes || []).slice(0, 3).map((note, index) => <li key={index}>{note}</li>)}
+                  </ul>
+                )}
+                {liveUpdateState.updateAvailable && <p className="mt-1 text-[11px] text-[#f7d9a5]">รุ่นล่าสุด {liveUpdateState.manifest?.latestAppVersion}</p>}
+              </div>
+              <button type="button" onClick={() => {
+                setLiveUpdateDismissed(true);
+                setShowLiveContentNotice(false);
+                try { const version = liveUpdateState.content?.contentVersion; if (version) localStorage.setItem('cozy_live_content_version_v1', version); } catch { /* optional storage */ }
+              }} className="shrink-0 rounded-lg border border-[#b68b55] px-2 py-1 text-xs">รับทราบ</button>
+            </div>
+            {liveUpdateState.updateAvailable && liveUpdateState.manifest?.apkDownloadUrl && (
+              <a href={liveUpdateState.manifest.apkDownloadUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex rounded-lg bg-[#e9a83d] px-3 py-2 text-xs font-bold text-[#28170b]">ดาวน์โหลด APK รุ่นใหม่</a>
+            )}
+            {liveUpdateState.updateAvailable && !liveUpdateState.manifest?.apkDownloadUrl && (
+              <p className="mt-2 text-[11px] text-[#f7d9a5]">มีเวอร์ชันใหม่ แต่ยังไม่ได้กำหนดลิงก์ดาวน์โหลด APK</p>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Real-time 3D Three.js World Canvas (always live, powers both Title & Gameplay) */}
       <Farm3DViewport
         ref={viewportRef}
@@ -2675,6 +2789,17 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setMoreMenuOpen(false);
+                          setActiveModal({ type: 'employment' });
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
+                      >
+                        <BriefcaseBusiness className="w-4 h-4 text-[#a65d25]" />
+                        <span>ตลาดแรงงาน / จ้างผู้เล่น</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
                           setActiveModal({ type: 'festival' });
                         }}
                         className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
@@ -2825,37 +2950,38 @@ export default function App() {
                 {chatOpen && (
                   <div
                     className={`wood-panel rounded-xl p-2.5 sm:p-3 mb-2 space-y-2 shadow-2xl ${
-                      isShortLandscape ? 'w-64 fixed left-1/2 -translate-x-1/2 bottom-16 z-40' : 'w-68 sm:w-72'
+                      isShortLandscape ? 'w-72 fixed left-1/2 -translate-x-1/2 bottom-16 z-40' : 'w-72 sm:w-80'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-bold text-[#4d2c14]">
                       <span className="flex items-center gap-1">
                         <Users className="w-3.5 h-3.5 text-[#0369a1]" />
-                        <span>ห้อง {roomId} ({onlinePlayers.length || 1} คน)</span>
+                        <span>แชทสด · ห้อง {roomId} ({onlinePlayers.length || 1} คน)</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setChatOpen(false)}
-                        className="text-[#754f2f] hover:text-[#2f1f14] cursor-pointer"
-                      >
-                        ซ่อน
-                      </button>
+                      <button type="button" onClick={() => setChatOpen(false)} className="text-[#754f2f] hover:text-[#2f1f14] cursor-pointer">ซ่อน</button>
                     </div>
                     <div className="text-[11px] text-[#6e4c2f] truncate">
                       ออนไลน์: {onlinePlayers.map((p) => p.name).join(', ') || player.playerName}
                     </div>
-                    <div
-                      className={`overflow-y-auto bg-[#fffdf7] border border-[#bfa074] rounded-lg p-2 space-y-1 text-xs pixel-scroll ${
-                        isShortLandscape ? 'h-20' : 'h-28'
-                      }`}
-                    >
-                      {roomChats.length === 0 ? (
-                        <div className="text-[#785334]">พิมพ์ทักทายเพื่อนในฟาร์มได้เลย!</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      <button type="button" onClick={() => setActiveChatChannel('room')} className={`rounded-md px-2 py-1 text-xs font-bold ${activeChatChannel === 'room' ? 'bg-[#8b5a2b] text-white' : 'bg-[#ead7b6] text-[#59391e]'}`}>แชทในห้อง</button>
+                      <button type="button" onClick={() => setActiveChatChannel('server')} className={`rounded-md px-2 py-1 text-xs font-bold ${activeChatChannel === 'server' ? 'bg-[#8b5a2b] text-white' : 'bg-[#ead7b6] text-[#59391e]'}`}>แชททั้งเซิร์ฟ</button>
+                    </div>
+                    {(globalState.announcements || []).length > 0 && (
+                      <div className="rounded-lg border border-[#d49b35] bg-[#fff2c8] p-2 space-y-1">
+                        <div className="text-[11px] font-black text-[#875016]">📢 ประกาศล่าสุดจากผู้ใหญ่บ้าน</div>
+                        <div className="text-xs text-[#543519] break-words">{globalState.announcements[globalState.announcements.length - 1].text}</div>
+                        <div className="text-[10px] text-[#8b6a42]">{new Date(globalState.announcements[globalState.announcements.length - 1].createdAt).toLocaleString('th-TH')}</div>
+                      </div>
+                    )}
+                    <div className={`overflow-y-auto bg-[#fffdf7] border border-[#bfa074] rounded-lg p-2 space-y-1 text-xs pixel-scroll ${isShortLandscape ? 'h-24' : 'h-36'}`}>
+                      {(activeChatChannel === 'room' ? roomChats : serverChats).length === 0 ? (
+                        <div className="text-[#785334]">{activeChatChannel === 'room' ? 'พิมพ์ทักทายเพื่อนในฟาร์มได้เลย!' : 'เริ่มพูดคุยกับผู้เล่นทุกห้องบนเซิร์ฟเวอร์'}</div>
                       ) : (
-                        roomChats.map((c) => (
-                          <div key={c.id}>
-                            <span className="font-bold text-[#8d4b18]">{c.senderName}: </span>
-                            <span>{c.text}</span>
+                        (activeChatChannel === 'room' ? roomChats : serverChats).map((c) => (
+                          <div key={c.id} className="break-words">
+                            <span className={`font-bold ${c.channel === 'server' ? 'text-[#176b58]' : 'text-[#8d4b18]'}`}>{c.senderName}: </span>
+                            <span className="text-[#3f3023]">{c.text}</span>
                           </div>
                         ))
                       )}
@@ -2865,21 +2991,45 @@ export default function App() {
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (!chatInput.trim()) return;
-                        sendWs({ type: 'chat_message', channel: 'room', text: chatInput });
+                        sendWs({ type: 'chat_message', channel: activeChatChannel, text: chatInput });
                         setChatInput('');
                       }}
                     >
                       <input
                         type="text"
+                        maxLength={activeChatChannel === 'server' ? 180 : 140}
                         value={chatInput}
                         onChange={(e) => setChatInput(e.target.value)}
-                        placeholder="พิมพ์ข้อความ..."
-                        className="flex-1 px-2.5 py-1 rounded-md bg-white border border-[#8d5b34] text-xs"
+                        placeholder={activeChatChannel === 'room' ? 'ข้อความถึงคนในห้อง...' : 'ข้อความถึงทุกคนในเซิร์ฟ...'}
+                        className="min-w-0 flex-1 px-2.5 py-1 rounded-md bg-white border border-[#8d5b34] text-xs"
                       />
-                      <button type="submit" className="wood-btn px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">
-                        ส่ง
-                      </button>
+                      <button type="submit" className="wood-btn px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer">ส่ง</button>
                     </form>
+                    {isMayor && (
+                      <form
+                        className="border-t border-[#c7a77d] pt-2 space-y-1.5"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (announcementInput.trim().length < 3) return;
+                          sendWs({ type: 'mayor_announcement', text: announcementInput });
+                          setAnnouncementInput('');
+                        }}
+                      >
+                        <div className="text-[11px] font-black text-[#8a4b16]">📢 แผงประกาศผู้ใหญ่บ้าน · ส่งถึงทั้งเซิร์ฟเวอร์</div>
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={220}
+                            value={announcementInput}
+                            onChange={(e) => setAnnouncementInput(e.target.value)}
+                            placeholder="เขียนประกาศถึงผู้เล่นทุกคน..."
+                            className="min-w-0 flex-1 px-2.5 py-1 rounded-md bg-white border border-[#d49b35] text-xs"
+                          />
+                          <button type="submit" className="rounded-md bg-[#9a5b18] text-white px-2.5 py-1 text-xs font-bold cursor-pointer">ประกาศ</button>
+                        </div>
+                        <div className="text-[10px] text-[#7b6248]">ระบบตรวจสิทธิ์ผู้ใหญ่บ้านจากบัญชีที่ยืนยันแล้ว · จำกัด 30 วินาทีต่อประกาศ</div>
+                      </form>
+                    )}
                   </div>
                 )}
 
@@ -3315,6 +3465,27 @@ export default function App() {
         />
       )}
 
+      {activeModal?.type === 'employment' && (
+        <EmploymentModal
+          playerId={player.playerId}
+          playerName={player.playerName}
+          roomId={roomId}
+          jobs={globalState.employmentJobs || []}
+          onClose={() => setActiveModal(null)}
+          onCreate={(input) => {
+            const requestId = `emp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+            if (!sendWs({ type: 'employment_create', requestId, ...input })) {
+              showToast('ยังไม่ได้เชื่อมต่อออนไลน์ ยังไม่ได้ลงประกาศหรือหักเงิน');
+              return;
+            }
+            showToast('กำลังตรวจสอบยอดเงินและสำรองค่าจ้างจากเซิร์ฟเวอร์');
+          }}
+          onApply={(jobId) => sendWs({ type: 'employment_apply', jobId })}
+          onDecide={(jobId, applicantId, accept) => sendWs({ type: 'employment_decide', jobId, applicantId, accept })}
+          onCancel={(jobId) => sendWs({ type: 'employment_cancel', jobId })}
+        />
+      )}
+
       {activeModal?.type === 'festival' && room && (
         <FestivalCalendarModal
           room={room}
@@ -3551,6 +3722,17 @@ export default function App() {
           onOpenWardrobe={() => setActiveModal({ type: 'bag', tab: 'outfit' })}
           onCloudLoad={(save) => {
             setPlayer(save);
+            // Keep the live avatar in sync when a cloud save changes appearance.
+            sendWs({
+              type: 'player_move',
+              color: save.avatarColor,
+              hatStyle: save.hatStyle || 'straw',
+              outfitStyle: save.outfitStyle || 'overalls',
+              accessory: save.accessory || 'none',
+              eyewear: save.eyewear || 'none',
+              aura: save.aura || 'none',
+              characterId: save.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
+            });
             setHasSavedGame(true);
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch { /* keep in-memory save */ }
             showToast('โหลดความคืบหน้าจากคลาวด์แล้ว');

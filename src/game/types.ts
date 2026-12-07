@@ -279,6 +279,8 @@ export interface OnlinePlayer {
   eyewear?: EyewearStyle;
   aura?: AuraStyle;
   characterId?: CharacterId;
+  isMayor?: boolean;
+  title?: string;
   lastAction?: string;
   lastActionAt?: number;
   chatBubble?: string;
@@ -289,7 +291,7 @@ export interface ChatMessage {
   id: string;
   senderId: string;
   senderName: string;
-  channel: 'room' | 'guild';
+  channel: 'room' | 'guild' | 'server';
   guildId?: string;
   text: string;
   timestamp: number;
@@ -356,9 +358,27 @@ export interface RoomState {
   lastUpdated: number;
 }
 
+export type FarmJobTask = 'any' | 'water' | 'harvest' | 'animal_care';
+export type FarmJobStatus = 'open' | 'in_progress' | 'completed' | 'cancelled';
+export interface FarmEmploymentJob {
+  id: string; roomId: string; employerId: string; employerName: string; title: string;
+  task: FarmJobTask; targetActions: number; wage: number; maxWorkers: number;
+  acceptedWorkers: Array<{ playerId: string; playerName: string; progress: number; paid: boolean }>;
+  applicants: Array<{ playerId: string; playerName: string; appliedAt: number }>;
+  status: FarmJobStatus; createdAt: number;
+}
+export interface ServerAnnouncement {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: number;
+}
 export interface GlobalMultiplayerState {
   guilds: GuildData[];
   market: MarketListing[];
+  employmentJobs: FarmEmploymentJob[];
+  announcements: ServerAnnouncement[];
 }
 
 export interface InventorySlot {

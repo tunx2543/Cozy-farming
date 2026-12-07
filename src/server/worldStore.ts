@@ -17,6 +17,7 @@ import {
   seedSeasonalForageables,
 } from '../game/worldLayouts';
 import { isCaveMapId, isWorldMapId } from '../game/worldMaps';
+import type { FarmEmploymentJob, FarmJobTask, ServerAnnouncement } from '../game/types';
 import type {
   AnimalEntity,
   AnimalKind,
@@ -32,6 +33,8 @@ export interface PersistedWorld {
   rooms: Record<string, RoomState>;
   guilds: GuildData[];
   market: MarketListing[];
+  employmentJobs?: FarmEmploymentJob[];
+  announcements?: ServerAnnouncement[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -145,6 +148,8 @@ export class WorldStore {
     }
     if (Array.isArray(snapshot.guilds)) this.data.guilds = snapshot.guilds;
     if (Array.isArray(snapshot.market)) this.data.market = snapshot.market;
+    if (Array.isArray(snapshot.employmentJobs)) this.data.employmentJobs = snapshot.employmentJobs;
+    if (Array.isArray(snapshot.announcements)) this.data.announcements = snapshot.announcements.slice(-20);
   }
 
   private upgradeRoomDefaults(room: RoomState): boolean {
@@ -199,6 +204,8 @@ export class WorldStore {
       },
       guilds: createSeedGuilds(),
       market: createSeedMarket(),
+      employmentJobs: [],
+      announcements: [],
     };
   }
 
@@ -243,10 +250,25 @@ export class WorldStore {
     return this.data.rooms[cleanId];
   }
 
+  createServerAnnouncement(authorId: string, authorName: string, text: string): ServerAnnouncement {
+    const announcement: ServerAnnouncement = {
+      id: `announcement_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      authorId,
+      authorName,
+      text: text.trim().slice(0, 220),
+      createdAt: Date.now(),
+    };
+    this.data.announcements = [...(this.data.announcements || []), announcement].slice(-20);
+    this.scheduleSave();
+    return announcement;
+  }
+
   getGlobalState(): GlobalMultiplayerState {
     return {
       guilds: this.data.guilds,
       market: this.data.market,
+      employmentJobs: this.data.employmentJobs || [],
+      announcements: this.data.announcements || [],
     };
   }
 
@@ -782,6 +804,95 @@ export class WorldStore {
     this.data.market.unshift(listing);
     this.scheduleSave();
     return listing;
+  }
+
+  getEmploymentJobs(): FarmEmploymentJob[] {
+    return this.data.employmentJobs || (this.data.employmentJobs = []);
+  }
+
+  createEmploymentJob(input: Omit<FarmEmploymentJob, 'id' | 'createdAt' | 'applicants' | 'acceptedWorkers' | 'status'>): FarmEmploymentJob {
+    const job: FarmEmploymentJob = {
+      ...input,
+      id: `job_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      applicants: [], acceptedWorkers: [], status: 'open', createdAt: Date.now(),
+    };
+    this.getEmploymentJobs().unshift(job);
+    this.scheduleSave();
+    return job;
+  }
+
+  applyForEmployment(jobId: string, playerId: string, playerName: string): { ok: boolean; messageTh?: string } {
+    const job = this.getEmploymentJobs().find((j) => j.id === jobId);
+    if (!job || !['open', 'in_progress'].includes(job.status) || job.acceptedWorkers.length >= job.maxWorkers) return { ok: false, messageTh: 'ประกาศนี้ปิดรับสมัครแล้ว' };
+    if (job.employerId === playerId || job.acceptedWorkers.some((w) => w.playerId === playerId)) return { ok: false, messageTh: 'คุณเป็นเจ้าของงานหรือรับงานนี้แล้ว' };
+    if (this.getEmploymentJobs().some((j) => j.status === 'in_progress' && j.acceptedWorkers.some((worker) => worker.playerId === playerId && !worker.paid))) return { ok: false, messageTh: 'คุณมีสัญญาจ้างที่กำลังทำอยู่แล้ว' };
+    if (job.applicants.some((a) => a.playerId === playerId)) return { ok: false, messageTh: 'คุณสมัครงานนี้แล้ว' };
+    job.applicants.push({ playerId, playerName, appliedAt: Date.now() });
+    this.scheduleSave();
+    return { ok: true };
+  }
+
+  decideEmploymentApplicant(jobId: string, employerId: string, applicantId: string, accept: boolean): { ok: boolean; job?: FarmEmploymentJob; messageTh?: string } {
+    const job = this.getEmploymentJobs().find((j) => j.id === jobId);
+    if (!job || job.employerId !== employerId || !['open', 'in_progress'].includes(job.status)) return { ok: false, messageTh: 'ไม่มีสิทธิ์จัดการประกาศนี้' };
+    if (accept && this.getEmploymentJobs().some((other) => other.id !== jobId && other.status === 'in_progress' && other.acceptedWorkers.some((worker) => worker.playerId === applicantId && !worker.paid))) return { ok: false, messageTh: 'ผู้สมัครมีสัญญาจ้างที่กำลังทำอยู่แล้ว' };
+    const index = job.applicants.findIndex((a) => a.playerId === applicantId);
+    if (index < 0) return { ok: false, messageTh: 'ไม่พบผู้สมัคร' };
+    const [applicant] = job.applicants.splice(index, 1);
+    if (accept) {
+      if (job.acceptedWorkers.length >= job.maxWorkers) return { ok: false, messageTh: 'รับคนงานครบแล้ว' };
+      job.acceptedWorkers.push({ playerId: applicant.playerId, playerName: applicant.playerName, progress: 0, paid: false });
+      job.status = 'in_progress';
+    }
+    this.scheduleSave();
+    return { ok: true, job };
+  }
+
+  cancelEmploymentJob(jobId: string, employerId: string): { ok: boolean; refund: number; job?: FarmEmploymentJob; messageTh?: string } {
+    const job = this.getEmploymentJobs().find((j) => j.id === jobId);
+    if (!job || job.employerId !== employerId || job.acceptedWorkers.length > 0 || job.status !== 'open') {
+      return { ok: false, refund: 0, messageTh: 'ยกเลิกได้เฉพาะงานที่ยังไม่มีคนรับเข้าทำงาน' };
+    }
+    job.status = 'cancelled';
+    const refund = job.wage * job.maxWorkers;
+    this.scheduleSave();
+    return { ok: true, refund, job };
+  }
+
+  recordEmploymentAction(playerId: string, roomId: string, task: FarmJobTask): Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> {
+    const payouts: Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> = [];
+    let changed = false;
+    for (const job of this.getEmploymentJobs()) {
+      if (job.status !== 'in_progress' || job.roomId !== roomId || (job.task !== 'any' && job.task !== task)) continue;
+      const worker = job.acceptedWorkers.find((w) => w.playerId === playerId && !w.paid);
+      if (!worker) continue;
+      worker.progress = Math.min(job.targetActions, worker.progress + 1);
+      changed = true;
+      if (worker.progress >= job.targetActions) {
+        worker.paid = true;
+        payouts.push({ job, playerId, wage: job.wage });
+      }
+      if (job.acceptedWorkers.length > 0 && job.acceptedWorkers.every((w) => w.paid)) job.status = 'completed';
+    }
+    if (changed) this.scheduleSave();
+    return payouts;
+  }
+
+  rollbackEmploymentCancellation(jobId: string): void {
+    const job = this.getEmploymentJobs().find((entry) => entry.id === jobId);
+    if (!job || job.status !== 'cancelled' || job.acceptedWorkers.length > 0) return;
+    job.status = 'open';
+    this.scheduleSave();
+  }
+
+  rollbackEmploymentPayout(jobId: string, playerId: string): void {
+    const job = this.getEmploymentJobs().find((entry) => entry.id === jobId);
+    const worker = job?.acceptedWorkers.find((entry) => entry.playerId === playerId);
+    if (!job || !worker || !worker.paid) return;
+    worker.paid = false;
+    worker.progress = Math.max(0, job.targetActions - 1);
+    job.status = 'in_progress';
+    this.scheduleSave();
   }
 
   removeMarketListing(listingId: string): MarketListing | null {

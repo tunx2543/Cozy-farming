@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "1.0.0",
+  "publishedAt": "2026-12-07T00:00:00.000Z",
+  "announcement": null,
+  "patchNotes": [],
+  "featureFlags": {
+    "serverAnnouncements": true,
+    "playerEmployment": true
+  }
+}

@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import type { RoomState, GuildData, MarketListing } from '../game/types';
+import type { RoomState, GuildData, MarketListing, ServerAnnouncement } from '../game/types';
 import type { PersistedWorld } from './worldStore';
 
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, '');
@@ -39,12 +39,14 @@ export async function requireSupabaseUser(req: Request, res: Response, next: Nex
       res.status(401).json({ ok: false, code: 'INVALID_SESSION' });
       return;
     }
-    const user = await response.json() as { id?: string };
+    const user = await response.json() as { id?: string; email?: string };
     if (!user.id) {
       res.status(401).json({ ok: false, code: 'INVALID_SESSION' });
       return;
     }
     res.locals.supabaseUserId = user.id;
+    res.locals.supabaseUserEmail = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+    res.locals.isMayor = res.locals.supabaseUserEmail === (process.env.GM_EMAIL || 'ffsmilepay53@gmail.com').trim().toLowerCase();
     next();
   } catch (error) {
     console.error('Supabase auth verification failed:', error);
@@ -78,7 +80,16 @@ export async function loadPlayerSave(req: Request, res: Response) {
     const rows = await supabaseRequest(
       `player_saves?user_id=eq.${encodeURIComponent(userId)}&select=save_version,save_data,updated_at&limit=1`,
     ) as Array<{ save_version: number; save_data: Record<string, unknown>; updated_at: string }>;
-    res.json({ ok: true, save: rows[0] || null });
+    if (rows[0]) {
+      const walletBalance = await getPlayerWalletBalance(userId);
+      const saveData: Record<string, unknown> = { ...rows[0].save_data, gold: walletBalance };
+      if (saveData.player && typeof saveData.player === 'object' && !Array.isArray(saveData.player)) {
+        saveData.player = { ...(saveData.player as Record<string, unknown>), gold: walletBalance };
+      }
+      res.json({ ok: true, save: { ...rows[0], save_data: saveData } });
+      return;
+    }
+    res.json({ ok: true, save: null });
   } catch {
     res.status(502).json({ ok: false, code: 'SAVE_LOAD_FAILED' });
   }
@@ -98,13 +109,19 @@ export async function writePlayerSave(req: Request, res: Response) {
     return;
   }
   try {
+    // Gold in player_saves is never trusted. The dedicated wallet ledger is authoritative.
+    const walletBalance = await getPlayerWalletBalance(userId);
+    const trustedSaveData: Record<string, unknown> = { ...saveData, gold: walletBalance };
+    if (trustedSaveData.player && typeof trustedSaveData.player === 'object' && !Array.isArray(trustedSaveData.player)) {
+      trustedSaveData.player = { ...(trustedSaveData.player as Record<string, unknown>), gold: walletBalance };
+    }
     await supabaseRequest('player_saves?on_conflict=user_id', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({
         user_id: userId,
         save_version: 1,
-        save_data: saveData,
+        save_data: trustedSaveData,
       }),
     });
     res.json({ ok: true });
@@ -121,7 +138,7 @@ export async function loadWorldSnapshot(): Promise<Partial<PersistedWorld> | nul
 
   const [roomRows, globalRows] = await Promise.all([
     supabaseRequest('world_rooms?select=room_id,room_data&order=room_id.asc') as Promise<Array<{ room_id: string; room_data: RoomState }>>,
-    supabaseRequest('world_state?state_key=eq.global&select=state_data&limit=1') as Promise<Array<{ state_data: { guilds?: GuildData[]; market?: MarketListing[] } }>>,
+    supabaseRequest('world_state?state_key=eq.global&select=state_data&limit=1') as Promise<Array<{ state_data: { guilds?: GuildData[]; market?: MarketListing[]; employmentJobs?: import('../game/types').FarmEmploymentJob[]; announcements?: ServerAnnouncement[] } }>>,
   ]);
 
   const rooms: Record<string, RoomState> = {};
@@ -138,6 +155,8 @@ export async function loadWorldSnapshot(): Promise<Partial<PersistedWorld> | nul
     rooms,
     guilds: Array.isArray(global?.guilds) ? global.guilds : undefined,
     market: Array.isArray(global?.market) ? global.market : undefined,
+    employmentJobs: Array.isArray(global?.employmentJobs) ? global.employmentJobs : undefined,
+    announcements: Array.isArray(global?.announcements) ? global.announcements : undefined,
   };
 }
 
@@ -167,7 +186,7 @@ export function persistWorldSnapshot(snapshot: PersistedWorld): Promise<void> {
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({
         state_key: 'global',
-        state_data: { guilds: snapshot.guilds, market: snapshot.market },
+        state_data: { guilds: snapshot.guilds, market: snapshot.market, employmentJobs: snapshot.employmentJobs || [], announcements: snapshot.announcements || [] },
         revision: Date.now(),
         updated_at: new Date().toISOString(),
       }),
@@ -183,7 +202,41 @@ export function persistWorldSnapshot(snapshot: PersistedWorld): Promise<void> {
 }
 
 
-export async function verifySupabaseAccessToken(accessToken: string): Promise<string | null> {
+export async function getPlayerWalletBalance(userId: string): Promise<number> {
+  if (!isSupabasePersistenceConfigured()) throw new Error('WALLET_NOT_CONFIGURED');
+  const rows = await supabaseRequest('rpc/wallet_get_balance', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId }),
+  }) as Array<{ balance: number | string }>;
+  const balance = Number(rows?.[0]?.balance);
+  if (!Number.isSafeInteger(balance) || balance < 0) throw new Error('INVALID_WALLET_BALANCE');
+  return balance;
+}
+
+export async function applyPlayerWalletDelta(
+  userId: string,
+  delta: number,
+  reason: string,
+  reference: string,
+): Promise<{ balance: number; replayed: boolean }> {
+  if (!isSupabasePersistenceConfigured()) throw new Error('WALLET_NOT_CONFIGURED');
+  const rows = await supabaseRequest('rpc/wallet_apply_delta', {
+    method: 'POST',
+    body: JSON.stringify({
+      p_user_id: userId,
+      p_delta: delta,
+      p_reason: reason,
+      p_reference: reference,
+    }),
+  }) as Array<{ balance: number | string; replayed: boolean }>;
+  const balance = Number(rows?.[0]?.balance);
+  if (!Number.isSafeInteger(balance) || balance < 0) throw new Error('INVALID_WALLET_BALANCE');
+  return { balance, replayed: Boolean(rows?.[0]?.replayed) };
+}
+
+export interface VerifiedSupabaseIdentity { id: string; email: string; isMayor: boolean }
+
+export async function verifySupabaseIdentity(accessToken: string): Promise<VerifiedSupabaseIdentity | null> {
   if (!isSupabasePersistenceConfigured() || !accessToken || accessToken.length > 8192) return null;
   try {
     const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
@@ -194,8 +247,11 @@ export async function verifySupabaseAccessToken(accessToken: string): Promise<st
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) return null;
-    const user = await response.json() as { id?: string };
-    return typeof user.id === 'string' && user.id.length > 0 ? user.id : null;
+    const user = await response.json() as { id?: string; email?: string };
+    if (typeof user.id !== 'string' || !user.id) return null;
+    const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+    const mayorEmail = (process.env.GM_EMAIL || 'ffsmilepay53@gmail.com').trim().toLowerCase();
+    return { id: user.id, email, isMayor: Boolean(email) && email === mayorEmail };
   } catch {
     return null;
   }
