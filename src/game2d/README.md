@@ -18,9 +18,10 @@ On the migration branch, append `?renderer=2d` to the game URL to select the 2D 
 
 - Replace the shared biome background themes with distinct, coherent illustrated background packs for each of the 15 regions; import dedicated cave and coast art instead of the current atmospheric fallbacks.
 - Complete illustrated interior room and furniture art, plus missing livestock sprites (including horse), and matching visual effects.
-- Replace simplified procedural animal/NPC/online-player drawing with matching final sprite sheets and scheduled movement.
+- Replace simplified animal/NPC/online-player rendering with matching final sprite sheets and scheduled movement.
 - Reach full interaction parity for fishing, interior stations, building doors, placed furniture, crop actions, tool actions, and all portal transitions.
 - Match player outfit, hat, accessory, eyewear, aura, and character gender in the animated sprite rig.
+- Depth sorting now places tree/building sprite anchors in the same y-sorted draw queue as player, NPC, animal, and online actors; visual QA is still required to tune overlaps and footprints.
 - Add visual review on desktop and mobile, then run save/load, Supabase, multiplayer, Android bridge, and gameplay regression tests.
 
 ## Preservation rules
