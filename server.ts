@@ -161,7 +161,7 @@ async function startServer() {
     'ore-storage-silo': 'https://grab3d.com/dl/resource-storage-silo/resource-storage-silo.glb',
     'mining-camp-tent': 'https://grab3d.com/dl/mining-camp-tent/mining-camp-tent.glb',
     'foxglove': 'https://grab3d.com/dl/foxglove/foxglove.glb',
-    'hydrangea-bush': 'https://grab3d.com/dl/hydrangea-bush/hydrangea-bush.glb',
+    'hydrangea-bush': 'https://grab3d.com/dl/hydrangea/hydrangea.glb',
     'wheat-stalks': 'https://grab3d.com/dl/wheat-stalk/wheat-stalk.glb',
     'common-reed': 'https://grab3d.com/dl/reed/reed.glb',
   };
