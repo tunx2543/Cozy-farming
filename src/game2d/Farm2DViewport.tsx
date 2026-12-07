@@ -44,6 +44,16 @@ function actorColor(kind: string) {
   return colors[kind] || '#d2a36e';
 }
 
+function getRegionTreeSprite(mapId: WorldMapId, season: RoomState['season']): string {
+  if (mapId === 'suncoast' || mapId === 'starlight_island') return '/assets/sprites/tree_palm.png';
+  if (mapId === 'sakura_ridge') return '/assets/sprites/tree_sakura.png';
+  if (mapId === 'moonlake') return '/assets/sprites/tree_willow.png';
+  if (mapId === 'meadow' || mapId === 'goldenfield') return '/assets/sprites/tree_apple.png';
+  const kind = seasonNature(mapId, season);
+  return getPaintedNatureSprite(kind, season);
+}
+
+
 export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewportProps>(
   function Farm2DViewport(props, ref) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -258,11 +268,9 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               if (gadgetImage) ctx.drawImage(gadgetImage, pt.x - 23 * zoomNow, pt.y - 49 * zoomNow, 46 * zoomNow, 49 * zoomNow);
             }
             if (tile.kind === 'tree' || tile.gadget === 'bush' || tile.gadget === 'decor_rock') {
-              const natureKind = tile.gadget === 'decor_rock' ? null : seasonNature(mapId as WorldMapId, room.season);
-              const legacyTree = natureKind === 'maple' ? 'maple' : natureKind === 'pine' ? 'pine' : natureKind === 'birch' ? 'oak' : 'oak';
               const src = tile.gadget === 'decor_rock'
                 ? '/assets/sprites/prop_rock.png'
-                : natureKind ? getPaintedNatureSprite(natureKind, room.season) : `/assets/sprites/tree_${legacyTree}.png`;
+                : getRegionTreeSprite(mapId as WorldMapId, room.season);
               const img = src ? images.current?.(src) : null;
               if (img) ctx.drawImage(img, pt.x - 43 * zoomNow, pt.y - 104 * zoomNow, 86 * zoomNow, 112 * zoomNow);
             }
