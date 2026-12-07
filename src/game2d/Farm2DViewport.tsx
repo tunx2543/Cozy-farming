@@ -46,7 +46,12 @@ function imageCache() {
   };
 }
 
-function seasonNature(season: RoomState['season']): PaintedNatureKind {
+function seasonNature(mapId: WorldMapId, season: RoomState['season']): PaintedNatureKind {
+  if (mapId === 'mountain_pass' || mapId === 'frostpeak' || mapId === 'ice_cavern') return 'pine';
+  if (mapId === 'suncoast' || mapId === 'starlight_island') return 'bush';
+  if (mapId === 'crystal_cave' || mapId === 'azure_grotto' || mapId === 'deep_cavern') return 'bush';
+  if (mapId === 'whisperwood') return season === 'autumn' ? 'maple' : season === 'winter' ? 'pine' : 'oak';
+  if (mapId === 'goldenfield' || mapId === 'sakura_ridge') return season === 'autumn' ? 'maple' : season === 'winter' ? 'pine' : 'birch';
   return season === 'autumn' ? 'maple' : season === 'winter' ? 'pine' : season === 'summer' ? 'oak' : 'birch';
 }
 
@@ -251,7 +256,7 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(pt.x - 8 * zoomNow, pt.y - 20 * zoomNow, 16 * zoomNow, 18 * zoomNow, 4 * zoomNow); ctx.fill();
             }
             if (tile.kind === 'tree' || tile.gadget === 'bush' || tile.gadget === 'decor_rock') {
-              const natureKind = tile.gadget === 'decor_rock' ? null : seasonNature(room.season);
+              const natureKind = tile.gadget === 'decor_rock' ? null : seasonNature(mapId as WorldMapId, room.season);
               const src = natureKind ? getPaintedNatureSprite(natureKind, room.season) : '';
               const img = src ? images.current?.(src) : null;
               if (img) ctx.drawImage(img, pt.x - 43 * zoomNow, pt.y - 104 * zoomNow, 86 * zoomNow, 112 * zoomNow);
