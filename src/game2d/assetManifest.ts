@@ -7,7 +7,8 @@ export type AssetPackId =
   | 'grab3d-characters'
   | 'grab3d-furniture'
   | 'grab3d-icons'
-  | 'dotplays-farm-free';
+  | 'dotplays-farm-free'
+  | 'oil-landscapes';
 
 export type AssetRole =
   | 'ground'
@@ -100,6 +101,14 @@ export const ASSET_PACK_SOURCES: Record<AssetPackId, AssetPackSource> = {
     attribution: null,
     importStatus: 'researched',
   },
+  'oil-landscapes': {
+    id: 'oil-landscapes',
+    title: 'Oil Painting Landscapes (OpenGameArt)',
+    sourceUrl: 'https://opengameart.org/content/oil-painting-landscapes',
+    license: 'CC0-1.0',
+    attribution: null,
+    importStatus: 'verified',
+  },
   'dotplays-farm-free': {
     id: 'dotplays-farm-free',
     title: 'Cozy Farm — HD Isometric Farming Tileset FREE',
@@ -117,20 +126,20 @@ export const BIOME_ASSET_PLAN: Record<WorldMapId, BiomeAssetPlan> = {
   meadow: {
     mapId: 'meadow',
     palette: { ground: '#88ad68', groundShadow: '#5f8050', foliage: '#477d49', water: '#6ca9b2', stone: '#9a927e', accent: '#e5c77c' },
-    requiredRoles: ['ground', 'crop', 'building', 'nature', 'animal', 'character', 'furniture', 'item-icon', 'effect'],
-    primaryPacks: [...commonFarm, 'grab3d-characters', 'grab3d-furniture', 'grab3d-icons', 'dotplays-farm-free'],
+    requiredRoles: ['background', 'ground', 'crop', 'building', 'nature', 'animal', 'character', 'furniture', 'item-icon', 'effect'],
+    primaryPacks: [...commonFarm, 'grab3d-characters', 'grab3d-furniture', 'grab3d-icons', 'dotplays-farm-free', 'oil-landscapes'],
   },
   willowbrook: {
     mapId: 'willowbrook',
     palette: { ground: '#9db77d', groundShadow: '#718b61', foliage: '#4f8053', water: '#77aeb3', stone: '#aaa18e', accent: '#d9b978' },
     requiredRoles: ['ground', 'building', 'nature', 'character', 'furniture', 'item-icon'],
-    primaryPacks: ['grab3d-village', 'grab3d-nature', 'grab3d-characters', 'grab3d-furniture', 'grab3d-icons'],
+    primaryPacks: ['grab3d-village', 'grab3d-nature', 'grab3d-characters', 'grab3d-furniture', 'grab3d-icons', 'oil-landscapes'],
   },
   whisperwood: {
     mapId: 'whisperwood',
     palette: { ground: '#567b55', groundShadow: '#34563d', foliage: '#315f3e', water: '#5e9d98', stone: '#777d6d', accent: '#c1a36b' },
     requiredRoles: ['ground', 'nature', 'character', 'animal', 'effect'],
-    primaryPacks: commonNature,
+    primaryPacks: [...commonNature, 'oil-landscapes'],
   },
   mountain_pass: {
     mapId: 'mountain_pass',
