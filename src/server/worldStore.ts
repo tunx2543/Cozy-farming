@@ -830,18 +830,20 @@ export class WorldStore {
 
   recordEmploymentAction(playerId: string, task: FarmJobTask): Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> {
     const payouts: Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> = [];
+    let changed = false;
     for (const job of this.getEmploymentJobs()) {
       if (job.status !== 'in_progress' || (job.task !== 'any' && job.task !== task)) continue;
       const worker = job.acceptedWorkers.find((w) => w.playerId === playerId && !w.paid);
       if (!worker) continue;
       worker.progress = Math.min(job.targetActions, worker.progress + 1);
+      changed = true;
       if (worker.progress >= job.targetActions) {
         worker.paid = true;
         payouts.push({ job, playerId, wage: job.wage });
       }
       if (job.acceptedWorkers.length > 0 && job.acceptedWorkers.every((w) => w.paid)) job.status = 'completed';
     }
-    if (payouts.length) this.scheduleSave();
+    if (changed) this.scheduleSave();
     return payouts;
   }
 
