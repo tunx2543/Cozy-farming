@@ -12,11 +12,12 @@ On the migration branch, append `?renderer=2d` to the game URL to select the 2D 
 - `isometric.ts`: 2:1 grid projection, inverse pointer mapping, viewport conversion, footprint anchors, and deterministic depth sorting.
 - `sceneGraph.ts`: pure conversion of existing farm tile state into ordered render items.
 - `assetManifest.ts`: free asset source metadata and biome requirements for all 15 regions.
-- `regionSceneAssets.ts` and `zuujisCatalog.ts`: local painted background, nature, building, character, prop, and UI asset catalogues.
+- `regionSceneAssets.ts` and `zuujisCatalog.ts`: local painted background, nature, building, character, prop, and UI asset catalogues. All 15 world maps now resolve to a local parallax or panorama theme; coastal maps use the desert-noon pack, cave maps use a darkened forest-dusk atmosphere until dedicated cave art is imported, and sakura/palm/willow/orchard regions use their matching local tree sprites.
 
 ## Known remaining work before switching the default renderer
 
-- Complete coherent illustrated ground, coast, cave, winter, livestock, furniture, and effect artwork for all 15 regions.
+- Replace the shared biome background themes with distinct, coherent illustrated background packs for each of the 15 regions; import dedicated cave and coast art instead of the current atmospheric fallbacks.
+- Complete illustrated interior room and furniture art, plus missing livestock sprites (including horse), and matching visual effects.
 - Replace simplified procedural animal/NPC/online-player drawing with matching final sprite sheets and scheduled movement.
 - Reach full interaction parity for fishing, interior stations, building doors, placed furniture, crop actions, tool actions, and all portal transitions.
 - Match player outfit, hat, accessory, eyewear, aura, and character gender in the animated sprite rig.
