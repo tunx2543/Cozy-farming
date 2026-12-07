@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createProduceFruit } from './produceModels';
 import type { AnimalKind, FurnitureKind, GadgetType, OreType, Season, WorldMapId } from '../game/types';
 import type { TextureLibrary } from './textures';
 
@@ -1301,11 +1302,12 @@ export function createCropModel(cropId: string, stage: number, wilted: boolean):
       group.add(blade);
     }
     if (stage >= 3) {
-      const cobMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.45 });
-      const cob1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.2, 4, 8), cobMat);
+      const cob1 = createProduceFruit('corn');
+      cob1.scale.setScalar(0.76);
       cob1.position.set(0.11, 0.62, 0.06);
       cob1.rotation.z = -0.35;
-      const cob2 = cob1.clone();
+      const cob2 = createProduceFruit('corn');
+      cob2.scale.setScalar(0.68);
       cob2.position.set(-0.11, 0.5, -0.04);
       cob2.rotation.z = 0.35;
       group.add(cob1, cob2);
@@ -1319,17 +1321,10 @@ export function createCropModel(cropId: string, stage: number, wilted: boolean):
       group.add(leaf);
     }
     if (stage >= 3) {
-      const pumpMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.52 });
-      for (let l = 0; l < 5; l++) {
-        const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), pumpMat);
-        const a = (l / 5) * Math.PI * 2;
-        lobe.position.set(Math.cos(a) * 0.09, 0.22, Math.sin(a) * 0.09);
-        lobe.scale.set(0.9, 0.88, 0.9);
-        group.add(lobe);
-      }
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.16, 6), darkLeafMat);
-      stem.position.y = 0.44;
-      group.add(stem);
+      const pumpkin = createProduceFruit('pumpkin');
+      pumpkin.scale.setScalar(0.92);
+      pumpkin.position.y = 0.22;
+      group.add(pumpkin);
     }
   } else if (cropId === 'moonflower') {
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.6 * scale, 8), darkLeafMat);
@@ -1368,32 +1363,23 @@ export function createCropModel(cropId: string, stage: number, wilted: boolean):
       group.add(leaf);
     }
     if (stage >= 3) {
-      const fruitColors: Record<string, string> = {
-        turnip: '#f8fafc',
-        strawberry: '#ef4444',
-        tomato: '#dc2626',
-        sweet_potato: '#a855f7',
-        winter_radish: '#e0f2fe',
-      };
-      const fruitMat = new THREE.MeshStandardMaterial({
-        color: fruitColors[cropId] || '#ef4444',
-        roughness: 0.45,
-      });
       if (cropId === 'strawberry' || cropId === 'tomato') {
         [
           [-0.14, 0.24, 0.12],
           [0.14, 0.28, -0.08],
           [0.02, 0.22, 0.16],
-        ].forEach(([fx, fy, fz]) => {
-          const berry = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 8), fruitMat);
-          berry.position.set(fx, fy, fz);
-          group.add(berry);
+        ].forEach(([fx, fy, fz], index) => {
+          const produce = createProduceFruit(cropId);
+          produce.scale.setScalar(cropId === 'strawberry' ? 0.62 : 0.76);
+          produce.position.set(fx, fy, fz);
+          produce.rotation.y = index * 2.1;
+          group.add(produce);
         });
       } else {
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), fruitMat);
-        bulb.scale.set(1, 0.9, 1);
-        bulb.position.y = 0.15;
-        group.add(bulb);
+        const produce = createProduceFruit(cropId);
+        produce.scale.setScalar(0.88);
+        produce.position.y = 0.15;
+        group.add(produce);
       }
     }
   }
