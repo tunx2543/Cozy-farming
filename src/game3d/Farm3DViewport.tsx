@@ -1371,6 +1371,11 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('weathervane', 3.5, 2.2, 1.1, 0, buildingsGroup);
             placeRemoteAsset('windpump', 25.0, 15.0, 4.0, 0.2, buildingsGroup);
             placeRemoteAsset('wooden-fence', 14.0, 17.0, 1.0, Math.PI / 2, buildingsGroup);
+            // Soft flower and shrub borders finish the farm paths without replacing crops.
+            placeRemoteAsset('lavender-bush', 9.0, 2.5, 0.65, 0, treesGroup);
+            placeRemoteAsset('rose', 11.0, 2.5, 0.8, 0.15, treesGroup);
+            placeRemoteAsset('daisy-patch', 13.0, 2.5, 0.45, 0, treesGroup);
+            placeRemoteAsset('bush', 25.5, 4.5, 1.1, 0, treesGroup);
 
             // Wooden Farm Pier at Pond (12.5, 12.2)
             const pierGroup = new THREE.Group();
@@ -1413,13 +1418,30 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('oak-tree', 22.0, 4.0, 5.8, -0.4, treesGroup);
             placeRemoteAsset('pine-tree', 5.0, 13.0, 5.7, 0.5, treesGroup);
             placeRemoteAsset('pine-tree', 22.0, 13.0, 5.7, -0.2, treesGroup);
+            // Real understory, fallen timber and forest floor details from the CC0 nature set.
+            placeRemoteAsset('birch-tree', 13.0, 4.0, 6.64, 0.2, treesGroup);
+            placeRemoteAsset('willow-tree', 13.5, 14.0, 6.8, -0.3, treesGroup);
+            placeRemoteAsset('dead-tree', 25.0, 14.5, 4.51, 0.1, treesGroup);
+            placeRemoteAsset('fern', 8.0, 8.0, 0.8, 0, treesGroup);
+            placeRemoteAsset('boulder-rock-set', 4.5, 16.0, 1.14, 0.2, treesGroup);
+            placeRemoteAsset('fallen-log', 15.5, 15.5, 0.43, 0.1, treesGroup);
+            placeRemoteAsset('tree-stump', 19.0, 15.5, 0.48, 0, treesGroup);
+            placeRemoteAsset('toadstool-cluster', 11.5, 11.5, 0.25, 0, treesGroup);
+            placeRemoteAsset('forest-mushroom', 17.5, 10.5, 0.15, 0, treesGroup);
           } else if (mapId === 'mountain_pass') {
             placeRemoteAsset('pine-tree', 4.0, 4.0, 5.7, 0.2, treesGroup);
             placeRemoteAsset('pine-tree', 23.0, 4.0, 5.7, -0.3, treesGroup);
+            placeRemoteAsset('boulder-rock-set', 8.0, 13.0, 1.14, 0.1, treesGroup);
+            placeRemoteAsset('small-rock-set', 18.0, 14.0, 0.17, 0, treesGroup);
+            placeRemoteAsset('dead-tree', 25.0, 14.0, 4.51, -0.2, treesGroup);
+            placeRemoteAsset('fallen-log', 12.0, 15.0, 0.43, 0.2, treesGroup);
           } else if (mapId === 'frostpeak') {
             placeRemoteAsset('snowy-pine-tree', 5.0, 5.0, 5.76, 0.15, treesGroup);
             placeRemoteAsset('snowy-pine-tree', 22.0, 5.0, 5.76, -0.35, treesGroup);
             placeRemoteAsset('snowy-pine-tree', 5.0, 13.0, 5.76, 0.45, treesGroup);
+            placeRemoteAsset('birch-tree', 14.0, 4.5, 6.64, 0.1, treesGroup);
+            placeRemoteAsset('dead-tree', 25.0, 14.0, 4.51, -0.2, treesGroup);
+            placeRemoteAsset('boulder-rock-set', 8.0, 14.0, 1.14, 0.1, treesGroup);
           } else if (mapId === 'suncoast') {
             placeBuilding('lighthouse', 16.5, 3.0, 1.8, 1.8, 9.2, createRegionBuildingModel('lighthouse', texLib));
             placeBuilding('npc_house', 6.0, 4.0, 2.9, 2.3, 4.8, createRegionBuildingModel('npc_house', texLib));
@@ -1429,6 +1451,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('duck-pond', 12.0, 14.0, 1.0, 0, buildingsGroup);
           } else if (mapId === 'starlight_island') {
             placeBuilding('lighthouse', 13.5, 4.5, 1.8, 1.8, 9.2, createRegionBuildingModel('lighthouse', texLib));
+            placeRemoteAsset('willow-tree', 6.0, 13.0, 6.8, 0.2, treesGroup);
+            placeRemoteAsset('bush', 22.0, 13.5, 1.1, 0, treesGroup);
+            placeRemoteAsset('pond', 17.0, 14.0, 0.85, 0, buildingsGroup);
+            placeRemoteAsset('cattail', 19.0, 14.0, 1.52, 0, treesGroup);
           } else if (mapId === 'sakura_ridge') {
             placeBuilding('fountain', 13.5, 8.5, 1.8, 1.8, 2.4);
             // Japanese garden landmarks use a coordinated CC0 kit.
@@ -1436,6 +1462,11 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('stone-lantern', 8.0, 8.0, 1.55, 0, buildingsGroup);
             placeRemoteAsset('zen-garden', 21.5, 8.0, 1.2, 0, buildingsGroup);
             placeRemoteAsset('bamboo-stalks', 5.0, 12.0, 3.0, 0, treesGroup);
+            placeRemoteAsset('cherry-blossom-tree', 25.0, 5.0, 4.31, 0.15, treesGroup);
+            placeRemoteAsset('rose', 8.0, 15.5, 0.8, 0, treesGroup);
+            placeRemoteAsset('tulip', 10.0, 15.5, 0.44, 0, treesGroup);
+            placeRemoteAsset('daisy-patch', 12.0, 15.5, 0.45, 0, treesGroup);
+            placeRemoteAsset('fern', 22.0, 15.5, 0.8, 0, treesGroup);
           }
 
           // Render tile surfaces cleanly per region (plaza, farmable pads, bridges, paths, water)
