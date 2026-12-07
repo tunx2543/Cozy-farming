@@ -1224,37 +1224,59 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         canvas: HTMLCanvasElement,
         name: string,
         color: string,
-        chatText: string
+        chatText: string,
+        isMayor: boolean,
+        title: string
       ) => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         if (chatText) {
-          ctx.fillStyle = 'rgba(255, 250, 240, 0.96)';
+          ctx.fillStyle = 'rgba(255, 250, 240, 0.97)';
           ctx.strokeStyle = '#d97706';
           ctx.lineWidth = 5;
           ctx.beginPath();
-          ctx.roundRect(14, 4, canvas.width - 28, 70, 20);
+          ctx.roundRect(14, 2, canvas.width - 28, 58, 18);
           ctx.fill();
           ctx.stroke();
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.font = 'bold 28px "Noto Sans Thai", sans-serif';
+          ctx.font = 'bold 25px "Noto Sans Thai", sans-serif';
           ctx.fillStyle = '#3f220d';
-          ctx.fillText(chatText, canvas.width / 2, 39, canvas.width - 56);
+          ctx.fillText(chatText, canvas.width / 2, 31, canvas.width - 56);
         }
-        ctx.fillStyle = 'rgba(22, 34, 48, 0.86)';
-        ctx.strokeStyle = color || '#fbbf24';
-        ctx.lineWidth = 6;
+        if (isMayor) {
+          const titleText = title || 'ผู้ใหญ่บ้าน';
+          ctx.fillStyle = 'rgba(55, 37, 8, 0.96)';
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.roundRect(82, 65, canvas.width - 164, 66, 20);
+          ctx.fill();
+          ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = 'bold 34px "Noto Sans Thai", sans-serif';
+          ctx.fillStyle = '#ffd700';
+          ctx.shadowColor = 'rgba(255, 215, 0, 0.8)';
+          ctx.shadowBlur = 12;
+          ctx.fillText(`♛ ${titleText} ♛`, canvas.width / 2, 98, canvas.width - 190);
+          ctx.shadowBlur = 0;
+        }
+        const nameTop = isMayor ? 138 : 82;
+        const nameHeight = isMayor ? 72 : 72;
+        ctx.fillStyle = isMayor ? 'rgba(48, 35, 8, 0.96)' : 'rgba(22, 34, 48, 0.88)';
+        ctx.strokeStyle = isMayor ? '#facc15' : (color || '#fbbf24');
+        ctx.lineWidth = isMayor ? 8 : 6;
         ctx.beginPath();
-        ctx.roundRect(50, 82, canvas.width - 100, 72, 22);
+        ctx.roundRect(isMayor ? 24 : 50, nameTop, canvas.width - (isMayor ? 48 : 100), nameHeight, 22);
         ctx.fill();
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = 'bold 38px "Noto Sans Thai", sans-serif';
-        ctx.fillStyle = '#fffbeb';
-        ctx.shadowColor = 'rgba(0,0,0,0.5)';
-        ctx.shadowBlur = 4;
-        ctx.fillText(name, canvas.width / 2, 118, canvas.width - 132);
+        ctx.font = isMayor ? 'bold 40px "Noto Sans Thai", sans-serif' : 'bold 38px "Noto Sans Thai", sans-serif';
+        ctx.fillStyle = isMayor ? '#ffd700' : '#fffbeb';
+        ctx.shadowColor = isMayor ? 'rgba(255, 215, 0, 0.85)' : 'rgba(0,0,0,0.5)';
+        ctx.shadowBlur = isMayor ? 13 : 4;
+        ctx.fillText(name, canvas.width / 2, nameTop + nameHeight / 2, canvas.width - (isMayor ? 78 : 132));
         ctx.shadowBlur = 0;
       };
 
@@ -3013,10 +3035,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
 
             const plateCanvas = document.createElement('canvas');
             plateCanvas.width = 640;
-            plateCanvas.height = 160;
+            plateCanvas.height = 230;
             const plateCtx = plateCanvas.getContext('2d')!;
             const activeChat = op.chatBubble && op.chatExpiresAt && op.chatExpiresAt > nowMs ? op.chatBubble : '';
-            drawRemoteNameplate(plateCtx, plateCanvas, op.name || 'เพื่อนร่วมฟาร์ม', op.color || '#fbbf24', activeChat);
+            drawRemoteNameplate(plateCtx, plateCanvas, op.name || 'เพื่อนร่วมฟาร์ม', op.color || '#fbbf24', activeChat, Boolean(op.isMayor), op.title || 'ผู้ใหญ่บ้าน');
             const plateTexture = new THREE.CanvasTexture(plateCanvas);
             plateTexture.colorSpace = THREE.SRGBColorSpace;
             const plateMaterial = new THREE.SpriteMaterial({
@@ -3027,7 +3049,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             });
             const plateSprite = new THREE.Sprite(plateMaterial);
             plateSprite.position.set(0, 2.65, 0);
-            plateSprite.scale.set(2.5, 0.64, 1);
+            plateSprite.scale.set(2.5, 0.90, 1);
             plateSprite.renderOrder = 3;
             rig.root.add(plateSprite);
 
@@ -3039,15 +3061,15 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               plateCanvas,
               plateCtx,
               plateTexture,
-              lastPlateKey: `${op.name}|${op.color}|${activeChat}`,
+              lastPlateKey: `${op.name}|${op.color}|${activeChat}|${op.isMayor ? 'mayor' : 'player'}|${op.title || ''}`,
             };
             remoteRigs.set(op.id, entry);
           }
           const { rig } = entry;
           const activeChat = op.chatBubble && op.chatExpiresAt && op.chatExpiresAt > nowMs ? op.chatBubble : '';
-          const plateKey = `${op.name}|${op.color}|${activeChat}`;
+          const plateKey = `${op.name}|${op.color}|${activeChat}|${op.isMayor ? 'mayor' : 'player'}|${op.title || ''}`;
           if (entry.lastPlateKey !== plateKey) {
-            drawRemoteNameplate(entry.plateCtx, entry.plateCanvas, op.name || 'เพื่อนร่วมฟาร์ม', op.color || '#fbbf24', activeChat);
+            drawRemoteNameplate(entry.plateCtx, entry.plateCanvas, op.name || 'เพื่อนร่วมฟาร์ม', op.color || '#fbbf24', activeChat, Boolean(op.isMayor), op.title || 'ผู้ใหญ่บ้าน');
             entry.plateTexture.needsUpdate = true;
             entry.lastPlateKey = plateKey;
           }
