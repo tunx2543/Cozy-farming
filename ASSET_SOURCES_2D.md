@@ -18,7 +18,7 @@ Only import assets after the exact pack license and redistribution terms have be
 | Grab3D — Character Sprites, 8 Directions | 20 animated characters with idle, walk and run in eight isometric directions | CC0 1.0; free | Primary actor candidate |
 | Grab3D — Cozy Isometric Furniture Sprites | 16 furniture pieces, five views | CC0 1.0; free | Primary interior/furniture candidate |
 | Grab3D — Cozy Item Icons | 150 item icons in four sizes and outline variants | CC0 1.0; free | Primary inventory icon candidate |
-| FreeGameSprites — Watercolor Meadow Pack | Watercolor-painted meadow background/environment, structures, props, three characters and three enemies | CC0; free | Supplementary illustration candidate for title/loading/region backdrops only; not a complete tilemap or full game asset set |\n| dotplays — Cozy Farm HD Isometric Farming Tileset FREE | 82 ground/autotile sprites, 4 crops × 5 stages, barn, coop, props, nature, 24 icons, FX | Free download; personal and commercial game use permitted; do not resell assets; credit appreciated | Secondary farm terrain/crop candidate; verify exact LICENSE.txt before import |
+| dotplays — Cozy Farm HD Isometric Farming Tileset FREE | 82 ground/autotile sprites, 4 crops × 5 stages, barn, coop, props, nature, 24 icons, FX | Free download; personal and commercial game use permitted; do not resell assets; credit appreciated | Secondary farm terrain/crop candidate; verify exact LICENSE.txt before import |
 
 ## Source pages
 
@@ -26,7 +26,7 @@ Only import assets after the exact pack license and redistribution terms have be
 - https://grab3d.com/sprites/cozy-isometric-farm/
 - https://grab3d.com/sprites/cozy-isometric-nature/
 - https://grab3d.com/sprites/cozy-isometric-village/
-- https://dotplays.itch.io/cozy-farm-hd-isometric-farming-tileset\n- https://freegamesprites.com/pt/packs/watercolor-meadow
+- https://dotplays.itch.io/cozy-farm-hd-isometric-farming-tileset
 
 ## Region asset mapping
 
@@ -44,7 +44,7 @@ Only import assets after the exact pack license and redistribution terms have be
 
 ## Import status
 
-Asset research only. No external ZIP or binary pack has been imported yet. Watercolor Meadow is a small CC0 supplementary pack, not a replacement for the isometric tile/actor sets. The current execution environment cannot directly download arbitrary external ZIP files; do not create placeholder files or claim the packs are already in the game. The primary candidates above are selected for integration after the pack files and their license documents are available to the repository workflow.
+Asset research only. No external ZIP or binary pack has been imported yet. The current execution environment cannot directly download arbitrary external ZIP files; do not create placeholder files or claim the packs are already in the game. The primary candidates above are selected for integration after the pack files and their license documents are available to the repository workflow.
 
 ## Integration requirements
 
