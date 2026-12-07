@@ -281,15 +281,20 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           }}));
           (mapId === 'willowbrook' ? Object.values(VILLAGERS) : []).forEach(v => actors.push({ x: v.homeX, y: v.homeY, kind: 'npc', name: v.nameTh, color: '#d98e74', draw: () => {
             const q = project(v.homeX + 0.5, v.homeY + 0.5);
-            ctx.fillStyle = '#d98e74'; ctx.beginPath(); ctx.arc(q.x, q.y - 17 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#f2d2a9'; ctx.fillRect(q.x - 7 * zoomNow, q.y - 12 * zoomNow, 14 * zoomNow, 14 * zoomNow);
-            ctx.fillStyle = '#5a4638'; ctx.font = `${10 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(v.nameTh, q.x, q.y - 29 * zoomNow);
+            const sheet = getPaintedPeopleSheet('walk');
+            const image = images.current?.(sheet.src);
+            if (image) ctx.drawImage(image, 0, 3 * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, q.x - 21 * zoomNow, q.y - 51 * zoomNow, 42 * zoomNow, 51 * zoomNow);
+            else { ctx.fillStyle = '#d98e74'; ctx.beginPath(); ctx.arc(q.x, q.y - 17 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill(); }
+            ctx.fillStyle = '#fff7e8'; ctx.font = `${10 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(v.nameTh, q.x, q.y - 54 * zoomNow);
           }}));
           current.onlinePlayers.forEach(o => actors.push({ x: o.x, y: o.y, kind: 'online', name: o.name, color: o.color, draw: () => {
             const q = project(o.x, o.y);
-            ctx.fillStyle = o.color || '#6da7d6'; ctx.beginPath(); ctx.arc(q.x, q.y - 17 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#f2d2a9'; ctx.fillRect(q.x - 7 * zoomNow, q.y - 12 * zoomNow, 14 * zoomNow, 14 * zoomNow);
-            ctx.fillStyle = '#fff'; ctx.font = `${10 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(o.name, q.x, q.y - 29 * zoomNow);
+            const sheet = getPaintedPeopleSheet('walk');
+            const image = images.current?.(sheet.src);
+            const row = o.dir === 'up' ? 0 : o.dir === 'left' ? 1 : o.dir === 'right' ? 2 : 3;
+            if (image) ctx.drawImage(image, 0, row * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, q.x - 21 * zoomNow, q.y - 51 * zoomNow, 42 * zoomNow, 51 * zoomNow);
+            else { ctx.fillStyle = o.color || '#6da7d6'; ctx.beginPath(); ctx.arc(q.x, q.y - 17 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill(); }
+            ctx.fillStyle = '#fff'; ctx.font = `${10 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(o.name, q.x, q.y - 54 * zoomNow);
           }}));
           actors.push({ x: p.x, y: p.y, kind: 'player', name: current.player.playerName, color: current.player.avatarColor, draw: () => {
             const q = project(p.x, p.y);
