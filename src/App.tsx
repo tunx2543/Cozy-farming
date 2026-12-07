@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Backpack,
+  BriefcaseBusiness,
   BedDouble,
   Calendar,
   Check,
@@ -38,6 +39,7 @@ import { FarmMiniMap } from './components/FarmMiniMap';
 import { FarmerAvatar } from './components/FarmerAvatar';
 import { FestivalCalendarModal } from './components/FestivalCalendarModal';
 import { GuildMarketModal } from './components/GuildMarketModal';
+import { EmploymentModal } from './components/EmploymentModal';
 import { HouseDecorModal } from './components/HouseDecorModal';
 import { ItemIcon } from './components/ItemIcon';
 import { MobileControls } from './components/MobileControls';
@@ -91,6 +93,7 @@ import type {
   HatStyle,
   InteriorKind,
   MarketListing,
+  FarmJobTask,
   OnlinePlayer,
   OutfitStyle,
   PlayerProgress,
@@ -118,6 +121,7 @@ type ActiveModal =
   | { type: 'shop' }
   | { type: 'service'; kind: VillageServiceKind }
   | { type: 'guild_market'; tab?: 'guild' | 'market' }
+  | { type: 'employment' }
   | { type: 'festival' }
   | { type: 'animals' }
   | { type: 'bag'; tab?: 'bag' | 'storage' | 'outfit' }
@@ -298,6 +302,7 @@ export default function App() {
   const [globalState, setGlobalState] = useState<GlobalMultiplayerState>({
     guilds: [],
     market: [],
+    employmentJobs: [],
   });
   const [roomChats, setRoomChats] = useState<ChatMessage[]>([]);
   const [guildChats, setGuildChats] = useState<ChatMessage[]>([]);
@@ -686,8 +691,15 @@ export default function App() {
                 )
               );
             }
+          } else if (msg.type === 'employment_result') {
+            showToast(msg.messageTh || (msg.ok ? 'ดำเนินการสำเร็จ' : 'ดำเนินการไม่สำเร็จ'));
+          } else if (msg.type === 'employment_payout') {
+            const wage = Math.max(0, Math.floor(Number(msg.wage) || 0));
+            setPlayer((prev) => ({ ...prev, gold: prev.gold + wage }));
+            soundFx.playCoin();
+            showToast(`ทำงาน ${msg.title || 'ฟาร์ม'} สำเร็จ รับค่าจ้าง +${wage}G`);
           } else if (msg.type === 'global_updated') {
-            setGlobalState(msg.global);
+            setGlobalState({ guilds: msg.global?.guilds || [], market: msg.global?.market || [], employmentJobs: msg.global?.employmentJobs || [] });
           } else if (msg.type === 'guild_joined') {
             setPlayer((prev) => ({ ...prev, guildId: msg.guildId }));
             showToast('เข้าร่วมกิลด์เรียบร้อย!');
@@ -2675,6 +2687,17 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setMoreMenuOpen(false);
+                          setActiveModal({ type: 'employment' });
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
+                      >
+                        <BriefcaseBusiness className="w-4 h-4 text-[#a65d25]" />
+                        <span>ตลาดแรงงาน / จ้างผู้เล่น</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
                           setActiveModal({ type: 'festival' });
                         }}
                         className="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2f1f14] hover:bg-[#fff7d6] flex items-center gap-2 cursor-pointer"
@@ -3312,6 +3335,21 @@ export default function App() {
           onBuyMarketListing={(listing) => {
             sendWs({ type: 'market_buy', listingId: listing.id });
           }}
+        />
+      )}
+
+      {activeModal?.type === 'employment' && (
+        <EmploymentModal
+          playerId={player.playerId}
+          playerName={player.playerName}
+          roomId={roomId}
+          jobs={globalState.employmentJobs || []}
+          onClose={() => setActiveModal(null)}
+          onCreate={(input) => {
+            sendWs({ type: 'employment_create', ...input });
+          }}
+          onApply={(jobId) => sendWs({ type: 'employment_apply', jobId })}
+          onDecide={(jobId, applicantId, accept) => sendWs({ type: 'employment_decide', jobId, applicantId, accept })}
         />
       )}
 
