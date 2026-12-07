@@ -42,6 +42,7 @@ interface SettingsModalProps {
 
 
 const CLOUD_TOKEN_KEY = 'cozy_farming_supabase_access_token_v1';
+const CLOUD_REFRESH_TOKEN_KEY = 'cozy_farming_supabase_refresh_token_v1';
 
 const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: PlayerProgress) => void }> = ({ player, onLoadSave }) => {
   const [email, setEmail] = useState('');
@@ -53,6 +54,14 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
 
   useEffect(() => { if (token) void checkCloud(token); }, []);
 
+  useEffect(() => {
+    const syncToken = () => {
+      try { setToken(localStorage.getItem(CLOUD_TOKEN_KEY) || ''); } catch { setToken(''); }
+    };
+    window.addEventListener('cozy-auth-changed', syncToken);
+    return () => window.removeEventListener('cozy-auth-changed', syncToken);
+  }, []);
+
   const authenticate = async (mode: 'login' | 'signup') => {
     if (!email.trim() || password.length < 8) { setMessage('กรอกอีเมลและรหัสผ่านอย่างน้อย 8 ตัวอักษร'); return; }
     setBusy(true);
@@ -61,11 +70,12 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
       const data = await response.json();
       if (!response.ok || !data.access_token) throw new Error(data.message || 'เข้าสู่ระบบไม่สำเร็จ');
       localStorage.setItem(CLOUD_TOKEN_KEY, data.access_token);
+      if (data.refresh_token) localStorage.setItem(CLOUD_REFRESH_TOKEN_KEY, data.refresh_token);
       window.dispatchEvent(new Event('cozy-auth-changed'));
       setToken(data.access_token);
       setMessage(mode === 'signup' ? 'สมัครสำเร็จ · ตรวจอีเมลหากระบบขอให้ยืนยัน แล้วจึงเข้าสู่ระบบ' : 'เข้าสู่ระบบแล้ว · ตรวจสอบเซฟบนคลาวด์');
       if (mode === 'signup') setMessage('สมัครบัญชีแล้ว · หากระบบเปิดยืนยันอีเมล ให้ยืนยันก่อนเข้าสู่ระบบ');
-      if (mode === 'signup') { localStorage.removeItem(CLOUD_TOKEN_KEY); window.dispatchEvent(new Event('cozy-auth-changed')); setToken(''); }
+      if (mode === 'signup') { localStorage.removeItem(CLOUD_TOKEN_KEY); localStorage.removeItem(CLOUD_REFRESH_TOKEN_KEY); window.dispatchEvent(new Event('cozy-auth-changed')); setToken(''); }
       else await checkCloud(data.access_token);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'เกิดข้อผิดพลาด'); }
     finally { setBusy(false); }
@@ -107,7 +117,7 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
     finally { setBusy(false); }
   };
 
-  const signOut = () => { localStorage.removeItem(CLOUD_TOKEN_KEY); window.dispatchEvent(new Event('cozy-auth-changed')); setToken(''); setCloudHasSave(null); setMessage('ออกจากบัญชีคลาวด์แล้ว · เซฟในเครื่องไม่ถูกลบ'); };
+  const signOut = () => { localStorage.removeItem(CLOUD_TOKEN_KEY); localStorage.removeItem(CLOUD_REFRESH_TOKEN_KEY); window.dispatchEvent(new Event('cozy-auth-changed')); setToken(''); setCloudHasSave(null); setMessage('ออกจากบัญชีคลาวด์แล้ว · เซฟในเครื่องไม่ถูกลบ'); };
 
   return <section className="p-4 rounded-xl bg-[#e8f3e4] border-2 border-[#73966a] space-y-3">
     <div className="flex items-center justify-between gap-2"><h3 className="font-display font-bold text-sm text-[#24432b]">บัญชีและเซฟข้ามอุปกรณ์</h3><span className="text-[10px] font-bold text-[#386641]">SUPABASE CLOUD</span></div>

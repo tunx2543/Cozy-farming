@@ -20,7 +20,7 @@ import {
   VALID_OUTFIT_STYLES,
 } from './src/game/fashionCatalog';
 import { WorldStore } from './src/server/worldStore';
-import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot, verifySupabaseAccessToken } from './src/server/supabaseStore';
+import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot, verifySupabaseAccessToken, refreshSupabaseSession } from './src/server/supabaseStore';
 
 function readCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -338,6 +338,8 @@ async function startServer() {
     res.json({ ok: true, connectedPlayers: clients.size });
   });
 
+  app.post('/api/auth/refresh', refreshSupabaseSession);
+
   app.post('/api/auth/:mode', async (req, res) => {
     if (!isSupabasePersistenceConfigured()) { res.status(503).json({ ok: false, message: 'ระบบบัญชียังไม่พร้อม' }); return; }
     const mode = req.params.mode;
@@ -348,7 +350,7 @@ async function startServer() {
       const base = process.env.SUPABASE_URL!.endsWith('/') ? process.env.SUPABASE_URL!.slice(0, -1) : process.env.SUPABASE_URL!;
       const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
       const endpoint = mode === 'login' ? '/auth/v1/token?grant_type=password' : '/auth/v1/signup';
-      const upstream = await fetch(base + endpoint, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      const upstream = await fetch(base + endpoint, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(10_000) });
       const payload = await upstream.json() as Record<string, unknown>;
       if (!upstream.ok) { res.status(upstream.status >= 500 ? 502 : upstream.status).json({ ok: false, message: typeof payload.msg === 'string' ? payload.msg : typeof payload.message === 'string' ? payload.message : 'สมัครหรือเข้าสู่ระบบไม่สำเร็จ' }); return; }
       res.status(200).json(payload);
