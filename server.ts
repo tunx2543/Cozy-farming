@@ -45,6 +45,8 @@ interface ClientSession {
 const clients = new Map<WebSocket, ClientSession>();
 const roomChats = new Map<string, ChatMessage[]>();
 const guildChats = new Map<string, ChatMessage[]>();
+const serverChats: ChatMessage[] = [];
+const mayorAnnouncementCooldowns = new Map<string, number>();
 
 // Connection-level abuse controls. These reduce accidental flooding but do not
 // replace verified identity or server-authoritative inventory/economy checks.
@@ -567,6 +569,7 @@ async function startServer() {
           players: getRoomPlayers(roomId),
           global: store.getGlobalState(),
           chatHistory,
+          serverChatHistory: serverChats.slice(-50),
         })
       );
 
@@ -722,10 +725,34 @@ async function startServer() {
       return;
     }
 
+    if (msg.type === 'mayor_announcement') {
+      if (!authenticatedIsMayor || !session.player.isMayor || session.player.id !== authenticatedUserId) {
+        ws.send(JSON.stringify({ type: 'mayor_announcement_result', ok: false, messageTh: 'เฉพาะผู้ใหญ่บ้านที่ยืนยันตัวตนแล้วเท่านั้นที่ประกาศได้' }));
+        return;
+      }
+      const now = Date.now();
+      const previous = mayorAnnouncementCooldowns.get(session.playerId) || 0;
+      if (now - previous < 30_000) {
+        ws.send(JSON.stringify({ type: 'mayor_announcement_result', ok: false, messageTh: 'กรุณารอ 30 วินาทีก่อนประกาศอีกครั้ง' }));
+        return;
+      }
+      const announcementText = String(msg.text || '').replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, 220);
+      if (announcementText.length < 3) {
+        ws.send(JSON.stringify({ type: 'mayor_announcement_result', ok: false, messageTh: 'ประกาศต้องมีอย่างน้อย 3 ตัวอักษร' }));
+        return;
+      }
+      mayorAnnouncementCooldowns.set(session.playerId, now);
+      const announcement = store.createServerAnnouncement(session.playerId, 'ธัญ · ผู้ใหญ่บ้าน', announcementText);
+      broadcastAll({ type: 'server_announcement', announcement });
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      ws.send(JSON.stringify({ type: 'mayor_announcement_result', ok: true, messageTh: 'ประกาศถึงผู้เล่นทุกคนบนเซิร์ฟเวอร์แล้ว' }));
+      return;
+    }
+
     if (msg.type === 'chat_message') {
-      const text = String(msg.text || '').trim().slice(0, 140);
+      const text = String(msg.text || '').trim().slice(0, msg.channel === 'server' ? 180 : 140);
       if (!text) return;
-      const channel = msg.channel === 'guild' ? 'guild' : 'room';
+      const channel = msg.channel === 'guild' ? 'guild' : msg.channel === 'server' ? 'server' : 'room';
       const chatMsg: ChatMessage = {
         id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         senderId: session.playerId,
@@ -744,6 +771,10 @@ async function startServer() {
         if (list.length > 50) list.shift();
         roomChats.set(session.roomId, list);
         broadcastToRoom(session.roomId, { type: 'chat_message', message: chatMsg });
+      } else if (channel === 'server') {
+        serverChats.push(chatMsg);
+        if (serverChats.length > 50) serverChats.shift();
+        broadcastAll({ type: 'chat_message', message: chatMsg });
       } else if (msg.guildId) {
         const list = guildChats.get(msg.guildId) || [];
         list.push(chatMsg);
