@@ -424,7 +424,7 @@ async function startServer() {
             }
             authenticatedUserId = userId;
             if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: 'auth_success' }));
+              ws.send(JSON.stringify({ type: 'auth_success', playerId: userId }));
             }
           }).catch(() => {
             if (ws.readyState === WebSocket.OPEN) {
