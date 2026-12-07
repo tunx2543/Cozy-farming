@@ -1,5 +1,6 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CROPS, ITEMS, MAP_HEIGHT, MAP_WIDTH, VILLAGERS } from '../game/catalog';
 import { isTileWalkable } from '../game/rules';
@@ -355,6 +356,11 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
 
       const texLib: TextureLibrary = createTextureLibrary(renderer.capabilities.getMaxAnisotropy());
+
+      // Real PBR farm stand loaded directly from the publisher's immutable GLB endpoint.
+      // CC0 asset; keep the procedural shipping-bin model as a safe offline fallback.
+      const remoteGlbLoader = new GLTFLoader();
+      let farmStandModelPromise: Promise<THREE.Group> | null = null;
 
       // Scene & Sunlit Storybook Sky Dome
       const scene = new THREE.Scene();
@@ -859,6 +865,45 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           handle.group.position.set(pos.x, 0, pos.z);
           buildingsGroup.add(handle.group);
           buildingHandles[id] = handle;
+
+          if (id === 'shipping_bin') {
+            const fallbackGroup = handle.group;
+            farmStandModelPromise ??= remoteGlbLoader
+              .loadAsync('https://grab3d.com/dl/farm-stand/farm-stand.glb')
+              .then((gltf) => gltf.scene);
+            farmStandModelPromise
+              .then((sourceModel) => {
+                // Ignore stale responses if the player changed maps before the model finished loading.
+                if (fallbackGroup.parent !== buildingsGroup) return;
+                const model = sourceModel.clone(true);
+                model.traverse((obj) => {
+                  const mesh = obj as THREE.Mesh;
+                  if (mesh.isMesh) {
+                    mesh.castShadow = true;
+                    mesh.receiveShadow = true;
+                  }
+                });
+                const bounds = new THREE.Box3().setFromObject(model);
+                const size = bounds.getSize(new THREE.Vector3());
+                const center = bounds.getCenter(new THREE.Vector3());
+                const fitScale = Math.min(2.35 / Math.max(size.x, 0.001), 1.9 / Math.max(size.z, 0.001));
+                model.scale.setScalar(fitScale);
+                model.position.set(
+                  pos.x - center.x * fitScale,
+                  -bounds.min.y * fitScale,
+                  pos.z - center.z * fitScale
+                );
+                model.updateMatrixWorld(true);
+                buildingsGroup.remove(fallbackGroup);
+                delete buildingHandles[id];
+                disposeObject3D(fallbackGroup);
+                buildingsGroup.add(model);
+              })
+              .catch((error) => {
+                // Keep the local fallback model if the external host is unavailable or blocks CORS.
+                console.warn('[Cozy Farming] Remote Farm Stand unavailable; using local shipping bin.', error);
+              });
+          }
         }
         const pos = tileToWorld(centerTx, centerTy);
         buildingColliderBoxes.push({
@@ -1238,7 +1283,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               maxZ: -7.35,
               maxY: 1.2,
             });
-            placeBuilding('shipping_bin', 6.0, 4.0, 0.8, 0.6, 1.2);
+            placeBuilding('shipping_bin', 6.0, 4.0, 1.35, 1.1, 2.8);
             placeBuilding('barn', 3.5, 13.0, 3.4, 2.5, 5.2);
             placeBuilding('windmill', 17.5, 3.0, 1.8, 1.8, 6.2);
             placeBuilding('storage_shed', 22.0, 3.0, 2.5, 2.1, 4.4, createRegionBuildingModel('storage_shed', texLib));
