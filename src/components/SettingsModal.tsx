@@ -36,9 +36,93 @@ interface SettingsModalProps {
   ) => void;
   onOpenWardrobe?: () => void;
   onBackToTitle: () => void;
+  onCloudLoad: (save: PlayerProgress) => void;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({
+
+
+const CLOUD_TOKEN_KEY = 'cozy_farming_supabase_access_token_v1';
+
+const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: PlayerProgress) => void }> = ({ player, onLoadSave }) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [token, setToken] = useState(() => { try { return localStorage.getItem(CLOUD_TOKEN_KEY) || ''; } catch { return ''; } });
+  const [message, setMessage] = useState('เซฟในเครื่องยังทำงานตามปกติ');
+  const [busy, setBusy] = useState(false);
+  const [cloudHasSave, setCloudHasSave] = useState<boolean | null>(null);
+
+  const authenticate = async (mode: 'login' | 'signup') => {
+    if (!email.trim() || password.length < 8) { setMessage('กรอกอีเมลและรหัสผ่านอย่างน้อย 8 ตัวอักษร'); return; }
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim(), password }) });
+      const data = await response.json();
+      if (!response.ok || !data.access_token) throw new Error(data.message || 'เข้าสู่ระบบไม่สำเร็จ');
+      localStorage.setItem(CLOUD_TOKEN_KEY, data.access_token);
+      setToken(data.access_token);
+      setMessage(mode === 'signup' ? 'สมัครสำเร็จ · ตรวจอีเมลหากระบบขอให้ยืนยัน แล้วจึงเข้าสู่ระบบ' : 'เข้าสู่ระบบแล้ว · ตรวจสอบเซฟบนคลาวด์');
+      if (mode === 'signup') setMessage('สมัครบัญชีแล้ว · หากระบบเปิดยืนยันอีเมล ให้ยืนยันก่อนเข้าสู่ระบบ');
+      if (mode === 'signup') { localStorage.removeItem(CLOUD_TOKEN_KEY); setToken(''); }
+      else await checkCloud(data.access_token);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'เกิดข้อผิดพลาด'); }
+    finally { setBusy(false); }
+  };
+
+  const checkCloud = async (accessToken = token) => {
+    if (!accessToken) return;
+    setBusy(true);
+    try {
+      const response = await fetch('/api/player/save', { headers: { Authorization: 'Bearer ' + accessToken } });
+      const data = await response.json();
+      if (!response.ok) throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+      setCloudHasSave(Boolean(data.save?.save_data));
+      setMessage(data.save?.save_data ? 'พบเซฟบนคลาวด์ · เลือกโหลดหรือสำรองเซฟเครื่องได้' : 'ยังไม่มีเซฟบนคลาวด์ · เซฟเครื่องยังปลอดภัย');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'ตรวจสอบเซฟไม่สำเร็จ'); }
+    finally { setBusy(false); }
+  };
+
+  const loadCloud = async () => {
+    setBusy(true);
+    try {
+      const response = await fetch('/api/player/save', { headers: { Authorization: 'Bearer ' + token } });
+      const data = await response.json();
+      const save = data.save?.save_data as PlayerProgress | undefined;
+      if (!response.ok || !save || !save.playerId || !Array.isArray(save.inventory)) throw new Error('ไม่พบเซฟคลาวด์ที่ถูกต้อง');
+      onLoadSave(save); setCloudHasSave(true); setMessage('โหลดเซฟคลาวด์แล้ว · เกมจะบันทึกสำเนาไว้ในเครื่องด้วย');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'โหลดเซฟไม่สำเร็จ'); }
+    finally { setBusy(false); }
+  };
+
+  const saveCloud = async () => {
+    if (!window.confirm('สำรองเซฟปัจจุบันจากเครื่องนี้ขึ้นคลาวด์ใช่ไหม? เซฟคลาวด์เดิมจะถูกแทนที่')) return;
+    setBusy(true);
+    try {
+      const response = await fetch('/api/player/save', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ saveData: player }) });
+      if (!response.ok) throw new Error('สำรองเซฟไม่สำเร็จ');
+      setCloudHasSave(true); setMessage('สำรองเซฟปัจจุบันขึ้นคลาวด์แล้ว');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'สำรองเซฟไม่สำเร็จ'); }
+    finally { setBusy(false); }
+  };
+
+  const signOut = () => { localStorage.removeItem(CLOUD_TOKEN_KEY); setToken(''); setCloudHasSave(null); setMessage('ออกจากบัญชีคลาวด์แล้ว · เซฟในเครื่องไม่ถูกลบ'); };
+
+  return <section className="p-4 rounded-xl bg-[#e8f3e4] border-2 border-[#73966a] space-y-3">
+    <div className="flex items-center justify-between gap-2"><h3 className="font-display font-bold text-sm text-[#24432b]">บัญชีและเซฟข้ามอุปกรณ์</h3><span className="text-[10px] font-bold text-[#386641]">SUPABASE CLOUD</span></div>
+    {!token ? <>
+      <p className="text-[11px] text-[#38533a]">สมัครหรือเข้าสู่ระบบเพื่อผูกเซฟกับบัญชี · เซฟเครื่องเดิมจะไม่ถูกลบ</p>
+      <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="อีเมล" autoComplete="email" className="w-full px-3 py-2 rounded-lg border border-[#8ca984] bg-white text-sm" />
+      <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="รหัสผ่านอย่างน้อย 8 ตัว" autoComplete="current-password" className="w-full px-3 py-2 rounded-lg border border-[#8ca984] bg-white text-sm" />
+      <div className="grid grid-cols-2 gap-2"><button disabled={busy} onClick={()=>void authenticate('login')} className="rounded-lg bg-[#386641] text-white py-2 text-xs font-bold disabled:opacity-50">เข้าสู่ระบบ</button><button disabled={busy} onClick={()=>void authenticate('signup')} className="rounded-lg bg-white border border-[#73966a] text-[#24432b] py-2 text-xs font-bold disabled:opacity-50">สมัครบัญชี</button></div>
+    </> : <>
+      <p className="text-[11px] text-[#38533a]">เชื่อมบัญชีแล้ว · เซฟเครื่องนี้ยังคงอยู่</p>
+      <div className="grid grid-cols-2 gap-2"><button disabled={busy} onClick={()=>void checkCloud()} className="rounded-lg bg-white border border-[#73966a] py-2 text-xs font-bold">ตรวจเซฟคลาวด์</button><button disabled={busy} onClick={signOut} className="rounded-lg bg-white border border-[#73966a] py-2 text-xs font-bold">ออกจากบัญชี</button></div>
+      {cloudHasSave && <button disabled={busy} onClick={()=>void loadCloud()} className="w-full rounded-lg bg-[#386641] text-white py-2 text-xs font-bold">โหลดเซฟจากคลาวด์มาเล่น</button>}
+      <button disabled={busy} onClick={()=>void saveCloud()} className="w-full rounded-lg bg-[#fffaf0] border-2 border-[#8d5b34] text-[#4d2c14] py-2 text-xs font-bold">สำรองเซฟเครื่องขึ้นคลาวด์</button>
+    </>}
+    <p aria-live="polite" className="text-[11px] text-[#38533a]">{busy ? 'กำลังดำเนินการ…' : message}</p>
+  </section>;
+};
+\nexport const SettingsModal: React.FC<SettingsModalProps> = ({
   player,
   roomId,
   muted,
@@ -57,6 +141,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeAppearance,
   onOpenWardrobe,
   onBackToTitle,
+  onCloudLoad,
 }) => {
   const [nameInput, setNameInput] = useState(player.playerName);
   const [roomInput, setRoomInput] = useState(roomId);
@@ -83,7 +168,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto pixel-scroll space-y-4">
+        <div className="p-5 overflow-y-auto pixel-scroll space-y-4">\n          <CloudSavePanel player={player} onLoadSave={onCloudLoad} />
+
+
           {/* Audio, Run, Mobile Controls & Fullscreen Landscape */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="p-3 rounded-xl bg-[#fffaf0] border-2 border-[#8d5b34] flex items-center justify-between gap-2">
