@@ -82,7 +82,7 @@ export async function loadPlayerSave(req: Request, res: Response) {
     ) as Array<{ save_version: number; save_data: Record<string, unknown>; updated_at: string }>;
     if (rows[0]) {
       const walletBalance = await getPlayerWalletBalance(userId);
-      const saveData = { ...rows[0].save_data, gold: walletBalance };
+      const saveData: Record<string, unknown> = { ...rows[0].save_data, gold: walletBalance };
       if (saveData.player && typeof saveData.player === 'object' && !Array.isArray(saveData.player)) {
         saveData.player = { ...(saveData.player as Record<string, unknown>), gold: walletBalance };
       }
