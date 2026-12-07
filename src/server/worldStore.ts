@@ -32,6 +32,7 @@ export interface PersistedWorld {
   rooms: Record<string, RoomState>;
   guilds: GuildData[];
   market: MarketListing[];
+  employmentJobs?: FarmEmploymentJob[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -145,6 +146,7 @@ export class WorldStore {
     }
     if (Array.isArray(snapshot.guilds)) this.data.guilds = snapshot.guilds;
     if (Array.isArray(snapshot.market)) this.data.market = snapshot.market;
+    if (Array.isArray(snapshot.employmentJobs)) this.data.employmentJobs = snapshot.employmentJobs;
   }
 
   private upgradeRoomDefaults(room: RoomState): boolean {
@@ -199,6 +201,7 @@ export class WorldStore {
       },
       guilds: createSeedGuilds(),
       market: createSeedMarket(),
+      employmentJobs: [],
     };
   }
 
@@ -247,6 +250,7 @@ export class WorldStore {
     return {
       guilds: this.data.guilds,
       market: this.data.market,
+      employmentJobs: this.data.employmentJobs || [],
     };
   }
 
@@ -782,6 +786,63 @@ export class WorldStore {
     this.data.market.unshift(listing);
     this.scheduleSave();
     return listing;
+  }
+
+  getEmploymentJobs(): FarmEmploymentJob[] {
+    return this.data.employmentJobs || (this.data.employmentJobs = []);
+  }
+
+  createEmploymentJob(input: Omit<FarmEmploymentJob, 'id' | 'createdAt' | 'applicants' | 'acceptedWorkers' | 'status'>): FarmEmploymentJob {
+    const job: FarmEmploymentJob = {
+      ...input,
+      id: `job_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      applicants: [], acceptedWorkers: [], status: 'open', createdAt: Date.now(),
+    };
+    this.getEmploymentJobs().unshift(job);
+    this.scheduleSave();
+    return job;
+  }
+
+  applyForEmployment(jobId: string, playerId: string, playerName: string): { ok: boolean; messageTh?: string } {
+    const job = this.getEmploymentJobs().find((j) => j.id === jobId);
+    if (!job || job.status !== 'open') return { ok: false, messageTh: 'ประกาศนี้ปิดรับสมัครแล้ว' };
+    if (job.employerId === playerId || job.acceptedWorkers.some((w) => w.playerId === playerId)) return { ok: false, messageTh: 'คุณเป็นเจ้าของงานหรือรับงานนี้แล้ว' };
+    if (job.applicants.some((a) => a.playerId === playerId)) return { ok: false, messageTh: 'คุณสมัครงานนี้แล้ว' };
+    job.applicants.push({ playerId, playerName, appliedAt: Date.now() });
+    this.scheduleSave();
+    return { ok: true };
+  }
+
+  decideEmploymentApplicant(jobId: string, employerId: string, applicantId: string, accept: boolean): { ok: boolean; job?: FarmEmploymentJob; messageTh?: string } {
+    const job = this.getEmploymentJobs().find((j) => j.id === jobId);
+    if (!job || job.employerId !== employerId || job.status !== 'open') return { ok: false, messageTh: 'ไม่มีสิทธิ์จัดการประกาศนี้' };
+    const index = job.applicants.findIndex((a) => a.playerId === applicantId);
+    if (index < 0) return { ok: false, messageTh: 'ไม่พบผู้สมัคร' };
+    const [applicant] = job.applicants.splice(index, 1);
+    if (accept) {
+      if (job.acceptedWorkers.length >= job.maxWorkers) return { ok: false, messageTh: 'รับคนงานครบแล้ว' };
+      job.acceptedWorkers.push({ playerId: applicant.playerId, playerName: applicant.playerName, progress: 0, paid: false });
+      job.status = 'in_progress';
+    }
+    this.scheduleSave();
+    return { ok: true, job };
+  }
+
+  recordEmploymentAction(playerId: string, task: FarmJobTask): Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> {
+    const payouts: Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> = [];
+    for (const job of this.getEmploymentJobs()) {
+      if (job.status !== 'in_progress' || (job.task !== 'any' && job.task !== task)) continue;
+      const worker = job.acceptedWorkers.find((w) => w.playerId === playerId && !w.paid);
+      if (!worker) continue;
+      worker.progress = Math.min(job.targetActions, worker.progress + 1);
+      if (worker.progress >= job.targetActions) {
+        worker.paid = true;
+        payouts.push({ job, playerId, wage: job.wage });
+      }
+      if (job.acceptedWorkers.length > 0 && job.acceptedWorkers.every((w) => w.paid)) job.status = 'completed';
+    }
+    if (payouts.length) this.scheduleSave();
+    return payouts;
   }
 
   removeMarketListing(listingId: string): MarketListing | null {
