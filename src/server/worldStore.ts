@@ -861,6 +861,13 @@ export class WorldStore {
     return payouts;
   }
 
+  rollbackEmploymentCancellation(jobId: string): void {
+    const job = this.getEmploymentJobs().find((entry) => entry.id === jobId);
+    if (!job || job.status !== 'cancelled' || job.acceptedWorkers.length > 0) return;
+    job.status = 'open';
+    this.scheduleSave();
+  }
+
   rollbackEmploymentPayout(jobId: string, playerId: string): void {
     const job = this.getEmploymentJobs().find((entry) => entry.id === jobId);
     const worker = job?.acceptedWorkers.find((entry) => entry.playerId === playerId);
