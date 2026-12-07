@@ -13,7 +13,8 @@ export type AssetPackId =
   | 'zuujis-nature'
   | 'zuujis-buildings'
   | 'zuujis-people'
-  | 'zuujis-props';
+  | 'zuujis-props'
+  | 'zuujis-ground-up';
 
 export type AssetRole =
   | 'ground'
@@ -140,6 +141,14 @@ export const ASSET_PACK_SOURCES: Record<AssetPackId, AssetPackSource> = {
     attribution: null,
     importStatus: 'verified',
   },
+  'zuujis-ground-up': {
+    id: 'zuujis-ground-up',
+    title: 'Zuujis From the Ground Up Painted UI and Menu Art',
+    sourceUrl: 'https://github.com/zuujis-cc0/free-game-assets-from-the-ground-up',
+    license: 'CC0-1.0',
+    attribution: null,
+    importStatus: 'verified',
+  },
   'zuujis-props': {
     id: 'zuujis-props',
     title: 'Zuujis Painted Outdoor Props',
@@ -168,7 +177,7 @@ export const ASSET_PACK_SOURCES: Record<AssetPackId, AssetPackSource> = {
 
 const commonNature: AssetPackId[] = ['grab3d-nature', 'grab3d-village'];
 const commonFarm: AssetPackId[] = ['grab3d-farm', 'grab3d-nature'];
-const commonPainted: AssetPackId[] = ['zuujis-backgrounds', 'zuujis-nature', 'zuujis-buildings', 'zuujis-people', 'zuujis-props'];
+const commonPainted: AssetPackId[] = ['zuujis-backgrounds', 'zuujis-nature', 'zuujis-buildings', 'zuujis-people', 'zuujis-props', 'zuujis-ground-up'];
 
 export const BIOME_ASSET_PLAN: Record<WorldMapId, BiomeAssetPlan> = {
   meadow: {
