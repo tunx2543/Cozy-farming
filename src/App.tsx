@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getGameWebSocketUrl, resolveGameApiUrl } from './platform/nativeRuntime';
+import { fetchLiveUpdates, type LiveUpdateState } from './platform/updateClient';
 import {
   Backpack,
   BriefcaseBusiness,
@@ -320,6 +321,9 @@ export default function App() {
   const [isRunning, setIsRunning] = useState(false);
   const [cameraZoom, setCameraZoom] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
+  const [liveUpdateState, setLiveUpdateState] = useState<LiveUpdateState | null>(null);
+  const [showLiveContentNotice, setShowLiveContentNotice] = useState(false);
+  const [liveUpdateDismissed, setLiveUpdateDismissed] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState(0.28);
   const [playerTilePos, setPlayerTilePos] = useState({ x: 7, y: 8 });
   const [sceneLocation, setSceneLocation] = useState<'exterior' | 'interior'>('exterior');
@@ -393,6 +397,28 @@ export default function App() {
     return () => window.removeEventListener('cozy-auth-changed', syncAuthToken);
   }, []);
 
+  // Poll trusted version metadata and data-only live content; never execute remote JavaScript.
+  useEffect(() => {
+    let active = true;
+    const checkLiveUpdates = async () => {
+      try {
+        const result = await fetchLiveUpdates();
+        if (!active) return;
+        setLiveUpdateState(result);
+        const contentVersion = result.content?.contentVersion || '';
+        let seenVersion = '';
+        try { seenVersion = localStorage.getItem('cozy_live_content_version_v1') || ''; } catch { /* optional storage */ }
+        setShowLiveContentNotice(Boolean(contentVersion && contentVersion !== seenVersion &&
+          (result.content?.announcement || (result.content?.patchNotes?.length || 0) > 0)));
+        setLiveUpdateDismissed(false);
+      } catch {
+        // Keep the game playable when the update service is temporarily unavailable.
+      }
+    };
+    void checkLiveUpdates();
+    const interval = window.setInterval(() => void checkLiveUpdates(), 5 * 60 * 1000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, []);
   // Sync body state attribute
   useEffect(() => {
     document.body.dataset.state = screenState;
@@ -2096,6 +2122,42 @@ export default function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#1e2b18]">
+      {liveUpdateState && !liveUpdateDismissed && (
+        liveUpdateState.updateAvailable || liveUpdateState.updateRequired || showLiveContentNotice
+      ) && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[100] w-[min(92vw,440px)] pointer-events-auto">
+          <div className="rounded-2xl border-2 border-[#d9a441] bg-[#2b1b10]/95 p-3 text-[#fff7e6] shadow-2xl backdrop-blur">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-bold text-sm text-[#fbd38d]">
+                  {liveUpdateState.updateRequired ? 'ต้องอัปเดตแอปเพื่อเล่นต่อ' : liveUpdateState.updateAvailable ? 'มี Cozy-farming เวอร์ชันใหม่' : liveUpdateState.content?.announcement?.titleTh || 'มีเนื้อหาเกมใหม่'}
+                </div>
+                {liveUpdateState.content?.announcement?.messageTh && (
+                  <p className="mt-1 text-xs leading-relaxed">{liveUpdateState.content.announcement.messageTh}</p>
+                )}
+                {!liveUpdateState.content?.announcement?.messageTh && showLiveContentNotice && (
+                  <ul className="mt-1 list-disc pl-4 text-xs leading-relaxed">
+                    {(liveUpdateState.content?.patchNotes || []).slice(0, 3).map((note, index) => <li key={index}>{note}</li>)}
+                  </ul>
+                )}
+                {liveUpdateState.updateAvailable && <p className="mt-1 text-[11px] text-[#f7d9a5]">รุ่นล่าสุด {liveUpdateState.manifest?.latestAppVersion}</p>}
+              </div>
+              <button type="button" onClick={() => {
+                setLiveUpdateDismissed(true);
+                setShowLiveContentNotice(false);
+                try { const version = liveUpdateState.content?.contentVersion; if (version) localStorage.setItem('cozy_live_content_version_v1', version); } catch { /* optional storage */ }
+              }} className="shrink-0 rounded-lg border border-[#b68b55] px-2 py-1 text-xs">รับทราบ</button>
+            </div>
+            {liveUpdateState.updateAvailable && liveUpdateState.manifest?.apkDownloadUrl && (
+              <a href={liveUpdateState.manifest.apkDownloadUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex rounded-lg bg-[#e9a83d] px-3 py-2 text-xs font-bold text-[#28170b]">ดาวน์โหลด APK รุ่นใหม่</a>
+            )}
+            {liveUpdateState.updateAvailable && !liveUpdateState.manifest?.apkDownloadUrl && (
+              <p className="mt-2 text-[11px] text-[#f7d9a5]">มีเวอร์ชันใหม่ แต่ยังไม่ได้กำหนดลิงก์ดาวน์โหลด APK</p>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Real-time 3D Three.js World Canvas (always live, powers both Title & Gameplay) */}
       <Farm3DViewport
         ref={viewportRef}
