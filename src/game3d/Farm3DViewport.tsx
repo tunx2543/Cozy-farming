@@ -364,7 +364,20 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       const loadRemoteModel = (assetId: string): Promise<THREE.Group> => {
         let promise = remoteModelPromises.get(assetId);
         if (!promise) {
-          promise = remoteGlbLoader.loadAsync(`/api/assets/${assetId}.glb`).then((gltf) => gltf.scene);
+          promise = remoteGlbLoader.loadAsync(`/api/assets/${assetId}.glb`).then((gltf) => {
+            const root = gltf.scene;
+            // Clones share immutable GLTF resources; mark them shared so map cleanup
+            // does not dispose materials/geometries still used by later map visits.
+            root.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (mesh.isMesh) {
+                if (mesh.geometry) mesh.geometry.userData.sharedAsset = true;
+                const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+                materials.forEach((material) => { material.userData.sharedAsset = true; });
+              }
+            });
+            return root;
+          });
           remoteModelPromises.set(assetId, promise);
           promise.catch(() => remoteModelPromises.delete(assetId));
         }
