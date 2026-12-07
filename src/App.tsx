@@ -696,15 +696,16 @@ export default function App() {
           } else if (msg.type === 'employment_hired') {
             if (typeof msg.roomId === 'string' && msg.roomId) setRoomId(msg.roomId);
             showToast('ได้รับจ้างงานแล้ว กำลังเข้าฟาร์มผู้ว่าจ้าง');
+          } else if (msg.type === 'wallet_update') {
+            const balance = Math.floor(Number(msg.balance));
+            if (Number.isSafeInteger(balance) && balance >= 0) {
+              setPlayer((prev) => ({ ...prev, gold: balance }));
+            }
           } else if (msg.type === 'employment_refund') {
-            const amount = Math.max(0, Math.floor(Number(msg.amount) || 0));
-            setPlayer((prev) => ({ ...prev, gold: prev.gold + amount }));
-            if (amount > 0) showToast('คืนงบจ้างงานที่ไม่ได้ใช้ +' + amount + 'G');
+            if (Number(msg.amount) > 0) showToast('คืนงบจ้างงานที่ไม่ได้ใช้แล้ว');
           } else if (msg.type === 'employment_payout') {
-            const wage = Math.max(0, Math.floor(Number(msg.wage) || 0));
-            setPlayer((prev) => ({ ...prev, gold: prev.gold + wage }));
             soundFx.playCoin();
-            showToast(`ทำงาน ${msg.title || 'ฟาร์ม'} สำเร็จ รับค่าจ้าง +${wage}G`);
+            showToast(`ทำงาน ${msg.title || 'ฟาร์ม'} สำเร็จ รับค่าจ้างเข้ากระเป๋าเซิร์ฟเวอร์แล้ว`);
           } else if (msg.type === 'global_updated') {
             setGlobalState({ guilds: msg.global?.guilds || [], market: msg.global?.market || [], employmentJobs: msg.global?.employmentJobs || [] });
           } else if (msg.type === 'guild_joined') {
@@ -3353,17 +3354,12 @@ export default function App() {
           jobs={globalState.employmentJobs || []}
           onClose={() => setActiveModal(null)}
           onCreate={(input) => {
-            const deposit = input.wage * input.maxWorkers;
-            if (player.gold < deposit) {
-              showToast('เงินไม่พอสำหรับสำรองค่าจ้าง ' + deposit + 'G');
+            const requestId = `emp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+            if (!sendWs({ type: 'employment_create', requestId, ...input })) {
+              showToast('ยังไม่ได้เชื่อมต่อออนไลน์ ยังไม่ได้ลงประกาศหรือหักเงิน');
               return;
             }
-            if (!sendWs({ type: 'employment_create', ...input })) {
-              showToast('ยังไม่ได้เชื่อมต่อออนไลน์ ไม่ได้ลงประกาศและไม่หักเงิน');
-              return;
-            }
-            setPlayer((prev) => ({ ...prev, gold: prev.gold - deposit }));
-            showToast('สำรองค่าจ้าง ' + deposit + 'G และลงประกาศแล้ว');
+            showToast('กำลังตรวจสอบยอดเงินและสำรองค่าจ้างจากเซิร์ฟเวอร์');
           }}
           onApply={(jobId) => sendWs({ type: 'employment_apply', jobId })}
           onDecide={(jobId, applicantId, accept) => sendWs({ type: 'employment_decide', jobId, applicantId, accept })}
