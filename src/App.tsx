@@ -128,6 +128,7 @@ type ActiveModal =
   | { type: 'house_decor' };
 
 const STORAGE_KEY = 'sunvale_harvest_player_v1';
+const CLOUD_TOKEN_KEY = 'cozy_farming_supabase_access_token_v1';
 const AVATAR_COLORS = ['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6'];
 
 function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
@@ -283,6 +284,9 @@ export default function App() {
     new URLSearchParams(window.location.search).get('autostart') === '1';
 
   const [hasSavedGame, setHasSavedGame] = useState<boolean>(hasExistingSave);
+  const [authToken, setAuthToken] = useState<string>(() => {
+    try { return localStorage.getItem(CLOUD_TOKEN_KEY) || ''; } catch { return ''; }
+  });
   const [screenState, setScreenState] = useState<GameScreenState>(
     initialAutostart ? 'playing' : 'title'
   );
@@ -365,6 +369,14 @@ export default function App() {
   useEffect(() => {
     return () => clearFishTimers();
   }, [clearFishTimers]);
+
+  useEffect(() => {
+    const syncAuthToken = () => {
+      try { setAuthToken(localStorage.getItem(CLOUD_TOKEN_KEY) || ''); } catch { setAuthToken(''); }
+    };
+    window.addEventListener('cozy-auth-changed', syncAuthToken);
+    return () => window.removeEventListener('cozy-auth-changed', syncAuthToken);
+  }, []);
 
   // Sync body state attribute
   useEffect(() => {
@@ -470,7 +482,7 @@ export default function App() {
 
     const connect = () => {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws?access_token=${encodeURIComponent(authToken)}`);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -500,6 +512,11 @@ export default function App() {
             setOnlinePlayers(msg.players || []);
             if (msg.global) setGlobalState(msg.global);
             if (msg.chatHistory) setRoomChats(msg.chatHistory);
+          } else if (msg.type === 'auth_error') {
+            try { localStorage.removeItem(CLOUD_TOKEN_KEY); } catch { /* ignore */ }
+            setAuthToken('');
+            setActiveModal({ type: 'settings' });
+            showToast('เซสชันหมดอายุหรือไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่');
           } else if (msg.type === 'player_joined') {
             setOnlinePlayers((prev) => {
               if (prev.some((p) => p.id === msg.player.id)) return prev;
@@ -663,12 +680,17 @@ export default function App() {
         }
       };
 
-      ws.onclose = () => {
-        if (!closedByCleanup) {
+      ws.onclose = (event) => {
+        if (!closedByCleanup && event.code !== 1008 && authToken) {
           reconnectTimer = setTimeout(connect, 1500);
         }
       };
     };
+
+    if (!authToken) {
+      wsRef.current = null;
+      return () => { closedByCleanup = true; };
+    }
 
     connect();
     return () => {
@@ -676,7 +698,7 @@ export default function App() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [roomId, addInventoryItem, consumeInventoryItem, showToast]);
+  }, [roomId, authToken, addInventoryItem, consumeInventoryItem, showToast]);
 
   const sendWs = useCallback((payload: unknown) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -762,15 +784,25 @@ export default function App() {
   }, [screenState, activeModal, consumeInventoryItem, showToast]);
 
   const handleContinueGame = useCallback(() => {
+    if (!authToken) {
+      setActiveModal({ type: 'settings' });
+      showToast('เข้าสู่ระบบก่อนเพื่อเชื่อมต่อโลกออนไลน์และบันทึกความคืบหน้า');
+      return;
+    }
     (document.activeElement as HTMLElement | null)?.blur?.();
     setPlayer((prev) => ({
       ...prev,
       playerName: prev.playerName.trim() || 'ต้นกล้า',
     }));
     setScreenState('playing');
-  }, []);
+  }, [authToken, showToast]);
 
   const handleNewGame = useCallback(() => {
+    if (!authToken) {
+      setActiveModal({ type: 'settings' });
+      showToast('เข้าสู่ระบบก่อนเพื่อเชื่อมต่อโลกออนไลน์และบันทึกความคืบหน้า');
+      return;
+    }
     (document.activeElement as HTMLElement | null)?.blur?.();
     const fresh = createDefaultPlayer(playerRef.current.playerName.trim() || 'ต้นกล้า');
     const cur = playerRef.current;
@@ -804,7 +836,7 @@ export default function App() {
     }
     setScreenState('playing');
     showToast('เริ่มต้นชีวิตชาวไร่ใหม่ ณ หุบเขาแสงตะวัน 3D!');
-  }, [clearFishTimers, showToast]);
+  }, [authToken, clearFishTimers, showToast]);
 
   const handleSaveManual = useCallback(() => {
     try {
@@ -2021,6 +2053,7 @@ export default function App() {
           aura={player.aura || 'none'}
           ownedFashionIds={player.ownedFashionIds}
           hasSavedGame={hasSavedGame}
+          onOpenAccount={() => setActiveModal({ type: 'settings' })}
           onChangeName={(name) => setPlayer((p) => ({ ...p, playerName: name }))}
           onChangeRoom={(r) => setRoomId(r)}
           onChangeCharacter={(characterId) => {
