@@ -211,6 +211,13 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           });
           ctx.fillStyle = art.overlay;
           ctx.fillRect(0, 0, w, h);
+          if (current.timeOfDay >= 0.78) {
+            ctx.fillStyle = 'rgba(12, 20, 43, 0.34)';
+            ctx.fillRect(0, 0, w, h);
+          } else if (current.timeOfDay >= 0.68) {
+            ctx.fillStyle = 'rgba(238, 137, 82, 0.13)';
+            ctx.fillRect(0, 0, w, h);
+          }
         }
 
         if (room) {
