@@ -26,7 +26,7 @@ Only import assets after the exact pack license and redistribution terms have be
 - https://grab3d.com/sprites/cozy-isometric-farm/
 - https://grab3d.com/sprites/cozy-isometric-nature/
 - https://grab3d.com/sprites/cozy-isometric-village/
-- https://dotplays.itch.io/cozy-farm-hd-isometric-farming-tileset
+- https://opengameart.org/content/oil-painting-landscapes\n- https://dotplays.itch.io/cozy-farm-hd-isometric-farming-tileset
 
 ## Region asset mapping
 
@@ -46,7 +46,7 @@ Only import assets after the exact pack license and redistribution terms have be
 
 Asset research only. No external ZIP or binary pack has been imported yet. The current execution environment cannot directly download arbitrary external ZIP files; do not create placeholder files or claim the packs are already in the game. The primary candidates above are selected for integration after the pack files and their license documents are available to the repository workflow.
 
-## Integration requirements
+## Imported background assets\n\n- `public/assets/2d/backgrounds/landscapes/cloudsinthedesert.png`\n- `public/assets/2d/backgrounds/landscapes/coldmountain.png`\n- `public/assets/2d/backgrounds/landscapes/sunsetintheswamp.png`\n- `public/assets/2d/backgrounds/landscapes/wizardtower.png`\n\nThe files are original source PNGs. They are scenic backgrounds, not walkable terrain or collision geometry.\n\n## Integration requirements
 
 - Keep a local `public/assets/2d/` tree; never hotlink source images at runtime.
 - Add an asset manifest with path, source pack, original filename, dimensions, anchor/pivot, projection, and animation/frame metadata.
