@@ -1359,22 +1359,27 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('apple-tree', 10.5, 16.0, 4.02, 0.8, treesGroup);
             // Expanded CC0 farmyard dressing: production props, livestock support and harvest displays.
             placeRemoteAsset('apple-crate', 7.4, 4.8, 0.72, 0.2, buildingsGroup);
-            placeRemoteAsset('beehive', 23.0, 8.0, 1.25, 0.15, buildingsGroup);
-            placeRemoteAsset('chicken-feeder', 18.7, 15.4, 1.05, 0, buildingsGroup);
-            placeRemoteAsset('egg-basket', 19.8, 16.1, 0.65, 0.2, buildingsGroup);
-            placeRemoteAsset('farm-gate', 13.0, 17.0, 1.4, Math.PI / 2, buildingsGroup);
+            // Orchard / apiary corner: keep hives away from the animal pen and main path.
+            placeRemoteAsset('beehive', 22.5, 6.5, 1.25, 0.15, buildingsGroup);
+            // Compact livestock yard beside the coop: feed, water, hay and rabbit shelter form one coherent group.
+            placeRemoteAsset('chicken-feeder', 18.0, 15.2, 1.05, 0, buildingsGroup);
+            placeRemoteAsset('egg-basket', 19.2, 16.0, 0.65, 0.2, buildingsGroup);
+            placeRemoteAsset('rabbit-hutch', 21.4, 14.5, 2.1, 0, buildingsGroup);
+            placeRemoteAsset('feed-trough', 17.1, 14.7, 1.15, 0, buildingsGroup);
+            placeRemoteAsset('water-trough', 17.2, 16.2, 0.85, 0, buildingsGroup);
+            placeRemoteAsset('hay-bale-stack', 15.0, 15.2, 1.7, 0.1, buildingsGroup);
+            // Harvest storage and utility corner on the eastern boundary.
             placeRemoteAsset('grain-bin', 26.0, 8.5, 2.2, 0, buildingsGroup);
+            placeRemoteAsset('corn-crib', 24.0, 14.5, 3.0, 0, buildingsGroup);
+            placeRemoteAsset('windpump', 25.0, 15.0, 4.0, 0.2, buildingsGroup);
+            // Working garden sits beside compost and the farmhouse water barrel.
             placeRemoteAsset('rain-barrel', 5.5, 6.0, 0.95, 0, buildingsGroup);
             placeRemoteAsset('compost-bin', 9.0, 5.2, 1.25, 0.1, buildingsGroup);
-            placeRemoteAsset('corn-crib', 24.0, 14.5, 3.0, 0, buildingsGroup);
-            placeRemoteAsset('feed-trough', 17.8, 14.6, 1.15, 0, buildingsGroup);
-            placeRemoteAsset('hay-bale-stack', 15.8, 15.0, 1.7, 0.1, buildingsGroup);
-            placeRemoteAsset('rabbit-hutch', 21.2, 14.4, 2.1, 0, buildingsGroup);
             placeRemoteAsset('vegetable-garden', 11.2, 5.5, 1.55, 0, buildingsGroup);
-            placeRemoteAsset('water-trough', 17.6, 16.1, 0.85, 0, buildingsGroup);
             placeRemoteAsset('weathervane', 3.5, 2.2, 1.1, 0, buildingsGroup);
-            placeRemoteAsset('windpump', 25.0, 15.0, 4.0, 0.2, buildingsGroup);
-            placeRemoteAsset('wooden-fence', 14.0, 17.0, 1.0, Math.PI / 2, buildingsGroup);
+            // Entry gate is deliberately separated from the short fence run.
+            placeRemoteAsset('farm-gate', 13.0, 17.0, 1.4, Math.PI / 2, buildingsGroup);
+            placeRemoteAsset('wooden-fence', 16.0, 17.0, 1.0, Math.PI / 2, buildingsGroup);
             // Soft flower and shrub borders finish the farm paths without replacing crops.
             placeRemoteAsset('lavender-bush', 9.0, 2.5, 0.65, 0, treesGroup);
             placeRemoteAsset('rose', 11.0, 2.5, 0.8, 0.15, treesGroup);
@@ -1399,14 +1404,19 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeBuilding('npc_house', 22.5, 14.0, 2.9, 2.3, 4.8, createRegionBuildingModel('npc_house', texLib));
             placeBuilding('fountain', 13.5, 8.5, 1.8, 1.8, 2.4);
 
-            // Real market stalls and a stone village well complete the square.
+            // A readable village market: stalls face the square, with their produce displayed at the customer edge.
             placeRemoteAsset('market-stall', 10.4, 14.1, 2.65, 0, buildingsGroup);
             placeRemoteAsset('market-stall', 19.0, 14.1, 2.65, Math.PI, buildingsGroup);
+            placeRemoteAsset('fruit-basket', 9.4, 13.4, 0.72, 0, buildingsGroup);
+            placeRemoteAsset('vegetable-crate', 20.0, 13.4, 0.72, 0, buildingsGroup);
+            // The well is a small landmark beside the square, not in the central walking line.
             placeRemoteAsset('village-well', 7.0, 11.8, 2.34, 0, buildingsGroup);
             placeRemoteAsset('oak-tree', 25.0, 7.2, 5.6, 0.25, treesGroup);
-            // Market and public-garden details from the matching CC0 garden and produce kits.
-            placeRemoteAsset('fruit-basket', 10.0, 14.6, 0.72, 0, buildingsGroup);
-            placeRemoteAsset('vegetable-crate', 19.4, 14.7, 0.72, 0, buildingsGroup);
+            // General store frontage: stacked produce makes it obvious where to shop.
+            placeRemoteAsset('apple-crate', 3.2, 5.7, 0.72, 0.15, buildingsGroup);
+            placeRemoteAsset('fruit-basket', 4.7, 5.8, 0.72, 0, buildingsGroup);
+            placeRemoteAsset('vegetable-crate', 6.1, 5.8, 0.72, -0.1, buildingsGroup);
+            // Public garden seating and details stay around the plaza perimeter.
             placeRemoteAsset('flower-planter', 8.8, 8.0, 1.0, 0, buildingsGroup);
             placeRemoteAsset('garden-lantern', 5.0, 10.0, 1.9, 0, buildingsGroup);
             placeRemoteAsset('garden-gnome', 21.0, 8.2, 0.8, 0, buildingsGroup);
