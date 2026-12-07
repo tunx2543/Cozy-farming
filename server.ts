@@ -20,7 +20,7 @@ import {
   VALID_OUTFIT_STYLES,
 } from './src/game/fashionCatalog';
 import { WorldStore } from './src/server/worldStore';
-import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot, verifySupabaseAccessToken, refreshSupabaseSession } from './src/server/supabaseStore';
+import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot, verifySupabaseIdentity, refreshSupabaseSession } from './src/server/supabaseStore';
 
 function readCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -373,6 +373,8 @@ async function startServer() {
 
   wss.on('connection', (ws) => {
     let authenticatedUserId: string | null = null;
+    let authenticatedUserEmail = '';
+    let authenticatedIsMayor = false;
     let authenticationPending = false;
 
     ws.on('message', (raw) => {
@@ -416,17 +418,19 @@ async function startServer() {
             return;
           }
           authenticationPending = true;
-          void verifySupabaseAccessToken(String(msg.accessToken || '')).then((userId) => {
-            if (!userId) {
+          void verifySupabaseIdentity(String(msg.accessToken || '')).then((identity) => {
+            if (!identity) {
               if (ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'เซสชันไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่' }));
                 ws.close(1008, 'Invalid session');
               }
               return;
             }
-            authenticatedUserId = userId;
+            authenticatedUserId = identity.id;
+            authenticatedUserEmail = identity.email;
+            authenticatedIsMayor = identity.isMayor;
             if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: 'auth_success', playerId: userId }));
+              ws.send(JSON.stringify({ type: 'auth_success', playerId: identity.id, isMayor: identity.isMayor }));
             }
           }).catch(() => {
             if (ws.readyState === WebSocket.OPEN) {
@@ -436,7 +440,7 @@ async function startServer() {
           });
           return;
         }
-        handleWsMessage(ws, msg, authenticatedUserId);
+        handleWsMessage(ws, msg, authenticatedUserId, authenticatedUserEmail, authenticatedIsMayor);
       } catch (err) {
         console.warn('Invalid WS message:', err);
       }
@@ -454,14 +458,15 @@ async function startServer() {
     });
   });
 
-  function handleWsMessage(ws: WebSocket, msg: any, authenticatedUserId: string) {
+  function handleWsMessage(ws: WebSocket, msg: any, authenticatedUserId: string, authenticatedUserEmail: string, authenticatedIsMayor: boolean) {
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join_room') {
       const roomId = String(msg.roomId || 'sunvale-1').trim().slice(0, 32) || 'sunvale-1';
       // Identity is derived from the verified Supabase session, never from client-supplied playerId.
       const playerId = authenticatedUserId;
-      const playerName = String(msg.playerName || 'ชาวไร่').replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, 24) || 'ชาวไร่';
+      const requestedName = String(msg.playerName || 'ชาวไร่').replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, 24) || 'ชาวไร่';
+      const playerName = authenticatedIsMayor ? 'ธัญ' : requestedName;
       const roomOccupancy = [...clients.values()].filter((client) => client.roomId === roomId && client.ws !== ws).length;
       if (roomOccupancy >= MAX_PLAYERS_PER_ROOM) {
         ws.send(JSON.stringify({ type: 'join_error', messageTh: 'ห้องนี้มีผู้เล่นครบแล้ว กรุณาเลือกห้องอื่น' }));
@@ -491,6 +496,8 @@ async function startServer() {
         eyewear,
         aura,
         characterId,
+        isMayor: authenticatedIsMayor,
+        title: authenticatedIsMayor ? 'ผู้ใหญ่บ้าน' : undefined,
       };
 
       const prev = clients.get(ws);
