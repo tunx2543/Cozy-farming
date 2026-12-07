@@ -358,9 +358,19 @@ export interface RoomState {
   lastUpdated: number;
 }
 
+export type FarmJobTask = 'any' | 'water' | 'harvest' | 'animal_care';
+export type FarmJobStatus = 'open' | 'in_progress' | 'completed' | 'cancelled';
+export interface FarmEmploymentJob {
+  id: string; roomId: string; employerId: string; employerName: string; title: string;
+  task: FarmJobTask; targetActions: number; wage: number; maxWorkers: number;
+  acceptedWorkers: Array<{ playerId: string; playerName: string; progress: number; paid: boolean }>;
+  applicants: Array<{ playerId: string; playerName: string; appliedAt: number }>;
+  status: FarmJobStatus; createdAt: number;
+}
 export interface GlobalMultiplayerState {
   guilds: GuildData[];
   market: MarketListing[];
+  employmentJobs: FarmEmploymentJob[];
 }
 
 export interface InventorySlot {
