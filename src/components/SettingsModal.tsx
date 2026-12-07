@@ -49,7 +49,9 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
   const [token, setToken] = useState(() => { try { return localStorage.getItem(CLOUD_TOKEN_KEY) || ''; } catch { return ''; } });
   const [message, setMessage] = useState('เซฟในเครื่องยังทำงานตามปกติ');
   const [busy, setBusy] = useState(false);
-  const [cloudHasSave, setCloudHasSave] = useState<boolean | null>(null);\n\n  useEffect(() => { if (token) void checkCloud(token); }, []);
+  const [cloudHasSave, setCloudHasSave] = useState<boolean | null>(null);
+
+  useEffect(() => { if (token) void checkCloud(token); }, []);
 
   const authenticate = async (mode: 'login' | 'signup') => {
     if (!email.trim() || password.length < 8) { setMessage('กรอกอีเมลและรหัสผ่านอย่างน้อย 8 ตัวอักษร'); return; }
@@ -122,7 +124,8 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
     <p aria-live="polite" className="text-[11px] text-[#38533a]">{busy ? 'กำลังดำเนินการ…' : message}</p>
   </section>;
 };
-\nexport const SettingsModal: React.FC<SettingsModalProps> = ({
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
   player,
   roomId,
   muted,
