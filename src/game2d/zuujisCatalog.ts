@@ -165,3 +165,44 @@ export function getRegionParallaxScene(mapId: WorldMapId): ParallaxSceneId | nul
 }
 
 export const ZUUJIS_PAINTED_ASSET_ROOT = ROOT;
+
+export type PaintedUiIcon =
+  | 'air' | 'autumn' | 'cleanwater' | 'chat' | 'close' | 'day' | 'fire'
+  | 'food' | 'goto' | 'hands' | 'health' | 'heat' | 'help' | 'households'
+  | 'inventory' | 'journal' | 'land' | 'manure' | 'materials' | 'move'
+  | 'night' | 'nutrients' | 'pause' | 'play' | 'power' | 'progress' | 'rain'
+  | 'ready' | 'road' | 'school' | 'soil' | 'spring' | 'summer' | 'talk'
+  | 'test' | 'university' | 'upgrade' | 'warning' | 'water' | 'winter';
+
+export function getPaintedUiIcon(icon: PaintedUiIcon): string {
+  return `${ROOT}/ui-icons/${icon}.webp`;
+}
+
+export type PaintedVehicle =
+  | 'barge'
+  | 'bus'
+  | 'cargo-bike'
+  | 'fishing-boat'
+  | 'handcart'
+  | 'rowboat'
+  | 'tractor'
+  | 'tram'
+  | 'truck';
+
+export function getPaintedVehicleSprite(
+  vehicle: PaintedVehicle,
+  state: 'present' | 'away' = 'present'
+): string {
+  const suffix = state === 'away' ? '-away' : '';
+  return `${ROOT}/vehicles/${vehicle}${suffix}.webp`;
+}
+
+export function getPaintedMenuArt(time: PaintedTownTime = 'day'): string {
+  if (time === 'day') return `${ROOT}/menu/menu-hero.webp`;
+  if (time === 'night') return `${ROOT}/menu/menu-hero-night.webp`;
+  return `${ROOT}/menu/menu-hero-winter.webp`;
+}
+
+export function getPaintedMenuLogo(): string {
+  return `${ROOT}/menu/logo.webp`;
+}
