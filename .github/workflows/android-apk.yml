@@ -1,0 +1,63 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install project dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Add Capacitor tooling for this build
+        run: |
+          bun add @capacitor/core@^7 @capacitor/android@^7
+          bun add -d @capacitor/cli@^7
+
+      - name: Build web game
+        env:
+          VITE_SERVER_URL: https://cozy-farming-l65c.onrender.com
+        run: bun run build
+
+      - name: Generate Android project and sync web assets
+        run: |
+          bunx cap add android
+          bunx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cozy-farming-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
