@@ -167,10 +167,8 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             const speed = current.isRunning ? 5.2 : 3.3;
             const nx = p.x + dx * speed * dt;
             const ny = p.y + dy * speed * dt;
-            const walkable = (x: number, y: number) => {
-              const tile = room.tiles.find(t => t.x === Math.floor(x) && t.y === Math.floor(y));
-              return Boolean(tile && isTileWalkable(tile));
-            };
+            const walkable = (x: number, y: number) =>
+              isTileWalkable(room.tiles, room.width, room.height, Math.floor(x), Math.floor(y));
             if (walkable(nx, p.y)) p.x = nx;
             if (walkable(p.x, ny)) p.y = ny;
             p.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
