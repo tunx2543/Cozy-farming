@@ -482,32 +482,32 @@ export default function App() {
 
     const connect = () => {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws?access_token=${encodeURIComponent(authToken)}`);
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
       wsRef.current = ws;
 
       ws.onopen = () => {
-        ws.send(
-          JSON.stringify({
-            type: 'join_room',
-            roomId,
-            playerId: playerRef.current.playerId,
-            playerName: playerRef.current.playerName || 'ต้นกล้า',
-            color: playerRef.current.avatarColor,
-            hatColor: '#f59e0b',
-            hatStyle: playerRef.current.hatStyle || 'straw',
-            outfitStyle: playerRef.current.outfitStyle || 'overalls',
-            accessory: playerRef.current.accessory || 'none',
-            eyewear: playerRef.current.eyewear || 'none',
-            aura: playerRef.current.aura || 'none',
-            characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
-          })
-        );
+        // Send the access token as the first WebSocket frame, never in the URL.
+        ws.send(JSON.stringify({ type: 'authenticate', accessToken: authToken }));
       };
 
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
-          if (msg.type === 'init_state') {
+          if (msg.type === 'auth_success') {
+            ws.send(JSON.stringify({
+              type: 'join_room',
+              roomId,
+              playerName: playerRef.current.playerName || 'ต้นกล้า',
+              color: playerRef.current.avatarColor,
+              hatColor: '#f59e0b',
+              hatStyle: playerRef.current.hatStyle || 'straw',
+              outfitStyle: playerRef.current.outfitStyle || 'overalls',
+              accessory: playerRef.current.accessory || 'none',
+              eyewear: playerRef.current.eyewear || 'none',
+              aura: playerRef.current.aura || 'none',
+              characterId: playerRef.current.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
+            }));
+          } else if (msg.type === 'init_state') {
             setRoom(msg.room);
             setOnlinePlayers(msg.players || []);
             if (msg.global) setGlobalState(msg.global);
