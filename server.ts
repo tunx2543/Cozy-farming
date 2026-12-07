@@ -20,7 +20,7 @@ import {
   VALID_OUTFIT_STYLES,
 } from './src/game/fashionCatalog';
 import { WorldStore } from './src/server/worldStore';
-import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot } from './src/server/supabaseStore';
+import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave, loadWorldSnapshot, persistWorldSnapshot, verifySupabaseAccessToken } from './src/server/supabaseStore';
 
 function readCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -369,7 +369,11 @@ async function startServer() {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, request) => {
+    const requestUrl = new URL(request.url || '/ws', 'http://localhost');
+    const accessToken = requestUrl.searchParams.get('access_token') || '';
+    const authenticatedUserIdPromise = verifySupabaseAccessToken(accessToken);
+
     ws.on('message', (raw) => {
       const now = Date.now();
       const payload = Buffer.isBuffer(raw)
@@ -404,7 +408,16 @@ async function startServer() {
           if (now - windowState.lastChatAt < CHAT_COOLDOWN_MS) return;
           windowState.lastChatAt = now;
         }
-        handleWsMessage(ws, msg);
+        void authenticatedUserIdPromise.then((userId) => {
+          if (!userId) {
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'auth_error', messageTh: 'กรุณาเข้าสู่ระบบก่อนเชื่อมต่อออนไลน์' }));
+              ws.close(1008, 'Authentication required');
+            }
+            return;
+          }
+          handleWsMessage(ws, msg, userId);
+        });
       } catch (err) {
         console.warn('Invalid WS message:', err);
       }
@@ -422,12 +435,13 @@ async function startServer() {
     });
   });
 
-  function handleWsMessage(ws: WebSocket, msg: any) {
+  function handleWsMessage(ws: WebSocket, msg: any, authenticatedUserId: string) {
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join_room') {
       const roomId = String(msg.roomId || 'sunvale-1').trim().slice(0, 32) || 'sunvale-1';
-      const playerId = String(msg.playerId || `p_${Date.now()}`).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || `p_${Date.now()}`;
+      // Identity is derived from the verified Supabase session, never from client-supplied playerId.
+      const playerId = authenticatedUserId;
       const playerName = String(msg.playerName || 'ชาวไร่').replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, 24) || 'ชาวไร่';
       const roomOccupancy = [...clients.values()].filter((client) => client.roomId === roomId && client.ws !== ws).length;
       if (roomOccupancy >= MAX_PLAYERS_PER_ROOM) {
