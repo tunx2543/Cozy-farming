@@ -12,6 +12,8 @@ export type AssetPackId =
 
 export type AssetRole =
   | 'ground'
+  | 'background'
+  | 'water'
   | 'crop'
   | 'building'
   | 'nature'
