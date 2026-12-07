@@ -693,6 +693,10 @@ export default function App() {
             }
           } else if (msg.type === 'employment_result') {
             showToast(msg.messageTh || (msg.ok ? 'ดำเนินการสำเร็จ' : 'ดำเนินการไม่สำเร็จ'));
+          } else if (msg.type === 'employment_refund') {
+            const amount = Math.max(0, Math.floor(Number(msg.amount) || 0));
+            setPlayer((prev) => ({ ...prev, gold: prev.gold + amount }));
+            if (amount > 0) showToast('คืนงบจ้างงานที่ไม่ได้ใช้ +' + amount + 'G');
           } else if (msg.type === 'employment_payout') {
             const wage = Math.max(0, Math.floor(Number(msg.wage) || 0));
             setPlayer((prev) => ({ ...prev, gold: prev.gold + wage }));
@@ -3346,7 +3350,14 @@ export default function App() {
           jobs={globalState.employmentJobs || []}
           onClose={() => setActiveModal(null)}
           onCreate={(input) => {
+            const deposit = input.wage * input.maxWorkers;
+            if (player.gold < deposit) {
+              showToast('เงินไม่พอสำหรับสำรองค่าจ้าง ' + deposit + 'G');
+              return;
+            }
+            setPlayer((prev) => ({ ...prev, gold: prev.gold - deposit }));
             sendWs({ type: 'employment_create', ...input });
+            showToast('สำรองค่าจ้าง ' + deposit + 'G และลงประกาศแล้ว');
           }}
           onApply={(jobId) => sendWs({ type: 'employment_apply', jobId })}
           onDecide={(jobId, applicantId, accept) => sendWs({ type: 'employment_decide', jobId, applicantId, accept })}
