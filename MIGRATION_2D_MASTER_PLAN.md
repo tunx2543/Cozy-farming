@@ -11,9 +11,9 @@ Replace the active Three.js 3D presentation with a complete 2D illustrated world
 - The 2D viewport reuses the existing viewport prop/handle contract, existing room/tile data, authoritative tile collision rules, player movement callback, portal callback, animal/NPC/building/tile callbacks, zoom callback, and online-player state.
 - Preview is opt-in with URL query `?renderer=2d`; without it the existing 3D renderer remains the default. This is a branch preview, not yet deployed to the production Render service.
 - Painted CC0 Zuujis assets have been imported locally with license/source records: seasonal nature sprites, village/farm buildings, parallax/town backgrounds, painted people sheets, props, menu artwork, UI icons and vehicles. Four CC0 landscape PNGs are also present.
-- Player, village NPC and online-player rendering now use the painted people sprite sheet. House interior has clickable bed, stove, storage chest, service station and exit targets.
+- Player, village NPC and online-player rendering now use the painted people sprite sheet. The existing NPC schedule, map-presence and walk-path movement logic is reused in the 2D viewport. House interior has clickable bed, stove, storage chest, service station and exit targets.
 - Latest verified GitHub Actions run: TypeScript check and production build passed on commit `cc0b9ff5f32f2ce9c67d4145dd1afaf4e6c384d4`.
-- Still incomplete: full illustrated ground/autotile and crop asset coverage; unique coast, island and cave environment packs; painted animal sprites; schedule-driven NPC movement; interaction/prompt parity and complete interior art; depth/occlusion polish; mobile/device and end-to-end gameplay regression tests; save/backend/Android regression validation. Do not merge or deploy yet.
+- Still incomplete: full illustrated ground/autotile and crop asset coverage; unique coast, island and cave environment packs; painted animal sprites and full animal animation; NPC work/idle animation parity and schedule visual QA; interaction/prompt parity and complete interior art; depth/occlusion polish; mobile/device and end-to-end gameplay regression tests; save/backend/Android regression validation. Do not merge or deploy yet.
 
 ## Safety and migration rules
 - Work only on `migration/complete-2d-world`; do not modify `main` directly.
