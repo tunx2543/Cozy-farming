@@ -5,7 +5,7 @@ import { isTileWalkable } from '../game/rules';
 import { getPortalsForMap } from '../game/worldMaps';
 import type { Farm3DViewportProps, Farm3DViewportHandle } from '../game3d/Farm3DViewport';
 import { getRegionSceneArt } from './regionSceneAssets';
-import { getPaintedBuildingSprite, getPaintedNatureSprite, getPaintedPeopleSheet, type PaintedBuildingKind, type PaintedNatureKind } from './zuujisCatalog';
+import { getPaintedBuildingSprite, getPaintedNatureSprite, type PaintedBuildingKind, type PaintedNatureKind } from './zuujisCatalog';
 
 const TILE_W = 112;
 const TILE_H = 56;
@@ -108,7 +108,19 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       exitHouse() { propsRef.current.onSceneLocationChange('exterior'); },
     }), []);
 
-    useEffect(() => {\n      if (props.pendingSpawn) {\n        playerPos.current = { x: props.pendingSpawn.x, y: props.pendingSpawn.y, dir: 'down' };\n        props.onConsumePendingSpawn?.();\n      }\n    }, [props.pendingSpawn]);\n\n    useEffect(() => {\n      zoom.current = props.cameraZoom || 1;\n    }, [props.cameraZoom]);\n\n    useEffect(() => {\n      const canvas = canvasRef.current;
+    useEffect(() => {
+      if (props.pendingSpawn) {
+        playerPos.current = { x: props.pendingSpawn.x, y: props.pendingSpawn.y, dir: 'down' };
+        props.onConsumePendingSpawn?.();
+      }
+    }, [props.pendingSpawn]);
+
+    useEffect(() => {
+      zoom.current = props.cameraZoom || 1;
+    }, [props.cameraZoom]);
+
+    useEffect(() => {
+      const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
