@@ -11,6 +11,7 @@ interface Props {
   onCreate: (input: { title: string; task: FarmJobTask; targetActions: number; wage: number; maxWorkers: number }) => void;
   onApply: (jobId: string) => void;
   onDecide: (jobId: string, applicantId: string, accept: boolean) => void;
+  onCancel: (jobId: string) => void;
 }
 
 const TASKS: Array<{ value: FarmJobTask; label: string }> = [
@@ -20,7 +21,7 @@ const TASKS: Array<{ value: FarmJobTask; label: string }> = [
   { value: 'animal_care', label: 'ดูแลสัตว์ / ให้อาหาร / เก็บผลผลิต' },
 ];
 
-export const EmploymentModal: React.FC<Props> = ({ playerId, playerName, roomId, jobs, onClose, onCreate, onApply, onDecide }) => {
+export const EmploymentModal: React.FC<Props> = ({ playerId, playerName, roomId, jobs, onClose, onCreate, onApply, onDecide, onCancel }) => {
   const [title, setTitle] = useState('ช่วยดูแลฟาร์ม');
   const [task, setTask] = useState<FarmJobTask>('any');
   const [targetActions, setTargetActions] = useState(10);
@@ -64,6 +65,7 @@ export const EmploymentModal: React.FC<Props> = ({ playerId, playerName, roomId,
             <div className="rounded-lg bg-[#fbf4e7] p-2"><Users className="inline w-4 h-4 mr-1"/>คนงาน {job.acceptedWorkers.length}/{job.maxWorkers}</div>
             <div className="rounded-lg bg-[#fbf4e7] p-2">ห้อง {job.roomId}</div>
           </div>
+          {job.employerId===playerId && job.status==='open' && job.acceptedWorkers.length===0 && <button onClick={()=>onCancel(job.id)} className="rounded-md bg-[#9f3b2d] px-3 py-1.5 text-xs font-bold text-white">ยกเลิกประกาศ / คืนเงิน</button>}
           {job.employerId===playerId && job.applicants.length>0 && <div className="space-y-2 border-t pt-2"><p className="text-xs font-bold text-[#68482b]">ผู้สมัครงาน</p>{job.applicants.map(a=><div key={a.playerId} className="flex items-center justify-between gap-2 text-sm"><span>{a.playerName}</span><div className="flex gap-2"><button onClick={()=>onDecide(job.id,a.playerId,true)} className="rounded-md bg-[#287747] px-3 py-1.5 text-xs font-bold text-white">รับเข้าทำงาน</button><button onClick={()=>onDecide(job.id,a.playerId,false)} className="rounded-md bg-[#ead9ba] px-3 py-1.5 text-xs font-bold text-[#65472b]">ปฏิเสธ</button></div></div>)}</div>}
           {job.acceptedWorkers.length>0 && <div className="space-y-2 border-t pt-2"><p className="text-xs font-bold text-[#68482b]">ความคืบหน้าคนงาน</p>{job.acceptedWorkers.map(w=><div key={w.playerId} className="text-xs text-[#68482b]"><div className="flex justify-between"><span>{w.playerName}</span><span>{w.paid?'จ่ายแล้ว':`${w.progress}/${job.targetActions}`}</span></div><div className="mt-1 h-2 rounded-full bg-[#eadfce] overflow-hidden"><div className="h-full bg-[#6a9b58]" style={{width:`${Math.min(100,w.progress/job.targetActions*100)}%`}}/></div></div>)}</div>}
           {job.employerId!==playerId && !job.acceptedWorkers.some(w=>w.playerId===playerId) && !job.applicants.some(a=>a.playerId===playerId) && (job.status==='open' || job.status==='in_progress') && job.acceptedWorkers.length < job.maxWorkers && <button onClick={()=>onApply(job.id)} className="rounded-lg bg-[#a65d25] px-4 py-2 text-sm font-bold text-white">สมัครงานนี้</button>}
