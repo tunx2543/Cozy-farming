@@ -35,12 +35,12 @@ import {
   createAnimalRig,
   createBuildingModel,
   createCaveWallModel,
-  createCropModel,
   createFurnitureModel,
   createOreNodeModel,
   createPropModel,
   createTreeModel,
 } from './models';
+import { createWorldCropSprite, createWorldItemSprite } from './worldItemSprites';
 import {
   createExpandSignModel,
   createForageNodeModel,
@@ -1607,7 +1607,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           }
 
           if (tile.gadget) {
-            const prop = createPropModel(tile.gadget, texLib);
+            // Reuse the exact authored item artwork shown in the inventory/shop.
+            // Keep a 3D-model fallback only for items without a matching sprite.
+            const prop = createWorldItemSprite(tile.gadget, tile.gadget === 'fence' || tile.gadget === 'gate' ? 1.12 : 1.48)
+              || createPropModel(tile.gadget, texLib);
             prop.position.set(wp.x, 0, wp.z);
             tileGroup.add(prop);
             const spinner = prop.getObjectByName('sprinklerSpinner');
@@ -1618,11 +1621,11 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           }
 
           if (tile.crop) {
-            const cropMesh = createCropModel(tile.crop.cropId, tile.crop.stage, tile.crop.wilted);
-            cropMesh.position.set(wp.x, 0.065, wp.z);
-            cropMesh.userData.swaySeed = tile.x * 1.7 + tile.y * 2.3;
-            tileGroup.add(cropMesh);
-            swayObj = cropMesh;
+            const cropSprite = createWorldCropSprite(tile.crop.cropId, tile.crop.stage, tile.crop.wilted);
+            cropSprite.position.set(wp.x, 0.065, wp.z);
+            cropSprite.userData.swaySeed = tile.x * 1.7 + tile.y * 2.3;
+            tileGroup.add(cropSprite);
+            swayObj = cropSprite;
             animationTargetsDirty = true;
           }
 
