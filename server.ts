@@ -155,7 +155,7 @@ async function startServer() {
     'copper-ore-boulder': 'https://grab3d.com/dl/ore-rock-copper/ore-rock-copper.glb',
     'iron-ore-boulder': 'https://grab3d.com/dl/ore-rock-iron/ore-rock-iron.glb',
     'gold-ore-boulder': 'https://grab3d.com/dl/ore-rock-gold/ore-rock-gold.glb',
-    'ore-crate': 'https://grab3d.com/dl/ore-crate/ore-crate.glb',
+    'ore-crate': 'https://grab3d.com/dl/ore-crate-resource/ore-crate-resource.glb',
     'cozy-smelting-furnace': 'https://grab3d.com/dl/smelting-furnace/smelting-furnace.glb',
     'ore-crusher': 'https://grab3d.com/dl/ore-crusher-machine/ore-crusher-machine.glb',
     'ore-storage-silo': 'https://grab3d.com/dl/resource-storage-silo/resource-storage-silo.glb',
