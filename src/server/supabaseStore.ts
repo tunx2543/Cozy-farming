@@ -123,7 +123,7 @@ export async function loadWorldSnapshot(): Promise<Partial<PersistedWorld> | nul
 
   const [roomRows, globalRows] = await Promise.all([
     supabaseRequest('world_rooms?select=room_id,room_data&order=room_id.asc') as Promise<Array<{ room_id: string; room_data: RoomState }>>,
-    supabaseRequest('world_state?state_key=eq.global&select=state_data&limit=1') as Promise<Array<{ state_data: { guilds?: GuildData[]; market?: MarketListing[] } }>>,
+    supabaseRequest('world_state?state_key=eq.global&select=state_data&limit=1') as Promise<Array<{ state_data: { guilds?: GuildData[]; market?: MarketListing[]; employmentJobs?: import('../game/types').FarmEmploymentJob[] } }>>,
   ]);
 
   const rooms: Record<string, RoomState> = {};
@@ -140,6 +140,7 @@ export async function loadWorldSnapshot(): Promise<Partial<PersistedWorld> | nul
     rooms,
     guilds: Array.isArray(global?.guilds) ? global.guilds : undefined,
     market: Array.isArray(global?.market) ? global.market : undefined,
+    employmentJobs: Array.isArray(global?.employmentJobs) ? global.employmentJobs : undefined,
   };
 }
 
@@ -169,7 +170,7 @@ export function persistWorldSnapshot(snapshot: PersistedWorld): Promise<void> {
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({
         state_key: 'global',
-        state_data: { guilds: snapshot.guilds, market: snapshot.market },
+        state_data: { guilds: snapshot.guilds, market: snapshot.market, employmentJobs: snapshot.employmentJobs || [] },
         revision: Date.now(),
         updated_at: new Date().toISOString(),
       }),
