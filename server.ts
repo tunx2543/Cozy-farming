@@ -586,10 +586,15 @@ async function startServer() {
         const task = msg.action === 'water' || msg.action === 'water_wide' ? 'water'
           : msg.action === 'harvest' ? 'harvest' : null;
         if (task) {
-          const payouts = store.recordEmploymentAction(session.playerId, task);
+          const payouts = store.recordEmploymentAction(session.playerId, session.roomId, task);
           for (const payout of payouts) {
             const workerSession = [...clients.values()].find((c) => c.playerId === payout.playerId);
             workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, wage: payout.wage, title: payout.job.title }));
+            if (payout.job.status === 'completed') {
+              const refund = Math.max(0, payout.job.maxWorkers - payout.job.acceptedWorkers.length) * payout.job.wage;
+              const employerSession = [...clients.values()].find((c) => c.playerId === payout.job.employerId);
+              if (refund > 0) employerSession?.ws.send(JSON.stringify({ type: 'employment_refund', jobId: payout.job.id, amount: refund }));
+            }
           }
           broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
         }
@@ -617,7 +622,7 @@ async function startServer() {
       );
 
       if (res.ok) {
-        const payouts = store.recordEmploymentAction(session.playerId, 'animal_care');
+        const payouts = store.recordEmploymentAction(session.playerId, session.roomId, 'animal_care');
         for (const payout of payouts) {
           const workerSession = [...clients.values()].find((c) => c.playerId === payout.playerId);
           workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, wage: payout.wage, title: payout.job.title }));
