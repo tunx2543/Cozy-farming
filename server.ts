@@ -582,6 +582,19 @@ async function startServer() {
         })
       );
 
+      if (res.ok) {
+        const task = msg.action === 'water' || msg.action === 'water_wide' ? 'water'
+          : msg.action === 'harvest' ? 'harvest' : null;
+        if (task) {
+          const payouts = store.recordEmploymentAction(session.playerId, task);
+          for (const payout of payouts) {
+            const workerSession = [...clients.values()].find((c) => c.playerId === payout.playerId);
+            workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, wage: payout.wage, title: payout.job.title }));
+          }
+          if (payouts.length) broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+        }
+      }
+
       if (res.ok && res.changedTiles.length > 0) {
         broadcastToRoom(session.roomId, {
           type: 'tiles_updated',
@@ -602,6 +615,15 @@ async function startServer() {
           ...res,
         })
       );
+
+      if (res.ok) {
+        const payouts = store.recordEmploymentAction(session.playerId, 'animal_care');
+        for (const payout of payouts) {
+          const workerSession = [...clients.values()].find((c) => c.playerId === payout.playerId);
+          workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, wage: payout.wage, title: payout.job.title }));
+        }
+        if (payouts.length) broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      }
       if (res.ok && res.animal) {
         broadcastToRoom(session.roomId, {
           type: 'animal_updated',
