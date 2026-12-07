@@ -1,5 +1,6 @@
 import http from 'node:http';
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import type {
@@ -333,6 +334,35 @@ async function startServer() {
     } catch (error) {
       console.error(`Remote GLB proxy failed for ${assetId}:`, error);
       res.status(502).json({ ok: false, message: 'โหลดโมเดล 3D ไม่สำเร็จ' });
+    }
+  });
+
+  // Version metadata and data-only live content updates. Never serve executable OTA code.
+  const appUpdateManifest = {
+    schemaVersion: 1,
+    latestAppVersion: '1.0.0',
+    minimumSupportedAppVersion: '1.0.0',
+    apkDownloadUrl: null as string | null,
+    releaseNotes: [] as string[],
+  };
+
+  app.get('/api/app-update/manifest', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(appUpdateManifest);
+  });
+
+  app.get('/api/game-content', async (_req, res) => {
+    const contentPath = process.env.NODE_ENV === 'production'
+      ? path.resolve(process.cwd(), 'dist/live-game-content.json')
+      : path.resolve(process.cwd(), 'public/live-game-content.json');
+    try {
+      const content = await readFile(contentPath, 'utf8');
+      const parsed = JSON.parse(content);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(parsed);
+    } catch (error) {
+      console.error('Could not read live game content:', error);
+      res.status(503).json({ ok: false, message: 'Live game content is temporarily unavailable' });
     }
   });
 
