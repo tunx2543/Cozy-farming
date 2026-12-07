@@ -789,6 +789,88 @@ export function buildRegionScenery(
     group.add(rockBackdrop, cascade, splashRing);
   }
 
+  // Farmstead dressing: handcrafted, lightweight props with collision where appropriate.
+  const addHayBales = (tx: number, ty: number, rotY = 0) => {
+    const g = new THREE.Group();
+    const hayMat = new THREE.MeshStandardMaterial({ color: '#d6a64d', roughness: 0.96 });
+    const ropeMat = new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.9 });
+    [[-0.38, 0.38, 0], [0.38, 0.38, 0], [0, 0.98, -0.08]].forEach(([x, y, z]) => {
+      const bale = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.72, 0.72), hayMat);
+      bale.position.set(x, y, z);
+      bale.rotation.y = x * 0.22;
+      const twine = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.045, 0.045), ropeMat);
+      twine.position.set(x, y, 0.02);
+      g.add(bale, twine);
+    });
+    return addProp(g, tx, ty, rotY, 0, { hx: 0.9, hz: 0.55, maxY: 1.4 });
+  };
+
+  const addWaterTrough = (tx: number, ty: number, rotY = 0) => {
+    const g = new THREE.Group();
+    const tubMat = new THREE.MeshStandardMaterial({ color: '#80502d', roughness: 0.86 });
+    const waterMat = new THREE.MeshStandardMaterial({ color: '#65c8df', roughness: 0.22, metalness: 0.08, transparent: true, opacity: 0.88 });
+    const tub = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.48, 0.66), tubMat);
+    tub.position.y = 0.3;
+    const water = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.035, 0.48), waterMat);
+    water.position.set(0, 0.55, 0);
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.08, 0.74), lightWoodMat);
+    rim.position.y = 0.53;
+    g.add(tub, water, rim);
+    return addProp(g, tx, ty, rotY, 0, { hx: 0.72, hz: 0.42, maxY: 0.72 });
+  };
+
+  const addFeedStation = (tx: number, ty: number, rotY = 0) => {
+    const g = new THREE.Group();
+    const legs = [-0.52, 0.52].flatMap((x) => [-0.22, 0.22].map((z) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 0.09), darkWoodMat);
+      leg.position.set(x, 0.31, z);
+      return leg;
+    }));
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.22, 0.62), lightWoodMat);
+    box.position.y = 0.57;
+    const grain = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.38), new THREE.MeshStandardMaterial({ color: '#d6b46a', roughness: 0.95 }));
+    grain.position.set(0, 0.72, 0);
+    g.add(...legs, box, grain);
+    return addProp(g, tx, ty, rotY, 0, { hx: 0.72, hz: 0.42, maxY: 0.9 });
+  };
+
+  const addFenceRun = (tx: number, ty: number, count = 4, alongX = true) => {
+    const g = new THREE.Group();
+    const postMat = darkWoodMat;
+    const railMat = lightWoodMat;
+    const span = (count - 1) * 0.92;
+    for (let i = 0; i < count; i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 0.14), postMat);
+      p.position.set(alongX ? -span / 2 + i * 0.92 : 0, 0.52, alongX ? 0 : -span / 2 + i * 0.92);
+      g.add(p);
+    }
+    for (const y of [0.38, 0.82]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(alongX ? span + 0.16 : 0.12, 0.13, alongX ? 0.12 : span + 0.16), railMat);
+      rail.position.y = y;
+      g.add(rail);
+    }
+    return addProp(g, tx, ty, 0, 0, { hx: alongX ? span / 2 + 0.12 : 0.16, hz: alongX ? 0.16 : span / 2 + 0.12, maxY: 1.1 });
+  };
+
+  const addScarecrow = (tx: number, ty: number, rotY = 0) => {
+    const g = new THREE.Group();
+    const strawMat = new THREE.MeshStandardMaterial({ color: '#d5a34d', roughness: 0.95 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: '#6688a0', roughness: 0.86 });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10), strawMat);
+    head.position.y = 1.72;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.72, 8), shirtMat);
+    body.position.y = 1.05;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 2.2, 7), darkWoodMat);
+    post.position.y = 1.05;
+    const arms = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.25, 7), lightWoodMat);
+    arms.position.y = 1.42;
+    arms.rotation.z = Math.PI / 2;
+    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.3, 8), new THREE.MeshStandardMaterial({ color: '#9a6335', roughness: 0.9 }));
+    hat.position.y = 2.0;
+    g.add(post, body, arms, head, hat);
+    return addProp(g, tx, ty, rotY, 0, { hx: 0.38, hz: 0.38, maxY: 2.2 });
+  };
+
   // 4. Region-Specific Handcrafted 3D Objects & Landmarks!
   if (mapId === 'meadow') {
     addNoticeBoard(7.4, 4.3, 0.18);
@@ -802,6 +884,13 @@ export function buildRegionScenery(
     addLampPost(18.4, 6.4, 'iron');
     addLampPost(24.4, 6.4, 'iron');
     addFlowerPlanter(18.4, 11.6);
+    // Cozy livestock corner and working-farm details along the eastern boundary.
+    addFenceRun(22.0, 10.2, 5, true);
+    addFenceRun(24.0, 12.0, 3, false);
+    addHayBales(21.4, 13.2, -0.18);
+    addWaterTrough(24.0, 14.6, Math.PI / 2);
+    addFeedStation(19.2, 14.8, -0.12);
+    addScarecrow(12.4, 3.2, 0.12);
 
     // Distant sunlit storybook valley diorama landmarks (strictly outside 28x18 playable farm!)
     const dioramaGroup = new THREE.Group();
