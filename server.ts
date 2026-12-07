@@ -165,6 +165,68 @@ async function startServer() {
     'wheat-stalks': 'https://grab3d.com/dl/wheat-stalk/wheat-stalk.glb',
     'common-reed': 'https://grab3d.com/dl/reed/reed.glb',
   };
+  // Same-origin, allow-listed CC0 PBR terrain textures. Only fixed raw image URLs are reachable.
+  const remoteTerrainTextureSources: Record<string, string> = {
+    'grass-color': 'https://raw.githubusercontent.com/adithya-s-k/RCForge/main/public/scenery/turf-color.jpg',
+    'grass-normal': 'https://raw.githubusercontent.com/adithya-s-k/RCForge/main/public/scenery/turf-normal.jpg',
+    'forest-color': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/mud_forest/1k/mud_forest_diff_1k.jpg',
+    'forest-normal': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/mud_forest/1k/mud_forest_nor_gl_1k.jpg',
+    'sand-color': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/park_sand/1k/park_sand_diff_1k.jpg',
+    'sand-normal': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/park_sand/1k/park_sand_nor_gl_1k.jpg',
+    'rock-color': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/rocky_terrain_02/1k/rocky_terrain_02_diff_1k.jpg',
+    'rock-normal': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/rocky_terrain_02/1k/rocky_terrain_02_nor_gl_1k.jpg',
+    'cave-color': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/rock_ground_02/1k/rock_ground_02_diff_1k.jpg',
+    'cave-normal': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/rock_ground_02/1k/rock_ground_02_nor_gl_1k.jpg',
+    'dirt-color': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/park_dirt/1k/park_dirt_diff_1k.jpg',
+    'dirt-normal': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/park_dirt/1k/park_dirt_nor_gl_1k.jpg',
+    'autumn-color': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/red_laterite_soil_stones/1k/red_laterite_soil_stones_diff_1k.jpg',
+    'autumn-normal': 'https://raw.githubusercontent.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/main/red_laterite_soil_stones/1k/red_laterite_soil_stones_nor_gl_1k.jpg',
+  };
+  const remoteTerrainTextureCache = new Map<string, Buffer>();
+  const remoteTerrainTextureLoads = new Map<string, Promise<Buffer>>();
+
+  app.get('/api/terrain-textures/:textureId.jpg', async (req, res) => {
+    const textureId = req.params.textureId;
+    const sourceUrl = remoteTerrainTextureSources[textureId];
+    if (!sourceUrl) {
+      res.status(404).json({ ok: false, message: 'ไม่พบพื้นผิวนี้' });
+      return;
+    }
+    try {
+      let bytes = remoteTerrainTextureCache.get(textureId);
+      if (!bytes) {
+        let load = remoteTerrainTextureLoads.get(textureId);
+        if (!load) {
+          load = fetch(sourceUrl, {
+            signal: AbortSignal.timeout(30_000),
+            headers: { Accept: 'image/jpeg, application/octet-stream;q=0.9' },
+          }).then(async (response) => {
+            if (!response.ok) throw new Error(`Terrain texture source returned ${response.status}`);
+            const contentType = response.headers.get('content-type') || '';
+            if (!contentType.includes('image/jpeg') && !contentType.includes('application/octet-stream')) {
+              throw new Error('Terrain texture source did not return a JPEG image');
+            }
+            const data = Buffer.from(await response.arrayBuffer());
+            if (data.length < 4 || data.length > 6 * 1024 * 1024 || data[0] !== 0xff || data[1] !== 0xd8) {
+              throw new Error('Terrain texture failed JPEG validation or exceeded the size limit');
+            }
+            remoteTerrainTextureCache.set(textureId, data);
+            return data;
+          });
+          remoteTerrainTextureLoads.set(textureId, load);
+          load.catch(() => remoteTerrainTextureLoads.delete(textureId));
+        }
+        bytes = await load;
+      }
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      res.send(bytes);
+    } catch (error) {
+      console.error(`[terrain-texture] ${textureId}:`, error);
+      res.status(502).json({ ok: false, message: 'โหลดพื้นผิวภูมิประเทศไม่สำเร็จ' });
+    }
+  });
+
   const remoteAssetCache = new Map<string, Buffer>();
   const remoteAssetLoads = new Map<string, Promise<Buffer>>();
 
