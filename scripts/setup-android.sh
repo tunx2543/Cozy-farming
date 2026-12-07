@@ -16,6 +16,8 @@ else
   bunx cap sync android
 fi
 
+python3 scripts/lock-android-landscape.py
+
 echo
 echo "Android project is ready."
 echo "Build the web bundle and sync it with: bun run android:build"
