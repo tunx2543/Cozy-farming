@@ -116,6 +116,7 @@ import {
   Farm3DViewport,
   type Farm3DViewportHandle,
 } from './game3d/Farm3DViewport';
+import { Farm2DViewport } from './game2d/Farm2DViewport';
 
 type ActiveModal =
   | null
@@ -136,6 +137,23 @@ type ActiveModal =
 const STORAGE_KEY = 'sunvale_harvest_player_v1';
 const CLOUD_TOKEN_KEY = 'cozy_farming_supabase_access_token_v1';
 const CLOUD_REFRESH_TOKEN_KEY = 'cozy_farming_supabase_refresh_token_v1';
+const GUEST_ID_KEY = 'cozy_farming_guest_id_v1';
+const ensureLocalGuestSession = () => {
+  try {
+    let guestId = localStorage.getItem(GUEST_ID_KEY);
+    if (!guestId) {
+      guestId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+      localStorage.setItem(GUEST_ID_KEY, guestId);
+    }
+    localStorage.setItem('cozy_farming_account_type_v1', 'guest');
+    window.dispatchEvent(new Event('cozy-auth-changed'));
+    return guestId;
+  } catch {
+    return '';
+  }
+};
 const AVATAR_COLORS = ['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6'];
 
 function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
@@ -286,6 +304,8 @@ function createPreviewRoom(roomId: string): RoomState {
 }
 
 export default function App() {
+  const use2DRenderer = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('renderer') === '2d';
+  const ActiveFarmViewport = use2DRenderer ? Farm2DViewport : Farm3DViewport;
   const initialAutostart =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('autostart') === '1';
@@ -886,25 +906,22 @@ export default function App() {
   }, [screenState, activeModal, consumeInventoryItem, showToast]);
 
   const handleContinueGame = useCallback(() => {
-    if (!authToken) {
-      setActiveModal({ type: 'settings' });
-      showToast('เข้าสู่ระบบก่อนเพื่อเชื่อมต่อโลกออนไลน์และบันทึกความคืบหน้า');
-      return;
-    }
+    if (!authToken) ensureLocalGuestSession();
     (document.activeElement as HTMLElement | null)?.blur?.();
     setPlayer((prev) => ({
       ...prev,
       playerName: prev.playerName.trim() || 'ต้นกล้า',
     }));
     setScreenState('playing');
-  }, [authToken, showToast]);
+  }, [authToken]);
+
+  const handleGuestLogin = useCallback(() => {
+    ensureLocalGuestSession();
+    handleContinueGame();
+  }, [handleContinueGame]);
 
   const handleNewGame = useCallback(() => {
-    if (!authToken) {
-      setActiveModal({ type: 'settings' });
-      showToast('เข้าสู่ระบบก่อนเพื่อเชื่อมต่อโลกออนไลน์และบันทึกความคืบหน้า');
-      return;
-    }
+    if (!authToken) ensureLocalGuestSession();
     (document.activeElement as HTMLElement | null)?.blur?.();
     const fresh = createDefaultPlayer(playerRef.current.playerName.trim() || 'ต้นกล้า');
     const cur = playerRef.current;
@@ -2159,7 +2176,7 @@ export default function App() {
       )}
 
       {/* Real-time 3D Three.js World Canvas (always live, powers both Title & Gameplay) */}
-      <Farm3DViewport
+      <ActiveFarmViewport
         ref={viewportRef}
         mode={screenState === 'title' ? 'title' : 'playing'}
         sceneLocation={sceneLocation}
@@ -2204,6 +2221,7 @@ export default function App() {
           ownedFashionIds={player.ownedFashionIds}
           hasSavedGame={hasSavedGame}
           onOpenAccount={() => setActiveModal({ type: 'settings' })}
+          onGuestLogin={handleGuestLogin}
           onChangeName={(name) => setPlayer((p) => ({ ...p, playerName: name }))}
           onChangeRoom={(r) => setRoomId(r)}
           onChangeCharacter={(characterId) => {
