@@ -33,6 +33,7 @@ interface TitleScreenProps {
   ownedFashionIds?: string[];
   hasSavedGame: boolean;
   onOpenAccount?: () => void;
+  onGuestLogin?: () => void;
   onChangeName: (name: string) => void;
   onChangeRoom: (room: string) => void;
   onChangeCharacter: (characterId: CharacterId) => void;
@@ -70,6 +71,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   ownedFashionIds = DEFAULT_OWNED_FASHION_IDS,
   hasSavedGame,
   onOpenAccount,
+  onGuestLogin,
   onChangeName,
   onChangeRoom,
   onChangeCharacter,
@@ -171,6 +173,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="pointer-events-auto flex flex-col items-end gap-1.5 shrink-0">
+          {onGuestLogin && (
+            <button
+              type="button"
+              onClick={onGuestLogin}
+              className="wood-btn rounded-xl px-3 py-2 text-xs sm:text-sm font-display font-bold text-white flex items-center gap-1.5 shadow-lg cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-white" />
+              <span>เข้าเล่นแบบ Guest</span>
+            </button>
+          )}
           {onOpenAccount && (
             <button
               type="button"
