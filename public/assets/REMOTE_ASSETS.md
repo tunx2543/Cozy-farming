@@ -42,3 +42,10 @@ The live-world loader now also supports and places additional CC0 models across 
 | Sakura Ridge | Japanese bridge, stone lantern, zen garden and bamboo stalks |
 
 Sources: Grab3D Farming Sim Pack (CC0 1.0), Cozy Garden & Backyard Kit (CC0 1.0), Cozy Fruit & Vegetables Kit (CC0 1.0), Cozy Homes Around the World Kit (CC0 1.0), and Cozy Japanese Garden Kit (CC0 1.0). Models are loaded on demand per map; no 286 MB bundle is downloaded at startup.
+
+
+## CC0 nature and biome dressing
+
+A further 20 Grab3D CC0 nature models are now routed and placed by biome: flowering borders on the farm, understory and fallen timber in Whisperwood, rocks and deadwood in the mountain regions, pondside reeds on Starlight Island, and cherry blossoms and garden flowers in Sakura Ridge. Models load only when their map is built.
+
+Source: Grab3D Cozy Isometric Nature Sprites linked 3D models, CC0 1.0.
