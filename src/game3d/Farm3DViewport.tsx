@@ -869,7 +869,7 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           if (id === 'shipping_bin') {
             const fallbackGroup = handle.group;
             farmStandModelPromise ??= remoteGlbLoader
-              .loadAsync('https://grab3d.com/dl/farm-stand/farm-stand.glb')
+              .loadAsync('/api/assets/farm-stand.glb')
               .then((gltf) => gltf.scene);
             farmStandModelPromise
               .then((sourceModel) => {
