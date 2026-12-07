@@ -1441,6 +1441,38 @@ export function createCropModel(cropId: string, stage: number, wilted: boolean):
     }
   }
 
+  // Harvest-ready crops get a restrained visual cue so players can spot ripe plots at a glance.
+  // Keep the accent close to the soil and behind the produce; it does not affect crop state or interaction.
+  if (stage >= 3) {
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.34, 0.012, 6, 32),
+      new THREE.MeshBasicMaterial({
+        color: '#f6d77a',
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      })
+    );
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = 0.035;
+    halo.renderOrder = 1;
+    group.add(halo);
+
+    const sparkleMat = new THREE.MeshStandardMaterial({
+      color: '#fff1b8',
+      emissive: '#d99a36',
+      emissiveIntensity: 0.42,
+      roughness: 0.32,
+      metalness: 0.04,
+    });
+    [[-0.31, 0.62, 0.12], [0.29, 0.72, -0.1]].forEach(([x, y, z], index) => {
+      const sparkle = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), sparkleMat);
+      sparkle.position.set(x, y, z);
+      sparkle.rotation.set(0.25 + index * 0.3, index * 0.8, 0.35);
+      group.add(sparkle);
+    });
+  }
+
   group.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) {
       o.castShadow = true;
