@@ -687,6 +687,33 @@ async function startServer() {
       return;
     }
 
+    if (msg.type === 'employment_create') {
+      const title = String(msg.title || '').trim().slice(0, 48);
+      const task = ['any', 'water', 'harvest', 'animal_care'].includes(msg.task) ? msg.task : 'any';
+      const targetActions = Math.max(1, Math.min(100, Math.floor(Number(msg.targetActions) || 1)));
+      const wage = Math.max(1, Math.min(100000, Math.floor(Number(msg.wage) || 0)));
+      const maxWorkers = Math.max(1, Math.min(5, Math.floor(Number(msg.maxWorkers) || 1)));
+      if (!title || !wage) { ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'กรอกข้อมูลงานและค่าจ้างให้ครบ' })); return; }
+      const job = store.createEmploymentJob({ roomId: session.roomId, employerId: session.playerId, employerName: session.playerName, title, task, targetActions, wage, maxWorkers });
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      ws.send(JSON.stringify({ type: 'employment_result', ok: true, messageTh: 'ลงประกาศรับสมัครแล้ว' }));
+      return;
+    }
+
+    if (msg.type === 'employment_apply') {
+      const result = store.applyForEmployment(String(msg.jobId || ''), session.playerId, session.playerName);
+      ws.send(JSON.stringify({ type: 'employment_result', ...result, messageTh: result.messageTh || 'ส่งใบสมัครแล้ว' }));
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      return;
+    }
+
+    if (msg.type === 'employment_decide') {
+      const result = store.decideEmploymentApplicant(String(msg.jobId || ''), session.playerId, String(msg.applicantId || ''), msg.accept === true);
+      ws.send(JSON.stringify({ type: 'employment_result', ...result, messageTh: result.messageTh || (msg.accept ? 'รับเข้าทำงานแล้ว' : 'ปฏิเสธใบสมัครแล้ว') }));
+      broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+      return;
+    }
+
     if (msg.type === 'guild_create') {
       const guild = store.createGuild(msg.name, msg.emblem || 'sun', session.playerName);
       ws.send(JSON.stringify({ type: 'guild_joined', guildId: guild.id }));
