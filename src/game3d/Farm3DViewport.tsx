@@ -521,10 +521,12 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
       const interiorFurnitureGroup = new THREE.Group();
       interiorGroup.add(interiorFurnitureGroup);
       let renderedFurnitureSig = '';
+      let interiorAssetRevision = 0;
 
       const ensureInteriorKind = (kind: InteriorKind) => {
         if (kind === currentInteriorKind) return;
         currentInteriorKind = kind;
+        const buildRevision = ++interiorAssetRevision;
         while (interiorRoomContainer.children.length > 0) {
           const old = interiorRoomContainer.children[0];
           interiorRoomContainer.remove(old);
@@ -533,6 +535,42 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
         interiorBuilt = createThemedInteriorSceneGroup(kind, texLib, isSoftwareGl);
         interiorRoomContainer.add(interiorBuilt.group);
         interiorFurnitureGroup.visible = kind === 'farmhouse';
+
+        // The produce stalls belong inside Somchai's general store, not scattered
+        // around the public village plaza. Keep the middle aisle clear for customers.
+        if (kind === 'shop') {
+          const addInteriorStock = (assetId: string, x: number, z: number, targetHeight: number, yaw = 0) => {
+            loadRemoteModel(assetId).then((sourceModel) => {
+              if (buildRevision !== interiorAssetRevision || currentInteriorKind !== 'shop') return;
+              const model = sourceModel.clone(true);
+              model.traverse((obj) => {
+                const mesh = obj as THREE.Mesh;
+                if (mesh.isMesh) {
+                  mesh.castShadow = true;
+                  mesh.receiveShadow = true;
+                }
+              });
+              const bounds = new THREE.Box3().setFromObject(model);
+              const size = bounds.getSize(new THREE.Vector3());
+              const center = bounds.getCenter(new THREE.Vector3());
+              const fitScale = targetHeight / Math.max(size.y, 0.001);
+              model.scale.setScalar(fitScale);
+              model.position.set(x - center.x * fitScale, -bounds.min.y * fitScale, z - center.z * fitScale);
+              model.rotation.y = yaw;
+              model.updateMatrixWorld(true);
+              interiorRoomContainer.add(model);
+            }).catch((error) => {
+              console.warn(`[Cozy Farming] Shop interior asset ${assetId} unavailable; built-in shop fixtures remain visible.`, error);
+            });
+          };
+
+          // Display counters flank the built-in service counter; produce baskets sit beside each stall.
+          addInteriorStock('market-stall', -4.05, -1.15, 2.25, Math.PI / 2);
+          addInteriorStock('market-stall', 4.05, -1.15, 2.25, -Math.PI / 2);
+          addInteriorStock('fruit-basket', -4.0, 1.15, 0.72);
+          addInteriorStock('vegetable-crate', 4.0, 1.15, 0.72);
+          addInteriorStock('apple-crate', -4.0, 2.05, 0.72);
+        }
       };
 
       const syncInteriorFurniture = (list: PlacedFurniture[] | undefined) => {
@@ -1404,18 +1442,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeBuilding('npc_house', 22.5, 14.0, 2.9, 2.3, 4.8, createRegionBuildingModel('npc_house', texLib));
             placeBuilding('fountain', 13.5, 8.5, 1.8, 1.8, 2.4);
 
-            // A readable village market: stalls face the square, with their produce displayed at the customer edge.
-            placeRemoteAsset('market-stall', 10.4, 14.1, 2.65, 0, buildingsGroup);
-            placeRemoteAsset('market-stall', 19.0, 14.1, 2.65, Math.PI, buildingsGroup);
-            placeRemoteAsset('fruit-basket', 9.4, 13.4, 0.72, 0, buildingsGroup);
-            placeRemoteAsset('vegetable-crate', 20.0, 13.4, 0.72, 0, buildingsGroup);
+            // Keep the public square open; the actual produce stalls are loaded inside the shop interior.
             // The well is a small landmark beside the square, not in the central walking line.
             placeRemoteAsset('village-well', 7.0, 11.8, 2.34, 0, buildingsGroup);
             placeRemoteAsset('oak-tree', 25.0, 7.2, 5.6, 0.25, treesGroup);
-            // General store frontage: stacked produce makes it obvious where to shop.
-            placeRemoteAsset('apple-crate', 3.2, 5.7, 0.72, 0.15, buildingsGroup);
-            placeRemoteAsset('fruit-basket', 4.7, 5.8, 0.72, 0, buildingsGroup);
-            placeRemoteAsset('vegetable-crate', 6.1, 5.8, 0.72, -0.1, buildingsGroup);
             // Public garden seating and details stay around the plaza perimeter.
             placeRemoteAsset('flower-planter', 8.8, 8.0, 1.0, 0, buildingsGroup);
             placeRemoteAsset('garden-lantern', 5.0, 10.0, 1.9, 0, buildingsGroup);

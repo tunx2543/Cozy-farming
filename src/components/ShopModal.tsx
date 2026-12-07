@@ -20,7 +20,7 @@ interface ShopModalProps {
   onOpenWardrobe?: () => void;
 }
 
-type BuyCategory = 'all' | 'seed' | 'decor' | 'furniture' | 'consumable';
+type BuyCategory = 'all' | 'seed' | 'decor' | 'furniture' | 'tool' | 'consumable';
 
 export const ShopModal: React.FC<ShopModalProps> = ({
   player,
@@ -44,10 +44,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   const buyableItems = Object.values(ITEMS).filter((item) => {
     if (typeof item.buyPrice !== 'number' || item.buyPrice <= 0) return false;
     if (buyCategory === 'seed') return item.category === 'seed';
-    if (buyCategory === 'decor') {
-      return item.category === 'gadget' || item.id === 'fishing_rod' || item.id === 'pickaxe';
-    }
+    if (buyCategory === 'decor') return item.category === 'gadget';
     if (buyCategory === 'furniture') return item.category === 'furniture';
+    if (buyCategory === 'tool') return item.category === 'tool';
     if (buyCategory === 'consumable') {
       return item.category === 'food' || item.category === 'gift' || item.category === 'special';
     }
@@ -207,8 +206,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   [
                     { id: 'all', label: 'ทั้งหมด' },
                     { id: 'seed', label: 'เมล็ดพันธุ์' },
-                    { id: 'decor', label: 'เครื่องมือและแต่งสวน' },
-                    { id: 'furniture', label: 'เฟอร์นิเจอร์ในบ้าน' },
+                    { id: 'decor', label: 'ของตกแต่งฟาร์ม' },
+                    { id: 'furniture', label: 'ของตกแต่งบ้าน' },
+                    { id: 'tool', label: 'เครื่องมือ' },
                     { id: 'consumable', label: 'อาหารและของขวัญ' },
                   ] as const
                 ).map((cat) => (
@@ -226,6 +226,22 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   </button>
                 ))}
               </div>
+
+              {buyCategory === 'decor' && (
+                <div className="rounded-lg border border-[#7b9b4b] bg-[#edf5df] px-3 py-2 text-xs text-[#365314]">
+                  ซื้อของตกแต่งฟาร์มแล้วจะเก็บไว้ในกระเป๋า เลือกไอเทมบนแถบเครื่องมือ แล้วแตะพื้นหญ้าหรือพื้นที่ว่างในฟาร์มเพื่อวางได้
+                </div>
+              )}
+              {buyCategory === 'furniture' && (
+                <div className="rounded-lg border border-[#b58b57] bg-[#fff4d8] px-3 py-2 text-xs text-[#6e4c2f]">
+                  เฟอร์นิเจอร์ที่ซื้อจะเก็บในกระเป๋า จากนั้นเข้าไปในบ้านไร่และเปิดเมนูตกแต่งบ้านเพื่อวาง ย้าย หมุน หรือเก็บกลับได้
+                </div>
+              )}
+              {buyCategory === 'tool' && (
+                <div className="rounded-lg border border-[#8ba7c8] bg-[#eaf3ff] px-3 py-2 text-xs text-[#1e40af]">
+                  หมวดนี้เป็นอุปกรณ์ใช้งาน ไม่ใช่ของตกแต่ง
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {buyableItems.map((item) => {
