@@ -808,6 +808,7 @@ export class WorldStore {
     const job = this.getEmploymentJobs().find((j) => j.id === jobId);
     if (!job || !['open', 'in_progress'].includes(job.status) || job.acceptedWorkers.length >= job.maxWorkers) return { ok: false, messageTh: 'ประกาศนี้ปิดรับสมัครแล้ว' };
     if (job.employerId === playerId || job.acceptedWorkers.some((w) => w.playerId === playerId)) return { ok: false, messageTh: 'คุณเป็นเจ้าของงานหรือรับงานนี้แล้ว' };
+    if (this.getEmploymentJobs().some((j) => j.status === 'in_progress' && j.acceptedWorkers.some((worker) => worker.playerId === playerId && !worker.paid))) return { ok: false, messageTh: 'คุณมีสัญญาจ้างที่กำลังทำอยู่แล้ว' };
     if (job.applicants.some((a) => a.playerId === playerId)) return { ok: false, messageTh: 'คุณสมัครงานนี้แล้ว' };
     job.applicants.push({ playerId, playerName, appliedAt: Date.now() });
     this.scheduleSave();
@@ -817,6 +818,7 @@ export class WorldStore {
   decideEmploymentApplicant(jobId: string, employerId: string, applicantId: string, accept: boolean): { ok: boolean; job?: FarmEmploymentJob; messageTh?: string } {
     const job = this.getEmploymentJobs().find((j) => j.id === jobId);
     if (!job || job.employerId !== employerId || !['open', 'in_progress'].includes(job.status)) return { ok: false, messageTh: 'ไม่มีสิทธิ์จัดการประกาศนี้' };
+    if (accept && this.getEmploymentJobs().some((other) => other.id !== jobId && other.status === 'in_progress' && other.acceptedWorkers.some((worker) => worker.playerId === applicantId && !worker.paid))) return { ok: false, messageTh: 'ผู้สมัครมีสัญญาจ้างที่กำลังทำอยู่แล้ว' };
     const index = job.applicants.findIndex((a) => a.playerId === applicantId);
     if (index < 0) return { ok: false, messageTh: 'ไม่พบผู้สมัคร' };
     const [applicant] = job.applicants.splice(index, 1);
