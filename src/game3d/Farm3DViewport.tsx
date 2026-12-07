@@ -1361,6 +1361,10 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('apple-crate', 7.4, 4.8, 0.72, 0.2, buildingsGroup);
             placeRemoteAsset('beehive', 23.0, 8.0, 1.25, 0.15, buildingsGroup);
             placeRemoteAsset('chicken-feeder', 18.7, 15.4, 1.05, 0, buildingsGroup);
+            placeRemoteAsset('egg-basket', 19.8, 16.1, 0.65, 0.2, buildingsGroup);
+            placeRemoteAsset('farm-gate', 13.0, 17.0, 1.4, Math.PI / 2, buildingsGroup);
+            placeRemoteAsset('grain-bin', 26.0, 8.5, 2.2, 0, buildingsGroup);
+            placeRemoteAsset('rain-barrel', 5.5, 6.0, 0.95, 0, buildingsGroup);
             placeRemoteAsset('compost-bin', 9.0, 5.2, 1.25, 0.1, buildingsGroup);
             placeRemoteAsset('corn-crib', 24.0, 14.5, 3.0, 0, buildingsGroup);
             placeRemoteAsset('feed-trough', 17.8, 14.6, 1.15, 0, buildingsGroup);
@@ -1493,6 +1497,9 @@ export const Farm3DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             placeRemoteAsset('hydrangea-bush', 22.0, 5.0, 1.5, 0, treesGroup);
             placeRemoteAsset('tulip', 18.0, 14.0, 0.44, 0, treesGroup);
             placeRemoteAsset('daisy-patch', 21.0, 14.0, 0.45, 0, treesGroup);
+            placeRemoteAsset('garden-arbor', 14.0, 10.0, 2.5, 0, buildingsGroup);
+            placeRemoteAsset('garden-trellis', 17.0, 9.0, 1.8, 0, buildingsGroup);
+            placeRemoteAsset('hedge', 25.0, 6.5, 1.1, Math.PI / 2, treesGroup);
           } else if (isCaveMapId(mapId)) {
             // Mine structures, rails, lamps and ore deposits vary by underground floor.
             placeRemoteAsset('mine-entrance-tunnel', 14.0, 3.0, 4.8, 0, buildingsGroup);
