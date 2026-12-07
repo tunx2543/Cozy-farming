@@ -158,6 +158,11 @@ const REGION_SCENES: Partial<Record<WorldMapId, ParallaxSceneId>> = {
   goldenfield: 'meadow-day',
   sakura_ridge: 'meadow-day',
   lavender_vale: 'meadow-day',
+  suncoast: 'desert-noon',
+  starlight_island: 'desert-noon',
+  crystal_cave: 'forest-dusk',
+  azure_grotto: 'forest-dusk',
+  deep_cavern: 'forest-dusk',
 };
 
 export function getRegionParallaxScene(mapId: WorldMapId): ParallaxSceneId | null {
