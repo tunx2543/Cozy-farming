@@ -1459,7 +1459,6 @@ export function createCropModel(cropId: string, stage: number, wilted: boolean):
       group.add(blade);
     }
     if (stage >= 3) {
-      const cobMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.45 });
       const cob1 = createProduceFruit('corn');
       cob1.scale.setScalar(0.76);
       cob1.position.set(0.11, 0.62, 0.06);
@@ -1521,17 +1520,6 @@ export function createCropModel(cropId: string, stage: number, wilted: boolean):
       group.add(leaf);
     }
     if (stage >= 3) {
-      const fruitColors: Record<string, string> = {
-        turnip: '#f8fafc',
-        strawberry: '#ef4444',
-        tomato: '#dc2626',
-        sweet_potato: '#a855f7',
-        winter_radish: '#e0f2fe',
-      };
-      const fruitMat = new THREE.MeshStandardMaterial({
-        color: fruitColors[cropId] || '#ef4444',
-        roughness: 0.45,
-      });
       if (cropId === 'strawberry' || cropId === 'tomato') {
         [
           [-0.14, 0.24, 0.12],
