@@ -80,7 +80,16 @@ export async function loadPlayerSave(req: Request, res: Response) {
     const rows = await supabaseRequest(
       `player_saves?user_id=eq.${encodeURIComponent(userId)}&select=save_version,save_data,updated_at&limit=1`,
     ) as Array<{ save_version: number; save_data: Record<string, unknown>; updated_at: string }>;
-    res.json({ ok: true, save: rows[0] || null });
+    if (rows[0]) {
+      const walletBalance = await getPlayerWalletBalance(userId);
+      const saveData = { ...rows[0].save_data, gold: walletBalance };
+      if (saveData.player && typeof saveData.player === 'object' && !Array.isArray(saveData.player)) {
+        saveData.player = { ...(saveData.player as Record<string, unknown>), gold: walletBalance };
+      }
+      res.json({ ok: true, save: { ...rows[0], save_data: saveData } });
+      return;
+    }
+    res.json({ ok: true, save: null });
   } catch {
     res.status(502).json({ ok: false, code: 'SAVE_LOAD_FAILED' });
   }
@@ -100,13 +109,19 @@ export async function writePlayerSave(req: Request, res: Response) {
     return;
   }
   try {
+    // Gold in player_saves is never trusted. The dedicated wallet ledger is authoritative.
+    const walletBalance = await getPlayerWalletBalance(userId);
+    const trustedSaveData: Record<string, unknown> = { ...saveData, gold: walletBalance };
+    if (trustedSaveData.player && typeof trustedSaveData.player === 'object' && !Array.isArray(trustedSaveData.player)) {
+      trustedSaveData.player = { ...(trustedSaveData.player as Record<string, unknown>), gold: walletBalance };
+    }
     await supabaseRequest('player_saves?on_conflict=user_id', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({
         user_id: userId,
         save_version: 1,
-        save_data: saveData,
+        save_data: trustedSaveData,
       }),
     });
     res.json({ ok: true });
