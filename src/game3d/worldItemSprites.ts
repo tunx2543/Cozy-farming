@@ -4,6 +4,7 @@ import { ITEM_SPRITE_MAP, getCropStageSpriteUrl } from '../game/assets';
 const textureLoader = new THREE.TextureLoader();
 const textureCache = new Map<string, THREE.Texture>();
 const materialCache = new Map<string, THREE.SpriteMaterial>();
+const aspectCallbacks = new Map<string, Set<(aspect: number) => void>>();
 
 function getSpriteMaterial(url: string): THREE.SpriteMaterial {
   let material = materialCache.get(url);
@@ -11,7 +12,13 @@ function getSpriteMaterial(url: string): THREE.SpriteMaterial {
 
   let texture = textureCache.get(url);
   if (!texture) {
-    texture = textureLoader.load(url);
+    texture = textureLoader.load(url, (loaded) => {
+      const image = loaded.image as HTMLImageElement | undefined;
+      if (!image?.width || !image?.height) return;
+      const callbacks = aspectCallbacks.get(url);
+      callbacks?.forEach((callback) => callback(image.width / image.height));
+      aspectCallbacks.delete(url);
+    });
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.LinearFilter;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -33,8 +40,8 @@ function getSpriteMaterial(url: string): THREE.SpriteMaterial {
 
 /**
  * Uses the same authored transparent PNG as the inventory/shop artwork in the
- * 3D world. The Sprite remains camera-facing, so it never turns into a thin
- * polygon when the player rotates the camera.
+ * 3D world. The Sprite remains camera-facing, so it never turns edge-on when
+ * the player rotates the camera.
  */
 export function createWorldItemSprite(
   itemId: string,
@@ -51,19 +58,17 @@ export function createWorldItemSprite(
   sprite.userData.worldSpriteAsset = url;
 
   const texture = textureCache.get(url);
-  const updateAspect = () => {
-    const image = texture?.image as HTMLImageElement | undefined;
-    if (image?.width && image?.height) {
-      sprite.scale.set(height * (image.width / image.height), height, 1);
+  const applyAspect = (aspect: number) => sprite.scale.set(height * aspect, height, 1);
+  const image = texture?.image as HTMLImageElement | undefined;
+  if (image?.width && image?.height) {
+    applyAspect(image.width / image.height);
+  } else {
+    let callbacks = aspectCallbacks.get(url);
+    if (!callbacks) {
+      callbacks = new Set();
+      aspectCallbacks.set(url, callbacks);
     }
-  };
-  if (texture?.image) updateAspect();
-  else if (texture) {
-    const previous = texture.onUpdate;
-    texture.onUpdate = () => {
-      previous?.(texture);
-      updateAspect();
-    };
+    callbacks.add(applyAspect);
   }
 
   return sprite;
