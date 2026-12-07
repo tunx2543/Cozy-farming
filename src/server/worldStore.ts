@@ -805,7 +805,7 @@ export class WorldStore {
 
   applyForEmployment(jobId: string, playerId: string, playerName: string): { ok: boolean; messageTh?: string } {
     const job = this.getEmploymentJobs().find((j) => j.id === jobId);
-    if (!job || job.status !== 'open') return { ok: false, messageTh: 'ประกาศนี้ปิดรับสมัครแล้ว' };
+    if (!job || !['open', 'in_progress'].includes(job.status) || job.acceptedWorkers.length >= job.maxWorkers) return { ok: false, messageTh: 'ประกาศนี้ปิดรับสมัครแล้ว' };
     if (job.employerId === playerId || job.acceptedWorkers.some((w) => w.playerId === playerId)) return { ok: false, messageTh: 'คุณเป็นเจ้าของงานหรือรับงานนี้แล้ว' };
     if (job.applicants.some((a) => a.playerId === playerId)) return { ok: false, messageTh: 'คุณสมัครงานนี้แล้ว' };
     job.applicants.push({ playerId, playerName, appliedAt: Date.now() });
@@ -815,7 +815,7 @@ export class WorldStore {
 
   decideEmploymentApplicant(jobId: string, employerId: string, applicantId: string, accept: boolean): { ok: boolean; job?: FarmEmploymentJob; messageTh?: string } {
     const job = this.getEmploymentJobs().find((j) => j.id === jobId);
-    if (!job || job.employerId !== employerId || job.status !== 'open') return { ok: false, messageTh: 'ไม่มีสิทธิ์จัดการประกาศนี้' };
+    if (!job || job.employerId !== employerId || !['open', 'in_progress'].includes(job.status)) return { ok: false, messageTh: 'ไม่มีสิทธิ์จัดการประกาศนี้' };
     const index = job.applicants.findIndex((a) => a.playerId === applicantId);
     if (index < 0) return { ok: false, messageTh: 'ไม่พบผู้สมัคร' };
     const [applicant] = job.applicants.splice(index, 1);
@@ -828,11 +828,11 @@ export class WorldStore {
     return { ok: true, job };
   }
 
-  recordEmploymentAction(playerId: string, task: FarmJobTask): Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> {
+  recordEmploymentAction(playerId: string, roomId: string, task: FarmJobTask): Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> {
     const payouts: Array<{ job: FarmEmploymentJob; playerId: string; wage: number }> = [];
     let changed = false;
     for (const job of this.getEmploymentJobs()) {
-      if (job.status !== 'in_progress' || (job.task !== 'any' && job.task !== task)) continue;
+      if (job.status !== 'in_progress' || job.roomId !== roomId || (job.task !== 'any' && job.task !== task)) continue;
       const worker = job.acceptedWorkers.find((w) => w.playerId === playerId && !w.paid);
       if (!worker) continue;
       worker.progress = Math.min(job.targetActions, worker.progress + 1);
