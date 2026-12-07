@@ -117,9 +117,8 @@ async function startServer() {
           console.error('Could not persist shared farm world:', error);
         });
       });
-      if (!remoteSnapshot) {
-        await persistWorldSnapshot(store.getPersistenceSnapshot());
-      }
+      // Write the merged snapshot once so local seed rooms are also available to every instance.
+      await persistWorldSnapshot(store.getPersistenceSnapshot());
     } catch (error) {
       // Never overwrite a possibly healthy remote world when its initial read fails.
       console.error('Supabase world bootstrap failed; continuing with local fallback only:', error);
