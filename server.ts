@@ -817,7 +817,9 @@ async function startServer() {
           await publishWalletBalance(session.playerId, wallet.balance);
         } catch (error) {
           console.error('Employment cancellation refund failed:', error);
-          ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'ยกเลิกงานแล้วแต่คืนเงินไม่สำเร็จ กรุณาติดต่อผู้ดูแล' }));
+          store.rollbackEmploymentCancellation(String(msg.jobId || ''));
+          broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+          ws.send(JSON.stringify({ type: 'employment_result', ok: false, messageTh: 'คืนเงินไม่สำเร็จ ระบบเปิดประกาศกลับเพื่อให้ลองยกเลิกใหม่ได้' }));
           return;
         }
       }
