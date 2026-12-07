@@ -373,7 +373,6 @@ async function startServer() {
 
   wss.on('connection', (ws) => {
     let authenticatedUserId: string | null = null;
-    let authenticatedUserEmail = '';
     let authenticatedIsMayor = false;
     let authenticationPending = false;
 
@@ -427,7 +426,6 @@ async function startServer() {
               return;
             }
             authenticatedUserId = identity.id;
-            authenticatedUserEmail = identity.email;
             authenticatedIsMayor = identity.isMayor;
             if (ws.readyState === WebSocket.OPEN) {
               ws.send(JSON.stringify({ type: 'auth_success', playerId: identity.id, isMayor: identity.isMayor }));
@@ -440,7 +438,7 @@ async function startServer() {
           });
           return;
         }
-        handleWsMessage(ws, msg, authenticatedUserId, authenticatedUserEmail, authenticatedIsMayor);
+        handleWsMessage(ws, msg, authenticatedUserId, authenticatedIsMayor);
       } catch (err) {
         console.warn('Invalid WS message:', err);
       }
@@ -458,7 +456,7 @@ async function startServer() {
     });
   });
 
-  function handleWsMessage(ws: WebSocket, msg: any, authenticatedUserId: string, authenticatedUserEmail: string, authenticatedIsMayor: boolean) {
+  function handleWsMessage(ws: WebSocket, msg: any, authenticatedUserId: string, authenticatedIsMayor: boolean) {
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join_room') {
