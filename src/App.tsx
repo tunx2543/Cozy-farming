@@ -129,6 +129,7 @@ type ActiveModal =
 
 const STORAGE_KEY = 'sunvale_harvest_player_v1';
 const CLOUD_TOKEN_KEY = 'cozy_farming_supabase_access_token_v1';
+const CLOUD_REFRESH_TOKEN_KEY = 'cozy_farming_supabase_refresh_token_v1';
 const AVATAR_COLORS = ['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6'];
 
 function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
@@ -519,11 +520,39 @@ export default function App() {
             if (msg.global) setGlobalState(msg.global);
             if (msg.chatHistory) setRoomChats(msg.chatHistory);
           } else if (msg.type === 'auth_error') {
-            try { localStorage.removeItem(CLOUD_TOKEN_KEY); } catch { /* ignore */ }
-            setAuthToken('');
-            setScreenState('title');
-            setActiveModal({ type: 'settings' });
-            showToast('เซสชันหมดอายุหรือไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่');
+            void (async () => {
+              const refreshToken = (() => {
+                try { return localStorage.getItem(CLOUD_REFRESH_TOKEN_KEY) || ''; } catch { return ''; }
+              })();
+              if (refreshToken) {
+                try {
+                  const response = await fetch('/api/auth/refresh', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refreshToken }),
+                  });
+                  const data = await response.json();
+                  if (response.ok && data.access_token && data.refresh_token) {
+                    localStorage.setItem(CLOUD_TOKEN_KEY, data.access_token);
+                    localStorage.setItem(CLOUD_REFRESH_TOKEN_KEY, data.refresh_token);
+                    setScreenState('title');
+                    setActiveModal({ type: 'settings' });
+                    setAuthToken(data.access_token);
+                    window.dispatchEvent(new Event('cozy-auth-changed'));
+                    showToast('ต่ออายุบัญชีออนไลน์แล้ว กำลังเชื่อมต่อใหม่');
+                    return;
+                  }
+                } catch { /* fall through to sign-in */ }
+              }
+              try {
+                localStorage.removeItem(CLOUD_TOKEN_KEY);
+                localStorage.removeItem(CLOUD_REFRESH_TOKEN_KEY);
+              } catch { /* ignore */ }
+              setAuthToken('');
+              setScreenState('title');
+              setActiveModal({ type: 'settings' });
+              showToast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+            })();
           } else if (msg.type === 'player_joined') {
             setOnlinePlayers((prev) => {
               if (prev.some((p) => p.id === msg.player.id)) return prev;
