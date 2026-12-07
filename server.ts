@@ -19,6 +19,7 @@ import {
   VALID_OUTFIT_STYLES,
 } from './src/game/fashionCatalog';
 import { WorldStore } from './src/server/worldStore';
+import { isSupabasePersistenceConfigured, loadPlayerSave, requireSupabaseUser, writePlayerSave } from './src/server/supabaseStore';
 
 function readCliArg(flag: string): string | undefined {
   const idx = process.argv.indexOf(flag);
@@ -74,11 +75,18 @@ function broadcastAll(msg: unknown) {
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '256kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, connectedPlayers: clients.size });
   });
+
+  app.get('/api/persistence/status', (_req, res) => {
+    res.json({ ok: true, provider: 'supabase', configured: isSupabasePersistenceConfigured() });
+  });
+
+  app.get('/api/player/save', requireSupabaseUser, loadPlayerSave);
+  app.put('/api/player/save', requireSupabaseUser, writePlayerSave);
 
   app.get('/api/global', (_req, res) => {
     res.json(store.getGlobalState());
