@@ -901,6 +901,18 @@ export default function App() {
     fresh.characterId =
       cur.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male';
     setPlayer(fresh);
+    // Publish the newly selected farmer profile immediately, even before the
+    // player takes the first step; remote clients otherwise keep the old avatar.
+    sendWs({
+      type: 'player_move',
+      color: fresh.avatarColor,
+      hatStyle: fresh.hatStyle || 'straw',
+      outfitStyle: fresh.outfitStyle || 'overalls',
+      accessory: fresh.accessory || 'none',
+      eyewear: fresh.eyewear || 'none',
+      aura: fresh.aura || 'none',
+      characterId: fresh.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
+    });
     setSceneLocation('exterior');
     setTimeOfDay(0.28);
     setFishingState('idle');
@@ -912,7 +924,7 @@ export default function App() {
     }
     setScreenState('playing');
     showToast('เริ่มต้นชีวิตชาวไร่ใหม่ ณ หุบเขาแสงตะวัน 3D!');
-  }, [authToken, clearFishTimers, showToast]);
+  }, [authToken, clearFishTimers, sendWs, showToast]);
 
   const handleSaveManual = useCallback(() => {
     try {
@@ -3648,6 +3660,17 @@ export default function App() {
           onOpenWardrobe={() => setActiveModal({ type: 'bag', tab: 'outfit' })}
           onCloudLoad={(save) => {
             setPlayer(save);
+            // Keep the live avatar in sync when a cloud save changes appearance.
+            sendWs({
+              type: 'player_move',
+              color: save.avatarColor,
+              hatStyle: save.hatStyle || 'straw',
+              outfitStyle: save.outfitStyle || 'overalls',
+              accessory: save.accessory || 'none',
+              eyewear: save.eyewear || 'none',
+              aura: save.aura || 'none',
+              characterId: save.characterId === 'farmer_female' ? 'farmer_female' : 'farmer_male',
+            });
             setHasSavedGame(true);
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch { /* keep in-memory save */ }
             showToast('โหลดความคืบหน้าจากคลาวด์แล้ว');
