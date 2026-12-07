@@ -35,5 +35,12 @@ export function getRegionSceneArt(
 
   const sceneId = getRegionParallaxScene(mapId);
   if (!sceneId) return null;
-  return { kind: 'parallax', sceneId, layers: getParallaxLayers(sceneId) };
+  const overlay = mapId === 'crystal_cave' || mapId === 'azure_grotto' || mapId === 'deep_cavern'
+    ? 'rgba(10,24,42,0.78)'
+    : mapId === 'suncoast' || mapId === 'starlight_island'
+      ? 'rgba(255,205,130,0.10)'
+      : mapId === 'frostpeak' || mapId === 'ice_cavern' || mapId === 'mountain_pass'
+        ? 'rgba(150,205,255,0.12)'
+        : 'rgba(0,0,0,0)';
+  return { kind: 'parallax', sceneId, layers: getParallaxLayers(sceneId), overlay };
 }
