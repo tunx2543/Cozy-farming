@@ -200,3 +200,36 @@ export async function verifySupabaseAccessToken(accessToken: string): Promise<st
     return null;
   }
 }
+
+
+export async function refreshSupabaseSession(req: Request, res: Response): Promise<void> {
+  if (!isSupabasePersistenceConfigured()) {
+    res.status(503).json({ ok: false, message: 'ระบบบัญชียังไม่พร้อม' });
+    return;
+  }
+  const refreshToken = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : '';
+  if (!refreshToken || refreshToken.length > 8192) {
+    res.status(400).json({ ok: false, message: 'Refresh token ไม่ถูกต้อง' });
+    return;
+  }
+  try {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY!,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const payload = await response.json() as Record<string, unknown>;
+    if (!response.ok) {
+      res.status(response.status >= 500 ? 502 : 401).json({ ok: false, message: 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่' });
+      return;
+    }
+    res.status(200).json(payload);
+  } catch (error) {
+    console.error('Supabase session refresh failed:', error);
+    res.status(502).json({ ok: false, message: 'ต่ออายุเซสชันไม่สำเร็จ' });
+  }
+}
