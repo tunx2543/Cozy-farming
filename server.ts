@@ -591,7 +591,7 @@ async function startServer() {
             const workerSession = [...clients.values()].find((c) => c.playerId === payout.playerId);
             workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, wage: payout.wage, title: payout.job.title }));
           }
-          if (payouts.length) broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+          broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
         }
       }
 
@@ -622,7 +622,7 @@ async function startServer() {
           const workerSession = [...clients.values()].find((c) => c.playerId === payout.playerId);
           workerSession?.ws.send(JSON.stringify({ type: 'employment_payout', jobId: payout.job.id, wage: payout.wage, title: payout.job.title }));
         }
-        if (payouts.length) broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
+        broadcastAll({ type: 'global_updated', global: store.getGlobalState() });
       }
       if (res.ok && res.animal) {
         broadcastToRoom(session.roomId, {
