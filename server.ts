@@ -77,44 +77,60 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '256kb' }));
 
-  // Same-origin proxy for the CC0 Farm Stand model. Grab3D serves the GLB
-  // without Access-Control-Allow-Origin, so browsers cannot load it directly.
-  // Whitelist the exact upstream asset; never accept an arbitrary URL here.
-  let farmStandAssetCache: Buffer | null = null;
-  let farmStandAssetLoad: Promise<Buffer> | null = null;
-  app.get('/api/assets/farm-stand.glb', async (_req, res) => {
+  // Same-origin, allow-listed proxy for CC0 Grab3D GLB assets.
+  // Grab3D does not send browser CORS headers; server-side fetch keeps the
+  // source private from arbitrary client URLs and validates every GLB response.
+  const remoteAssetSources: Record<string, string> = {
+    'farm-stand': 'https://grab3d.com/dl/farm-stand/farm-stand.glb',
+    'market-stall': 'https://grab3d.com/dl/market-stall/market-stall.glb',
+    'village-well': 'https://grab3d.com/dl/village-well/village-well.glb',
+    'apple-tree': 'https://grab3d.com/dl/apple-tree/apple-tree.glb',
+    'oak-tree': 'https://grab3d.com/dl/oak-tree/oak-tree.glb',
+    'pine-tree': 'https://grab3d.com/dl/pine-tree/pine-tree.glb',
+    'snowy-pine-tree': 'https://grab3d.com/dl/snowy-pine-tree/snowy-pine-tree.glb',
+  };
+  const remoteAssetCache = new Map<string, Buffer>();
+  const remoteAssetLoads = new Map<string, Promise<Buffer>>();
+
+  app.get('/api/assets/:assetId.glb', async (req, res) => {
+    const assetId = req.params.assetId;
+    const sourceUrl = remoteAssetSources[assetId];
+    if (!sourceUrl) {
+      res.status(404).json({ ok: false, message: 'ไม่พบโมเดลนี้' });
+      return;
+    }
     try {
-      if (!farmStandAssetCache) {
-        farmStandAssetLoad ??= fetch('https://grab3d.com/dl/farm-stand/farm-stand.glb', {
-          signal: AbortSignal.timeout(45_000),
-          headers: { Accept: 'model/gltf-binary, application/octet-stream;q=0.9, */*;q=0.8' },
-        })
-          .then(async (upstream) => {
-            if (!upstream.ok) throw new Error(`Grab3D returned HTTP ${upstream.status}`);
+      let bytes = remoteAssetCache.get(assetId);
+      if (!bytes) {
+        let load = remoteAssetLoads.get(assetId);
+        if (!load) {
+          load = fetch(sourceUrl, {
+            signal: AbortSignal.timeout(45_000),
+            headers: { Accept: 'model/gltf-binary, application/octet-stream;q=0.9, */*;q=0.8' },
+          }).then(async (upstream) => {
+            if (!upstream.ok) throw new Error(`Grab3D returned HTTP ${upstream.status} for ${assetId}`);
             const contentType = upstream.headers.get('content-type') || '';
             if (!contentType.includes('model/gltf-binary') && !contentType.includes('application/octet-stream')) {
-              throw new Error(`Unexpected Farm Stand content type: ${contentType || 'missing'}`);
+              throw new Error(`Unexpected GLB content type for ${assetId}: ${contentType || 'missing'}`);
             }
-            const bytes = Buffer.from(await upstream.arrayBuffer());
-            if (bytes.length < 12 || bytes.subarray(0, 4).toString('ascii') !== 'glTF') {
-              throw new Error('Grab3D response is not a valid GLB file');
+            const data = Buffer.from(await upstream.arrayBuffer());
+            if (data.length < 12 || data.subarray(0, 4).toString('ascii') !== 'glTF') {
+              throw new Error(`Grab3D response for ${assetId} is not a valid GLB file`);
             }
-            farmStandAssetCache = bytes;
-            return bytes;
-          })
-          .catch((error) => {
-            farmStandAssetLoad = null;
-            throw error;
-          });
-        await farmStandAssetLoad;
+            remoteAssetCache.set(assetId, data);
+            return data;
+          }).finally(() => remoteAssetLoads.delete(assetId));
+          remoteAssetLoads.set(assetId, load);
+        }
+        bytes = await load;
       }
       res.setHeader('Content-Type', 'model/gltf-binary');
-      res.setHeader('Content-Length', String(farmStandAssetCache!.length));
+      res.setHeader('Content-Length', String(bytes.length));
       res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-      res.status(200).send(farmStandAssetCache);
+      res.status(200).send(bytes);
     } catch (error) {
-      console.error('Farm Stand GLB proxy failed:', error);
-      res.status(502).json({ ok: false, message: 'โหลดโมเดลฟาร์มไม่สำเร็จ' });
+      console.error(`Remote GLB proxy failed for ${assetId}:`, error);
+      res.status(502).json({ ok: false, message: 'โหลดโมเดล 3D ไม่สำเร็จ' });
     }
   });
 
