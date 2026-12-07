@@ -970,8 +970,7 @@ export function buildRegionScenery(
     addBarrelAndCrates(11.9, 4.7, -0.2);
     addPatioTable(14.1, 4.6, '#dc2626', 0);
     addPatioTable(19.3, 4.6, '#f59e0b', 0.5);
-    addMarketStall(10.4, 14.1, 0, '#dc2626');
-    addMarketStall(19.0, 14.1, 0, '#0284c7');
+    // Real CC0 market-stall GLBs are placed by Farm3DViewport at these anchors.
     addFlowerPlanter(12.2, 6.4);
     addFlowerPlanter(15.2, 6.4);
     addFlowerPlanter(12.2, 11.8);
