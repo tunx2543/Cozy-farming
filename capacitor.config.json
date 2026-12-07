@@ -1,0 +1,8 @@
+{
+  "appId": "com.sunvaleharvest.cozyfarming",
+  "appName": "Sunvale Harvest",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}
