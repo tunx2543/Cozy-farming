@@ -54,6 +54,14 @@ const CloudSavePanel: React.FC<{ player: PlayerProgress; onLoadSave: (save: Play
 
   useEffect(() => { if (token) void checkCloud(token); }, []);
 
+  useEffect(() => {
+    const syncToken = () => {
+      try { setToken(localStorage.getItem(CLOUD_TOKEN_KEY) || ''); } catch { setToken(''); }
+    };
+    window.addEventListener('cozy-auth-changed', syncToken);
+    return () => window.removeEventListener('cozy-auth-changed', syncToken);
+  }, []);
+
   const authenticate = async (mode: 'login' | 'signup') => {
     if (!email.trim() || password.length < 8) { setMessage('กรอกอีเมลและรหัสผ่านอย่างน้อย 8 ตัวอักษร'); return; }
     setBusy(true);
