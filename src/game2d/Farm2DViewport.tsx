@@ -226,6 +226,7 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               updateNpcMovement(npc, room.tiles, room.width, room.height, current.timeOfDay, room.weather, dt, mapId as WorldMapId);
             }
           });
+          const actors: Array<{ x: number; y: number; kind: string; name: string; color: string; draw: () => void }> = [];
           const tiles = [...room.tiles].sort((a, b) => a.x + a.y - (b.x + b.y) || a.x - b.x);
           for (const tile of tiles) {
             const pt = project(tile.x + 0.5, tile.y + 0.5);
@@ -258,40 +259,54 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             }
             if (tile.crop) {
               const crop = CROPS[tile.crop.cropId];
-              const cropImage = images.current?.(getCropStageSpriteUrl(tile.crop.cropId, tile.crop.stage, tile.crop.wilted));
-              if (cropImage) {
-                const growth = (tile.crop.stage + 1) / Math.max(1, crop?.maxStage || 4);
+              const anchorX = tile.x + 0.5, anchorY = tile.y + 0.5;
+              actors.push({ x: anchorX, y: anchorY, kind: 'crop', name: '', color: '', draw: () => {
+                const q = project(anchorX, anchorY);
+                const cropImage = images.current?.(getCropStageSpriteUrl(tile.crop!.cropId, tile.crop!.stage, tile.crop!.wilted));
+                if (!cropImage) return;
+                const growth = (tile.crop!.stage + 1) / Math.max(1, crop?.maxStage || 4);
                 const size = (22 + growth * 30) * zoomNow;
-                ctx.drawImage(cropImage, pt.x - size / 2, pt.y - size * 1.65, size, size * 1.65);
-              }
+                ctx.drawImage(cropImage, q.x - size / 2, q.y - size * 1.65, size, size * 1.65);
+              }});
             }
-            if (tile.gadget) {
-              const gadgetSprite = tile.gadget.includes('sprinkler')
-                ? '/assets/sprites/gadget_sprinkler.png'
-                : tile.gadget.includes('scarecrow')
-                  ? '/assets/sprites/gadget_scarecrow.png'
-                  : '/assets/sprites/gadget_greenhouse.png';
-              const gadgetImage = images.current?.(gadgetSprite);
-              if (gadgetImage) ctx.drawImage(gadgetImage, pt.x - 23 * zoomNow, pt.y - 49 * zoomNow, 46 * zoomNow, 49 * zoomNow);
+            if (tile.gadget && tile.gadget !== 'bush' && tile.gadget !== 'decor_rock') {
+              const anchorX = tile.x + 0.5, anchorY = tile.y + 0.5;
+              actors.push({ x: anchorX, y: anchorY, kind: 'gadget', name: '', color: '', draw: () => {
+                const gadgetSprite = tile.gadget!.includes('sprinkler')
+                  ? '/assets/sprites/gadget_sprinkler.png'
+                  : tile.gadget!.includes('scarecrow')
+                    ? '/assets/sprites/gadget_scarecrow.png'
+                    : '/assets/sprites/gadget_greenhouse.png';
+                const gadgetImage = images.current?.(gadgetSprite);
+                if (gadgetImage) {
+                  const q = project(anchorX, anchorY);
+                  ctx.drawImage(gadgetImage, q.x - 23 * zoomNow, q.y - 49 * zoomNow, 46 * zoomNow, 49 * zoomNow);
+                }
+              }});
             }
             if (tile.ore || tile.rock || tile.forage) {
-              const nodeSprite = tile.rock || tile.ore
-                ? '/assets/sprites/prop_rock.png'
-                : tile.forage?.kind === 'flower'
-                  ? '/assets/sprites/prop_flowers.png'
-                  : '/assets/sprites/prop_bush.png';
-              const nodeImage = images.current?.(nodeSprite);
-              if (nodeImage) ctx.drawImage(nodeImage, pt.x - 18 * zoomNow, pt.y - 34 * zoomNow, 36 * zoomNow, 38 * zoomNow);
+              const anchorX = tile.x + 0.5, anchorY = tile.y + 0.5;
+              actors.push({ x: anchorX, y: anchorY, kind: 'resource', name: '', color: '', draw: () => {
+                const nodeSprite = tile.rock || tile.ore
+                  ? '/assets/sprites/prop_rock.png'
+                  : tile.forage?.kind === 'flower'
+                    ? '/assets/sprites/prop_flowers.png'
+                    : '/assets/sprites/prop_bush.png';
+                const nodeImage = images.current?.(nodeSprite);
+                if (nodeImage) {
+                  const q = project(anchorX, anchorY);
+                  ctx.drawImage(nodeImage, q.x - 18 * zoomNow, q.y - 34 * zoomNow, 36 * zoomNow, 38 * zoomNow);
+                }
+              }});
             }
           }
 
-          const actors: Array<{ x: number; y: number; kind: string; name: string; color: string; draw: () => void }> = [];
           // Large scenery shares the same depth queue as characters. Its anchor is
           // the foot of the sprite, so a player can pass behind a tree/building.
           room.tiles.forEach(tile => {
             if (tile.kind !== 'tree' && tile.gadget !== 'bush' && tile.gadget !== 'decor_rock' && !(tile.kind === 'building' && tile.buildingId)) return;
             const ax = tile.x + 0.5;
-            const ay = tile.y + 0.88;
+            const ay = tile.y + 0.5;
             actors.push({ x: ax, y: ay, kind: tile.kind === 'building' ? 'building' : 'scenery', name: '', color: '', draw: () => {
               const q = project(ax, ay);
               if (tile.kind === 'building' && tile.buildingId) {
@@ -314,7 +329,7 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               if (sprite) ctx.drawImage(sprite, q.x - 43 * zoomNow, q.y - 104 * zoomNow, 86 * zoomNow, 112 * zoomNow);
             }});
           });
-          room.animals.forEach((animal: AnimalEntity) => actors.push({ x: animal.x, y: animal.y, kind: 'animal', name: animal.nameTh, color: actorColor(animal.kind), draw: () => {
+          room.animals.forEach((animal: AnimalEntity) => actors.push({ x: animal.x + 0.5, y: animal.y + 0.5, kind: 'animal', name: animal.nameTh, color: actorColor(animal.kind), draw: () => {
             const q = project(animal.x + 0.5, animal.y + 0.5);
             const animalArt = ANIMAL_SPRITE_MAP[animal.kind];
             const animalImage = animalArt ? images.current?.(animalArt.idle) : null;
@@ -365,7 +380,7 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             }
             ctx.fillStyle = '#fff'; ctx.font = `${11 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(current.player.playerName, q.x, q.y - 34 * zoomNow);
           }});
-          actors.sort((a, b) => a.x + a.y - (b.x + b.y));
+          actors.sort((a, b) => (a.x + a.y) - (b.x + b.y) || a.x - b.x || a.kind.localeCompare(b.kind));
           actors.forEach(a => a.draw());
 
           const portals = getPortalsForMap(mapId as WorldMapId);
