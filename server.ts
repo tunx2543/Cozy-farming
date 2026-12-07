@@ -81,6 +81,23 @@ async function startServer() {
     res.json({ ok: true, connectedPlayers: clients.size });
   });
 
+  app.post('/api/auth/:mode', async (req, res) => {
+    if (!isSupabasePersistenceConfigured()) { res.status(503).json({ ok: false, message: 'ระบบบัญชียังไม่พร้อม' }); return; }
+    const mode = req.params.mode;
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().slice(0, 254) : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!['login', 'signup'].includes(mode) || !email || password.length < 8 || password.length > 128) { res.status(400).json({ ok: false, message: 'ข้อมูลบัญชีไม่ถูกต้อง' }); return; }
+    try {
+      const base = process.env.SUPABASE_URL!.replace(/\\/$/, '');
+      const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+      const endpoint = mode === 'login' ? '/auth/v1/token?grant_type=password' : '/auth/v1/signup';
+      const upstream = await fetch(base + endpoint, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+      const payload = await upstream.json() as Record<string, unknown>;
+      if (!upstream.ok) { res.status(upstream.status >= 500 ? 502 : upstream.status).json({ ok: false, message: typeof payload.msg === 'string' ? payload.msg : typeof payload.message === 'string' ? payload.message : 'สมัครหรือเข้าสู่ระบบไม่สำเร็จ' }); return; }
+      res.status(200).json(payload);
+    } catch (error) { console.error('Supabase auth request failed:', error); res.status(502).json({ ok: false, message: 'ติดต่อระบบบัญชีไม่สำเร็จ' }); }
+  });
+
   app.get('/api/persistence/status', (_req, res) => {
     res.json({ ok: true, provider: 'supabase', configured: isSupabasePersistenceConfigured() });
   });
