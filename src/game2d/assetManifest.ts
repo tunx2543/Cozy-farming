@@ -8,7 +8,12 @@ export type AssetPackId =
   | 'grab3d-furniture'
   | 'grab3d-icons'
   | 'dotplays-farm-free'
-  | 'oil-landscapes';
+  | 'oil-landscapes'
+  | 'zuujis-backgrounds'
+  | 'zuujis-nature'
+  | 'zuujis-buildings'
+  | 'zuujis-people'
+  | 'zuujis-props';
 
 export type AssetRole =
   | 'ground'
@@ -103,6 +108,46 @@ export const ASSET_PACK_SOURCES: Record<AssetPackId, AssetPackSource> = {
     attribution: null,
     importStatus: 'researched',
   },
+  'zuujis-backgrounds': {
+    id: 'zuujis-backgrounds',
+    title: 'Zuujis Painted Parallax Backgrounds',
+    sourceUrl: 'https://github.com/zuujis-cc0/free-game-assets-backgrounds',
+    license: 'CC0-1.0',
+    attribution: null,
+    importStatus: 'verified',
+  },
+  'zuujis-nature': {
+    id: 'zuujis-nature',
+    title: 'Zuujis Painted Isometric Nature',
+    sourceUrl: 'https://github.com/zuujis-cc0/free-game-assets-nature',
+    license: 'CC0-1.0',
+    attribution: null,
+    importStatus: 'verified',
+  },
+  'zuujis-buildings': {
+    id: 'zuujis-buildings',
+    title: 'Zuujis Painted Isometric Buildings',
+    sourceUrl: 'https://github.com/zuujis-cc0/free-game-assets-buildings',
+    license: 'CC0-1.0',
+    attribution: null,
+    importStatus: 'verified',
+  },
+  'zuujis-people': {
+    id: 'zuujis-people',
+    title: 'Zuujis Painted People and Creatures',
+    sourceUrl: 'https://github.com/zuujis-cc0/free-game-assets-people',
+    license: 'CC0-1.0',
+    attribution: null,
+    importStatus: 'verified',
+  },
+  'zuujis-props': {
+    id: 'zuujis-props',
+    title: 'Zuujis Painted Outdoor Props',
+    sourceUrl: 'https://github.com/zuujis-cc0/free-game-assets-props',
+    license: 'CC0-1.0',
+    attribution: null,
+    importStatus: 'verified',
+  },
   'oil-landscapes': {
     id: 'oil-landscapes',
     title: 'Oil Painting Landscapes (OpenGameArt)',
@@ -123,13 +168,14 @@ export const ASSET_PACK_SOURCES: Record<AssetPackId, AssetPackSource> = {
 
 const commonNature: AssetPackId[] = ['grab3d-nature', 'grab3d-village'];
 const commonFarm: AssetPackId[] = ['grab3d-farm', 'grab3d-nature'];
+const commonPainted: AssetPackId[] = ['zuujis-backgrounds', 'zuujis-nature', 'zuujis-buildings', 'zuujis-people', 'zuujis-props'];
 
 export const BIOME_ASSET_PLAN: Record<WorldMapId, BiomeAssetPlan> = {
   meadow: {
     mapId: 'meadow',
     palette: { ground: '#88ad68', groundShadow: '#5f8050', foliage: '#477d49', water: '#6ca9b2', stone: '#9a927e', accent: '#e5c77c' },
     requiredRoles: ['background', 'ground', 'crop', 'building', 'nature', 'animal', 'character', 'furniture', 'item-icon', 'effect'],
-    primaryPacks: [...commonFarm, 'grab3d-characters', 'grab3d-furniture', 'grab3d-icons', 'dotplays-farm-free', 'oil-landscapes'],
+    primaryPacks: [...commonPainted, ...commonFarm, 'grab3d-characters', 'grab3d-furniture', 'grab3d-icons', 'dotplays-farm-free', 'oil-landscapes'],
   },
   willowbrook: {
     mapId: 'willowbrook',
