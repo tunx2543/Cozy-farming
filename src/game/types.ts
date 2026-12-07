@@ -291,7 +291,7 @@ export interface ChatMessage {
   id: string;
   senderId: string;
   senderName: string;
-  channel: 'room' | 'guild';
+  channel: 'room' | 'guild' | 'server';
   guildId?: string;
   text: string;
   timestamp: number;
@@ -367,10 +367,18 @@ export interface FarmEmploymentJob {
   applicants: Array<{ playerId: string; playerName: string; appliedAt: number }>;
   status: FarmJobStatus; createdAt: number;
 }
+export interface ServerAnnouncement {
+  id: string;
+  authorId: string;
+  authorName: string;
+  text: string;
+  createdAt: number;
+}
 export interface GlobalMultiplayerState {
   guilds: GuildData[];
   market: MarketListing[];
   employmentJobs: FarmEmploymentJob[];
+  announcements: ServerAnnouncement[];
 }
 
 export interface InventorySlot {
