@@ -147,7 +147,7 @@ async function startServer() {
     'pond': 'https://grab3d.com/dl/pond/pond.glb',
     'cattail': 'https://grab3d.com/dl/cattail/cattail.glb',
     'mine-entrance-tunnel': 'https://grab3d.com/dl/mine-entrance-tunnel/mine-entrance-tunnel.glb',
-    'loaded-mine-cart': 'https://grab3d.com/dl/loaded-mine-cart/loaded-mine-cart.glb',
+    'loaded-mine-cart': 'https://grab3d.com/dl/mine-cart-loaded/mine-cart-loaded.glb',
     'mine-lantern-post': 'https://grab3d.com/dl/mine-lantern-post/mine-lantern-post.glb',
     'mine-rail-straight': 'https://grab3d.com/dl/mine-rail-straight/mine-rail-straight.glb',
     'mine-support-beams': 'https://grab3d.com/dl/mine-support-beams/mine-support-beams.glb',
@@ -156,14 +156,14 @@ async function startServer() {
     'iron-ore-boulder': 'https://grab3d.com/dl/iron-ore-boulder/iron-ore-boulder.glb',
     'gold-ore-boulder': 'https://grab3d.com/dl/gold-ore-boulder/gold-ore-boulder.glb',
     'ore-crate': 'https://grab3d.com/dl/ore-crate/ore-crate.glb',
-    'cozy-smelting-furnace': 'https://grab3d.com/dl/cozy-smelting-furnace/cozy-smelting-furnace.glb',
+    'cozy-smelting-furnace': 'https://grab3d.com/dl/smelting-furnace/smelting-furnace.glb',
     'ore-crusher': 'https://grab3d.com/dl/ore-crusher/ore-crusher.glb',
     'ore-storage-silo': 'https://grab3d.com/dl/ore-storage-silo/ore-storage-silo.glb',
     'mining-camp-tent': 'https://grab3d.com/dl/mining-camp-tent/mining-camp-tent.glb',
     'foxglove': 'https://grab3d.com/dl/foxglove/foxglove.glb',
     'hydrangea-bush': 'https://grab3d.com/dl/hydrangea-bush/hydrangea-bush.glb',
-    'wheat-stalks': 'https://grab3d.com/dl/wheat-stalks/wheat-stalks.glb',
-    'common-reed': 'https://grab3d.com/dl/common-reed/common-reed.glb',
+    'wheat-stalks': 'https://grab3d.com/dl/wheat-stalk/wheat-stalk.glb',
+    'common-reed': 'https://grab3d.com/dl/reed/reed.glb',
   };
   const remoteAssetCache = new Map<string, Buffer>();
   const remoteAssetLoads = new Map<string, Promise<Buffer>>();
