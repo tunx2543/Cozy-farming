@@ -88,7 +88,7 @@ async function startServer() {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     if (!['login', 'signup'].includes(mode) || !email || password.length < 8 || password.length > 128) { res.status(400).json({ ok: false, message: 'ข้อมูลบัญชีไม่ถูกต้อง' }); return; }
     try {
-      const base = process.env.SUPABASE_URL!.replace(/\\/$/, '');
+      const base = process.env.SUPABASE_URL!.endsWith('/') ? process.env.SUPABASE_URL!.slice(0, -1) : process.env.SUPABASE_URL!;
       const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
       const endpoint = mode === 'login' ? '/auth/v1/token?grant_type=password' : '/auth/v1/signup';
       const upstream = await fetch(base + endpoint, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
