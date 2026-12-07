@@ -1,6 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef } from 'react';
 import type { AnimalEntity, RoomState, WorldMapId } from '../game/types';
 import { CROPS, VILLAGERS } from '../game/catalog';
+import { ANIMAL_SPRITE_MAP, getCropStageSpriteUrl } from '../game/assets';
 import { isTileWalkable } from '../game/rules';
 import { getPortalsForMap } from '../game/worldMaps';
 import { createInitialNpcStates, isNpcPresentInMap, updateNpcMovement } from '../game3d/npcSchedule';
@@ -244,23 +245,49 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           for (const tile of tiles) {
             const pt = project(tile.x + 0.5, tile.y + 0.5);
             if (pt.x < -TILE_W || pt.x > w + TILE_W || pt.y < -TILE_H || pt.y > h + TILE_H) continue;
-            const base = tile.kind === 'water' ? palette.water : tile.kind === 'path' || tile.kind === 'plaza' || tile.kind === 'bridge' ? palette.path : tile.kind === 'farmable' || tile.tilled ? palette.soil : tile.kind === 'cave_wall' ? palette.stone : palette.grass;
-            drawDiamond(ctx, pt.x, pt.y, base, palette.edge);
-            if (tile.kind === 'water') {
-              ctx.strokeStyle = 'rgba(220,250,250,.25)';
-              ctx.beginPath(); ctx.moveTo(pt.x - 22 * zoomNow, pt.y); ctx.quadraticCurveTo(pt.x, pt.y - 8 * zoomNow, pt.x + 22 * zoomNow, pt.y); ctx.stroke();
+            const tileSprite = tile.kind === 'water'
+              ? '/assets/sprites/tile_water.png'
+              : tile.kind === 'bridge'
+                ? '/assets/sprites/prop_bridge.png'
+                : tile.kind === 'path'
+                  ? '/assets/sprites/tile_path.png'
+                  : tile.kind === 'plaza'
+                    ? '/assets/sprites/tile_plaza.png'
+                    : tile.tilled
+                      ? (tile.watered ? '/assets/sprites/tile_soil_watered.png' : '/assets/sprites/tile_soil_tilled.png')
+                      : tile.kind === 'farmable'
+                        ? '/assets/sprites/tile_grass_flower.png'
+                        : '/assets/sprites/tile_grass.png';
+            const groundImage = images.current?.(tileSprite);
+            if (groundImage) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.moveTo(pt.x, pt.y - TILE_H / 2 * zoomNow);
+              ctx.lineTo(pt.x + TILE_W / 2 * zoomNow, pt.y);
+              ctx.lineTo(pt.x, pt.y + TILE_H / 2 * zoomNow);
+              ctx.lineTo(pt.x - TILE_W / 2 * zoomNow, pt.y);
+              ctx.closePath();
+              ctx.clip();
+              ctx.drawImage(groundImage, pt.x - TILE_W / 2 * zoomNow, pt.y - TILE_H / 2 * zoomNow, TILE_W * zoomNow, TILE_H * zoomNow);
+              ctx.restore();
             }
             if (tile.crop) {
               const crop = CROPS[tile.crop.cropId];
-              const growth = (tile.crop.stage + 1) / Math.max(1, crop?.maxStage || 4);
-              const size = (8 + growth * 16) * zoomNow;
-              ctx.fillStyle = tile.crop.wilted ? '#8a7652' : crop?.id.includes('flower') ? '#d88eb0' : '#4e8b43';
-              ctx.beginPath(); ctx.ellipse(pt.x, pt.y - 5 * zoomNow, size * 0.55, size, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.strokeStyle = '#d4e6a3'; ctx.lineWidth = 2 * zoomNow; ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x, pt.y - size * 1.4); ctx.stroke();
+              const cropImage = images.current?.(getCropStageSpriteUrl(tile.crop.cropId, tile.crop.stage, tile.crop.wilted));
+              if (cropImage) {
+                const growth = (tile.crop.stage + 1) / Math.max(1, crop?.maxStage || 4);
+                const size = (22 + growth * 30) * zoomNow;
+                ctx.drawImage(cropImage, pt.x - size / 2, pt.y - size * 1.65, size, size * 1.65);
+              }
             }
             if (tile.gadget) {
-              const color = tile.gadget.includes('sprinkler') ? '#8eb7c4' : tile.gadget.includes('scarecrow') ? '#a77c4d' : '#b1a078';
-              ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(pt.x - 8 * zoomNow, pt.y - 20 * zoomNow, 16 * zoomNow, 18 * zoomNow, 4 * zoomNow); ctx.fill();
+              const gadgetSprite = tile.gadget.includes('sprinkler')
+                ? '/assets/sprites/gadget_sprinkler.png'
+                : tile.gadget.includes('scarecrow')
+                  ? '/assets/sprites/gadget_scarecrow.png'
+                  : '/assets/sprites/gadget_greenhouse.png';
+              const gadgetImage = images.current?.(gadgetSprite);
+              if (gadgetImage) ctx.drawImage(gadgetImage, pt.x - 23 * zoomNow, pt.y - 49 * zoomNow, 46 * zoomNow, 49 * zoomNow);
             }
             if (tile.kind === 'tree' || tile.gadget === 'bush' || tile.gadget === 'decor_rock') {
               const natureKind = tile.gadget === 'decor_rock' ? null : seasonNature(mapId as WorldMapId, room.season);
@@ -288,8 +315,12 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           const actors: Array<{ x: number; y: number; kind: string; name: string; color: string; draw: () => void }> = [];
           room.animals.forEach((animal: AnimalEntity) => actors.push({ x: animal.x, y: animal.y, kind: 'animal', name: animal.nameTh, color: actorColor(animal.kind), draw: () => {
             const q = project(animal.x + 0.5, animal.y + 0.5);
-            ctx.fillStyle = actorColor(animal.kind); ctx.beginPath(); ctx.ellipse(q.x, q.y - 8 * zoomNow, 14 * zoomNow, 10 * zoomNow, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(q.x + 5 * zoomNow, q.y - 12 * zoomNow, 2.5 * zoomNow, 0, Math.PI * 2); ctx.fill();
+            const animalArt = ANIMAL_SPRITE_MAP[animal.kind];
+            const animalImage = animalArt ? images.current?.(animalArt.idle) : null;
+            if (animalImage) {
+              const size = animal.kind === 'cow' || animal.kind === 'horse' ? 54 : 42;
+              ctx.drawImage(animalImage, q.x - size * zoomNow / 2, q.y - size * zoomNow, size * zoomNow, size * zoomNow);
+            }
           }}));
           npcStates.current.filter(npc => isNpcPresentInMap(npc.id, mapId as WorldMapId)).forEach(npc => {
             const villager = VILLAGERS[npc.id];
