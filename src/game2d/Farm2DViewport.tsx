@@ -291,24 +291,31 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             }
             if (tile.kind === 'tree' || tile.gadget === 'bush' || tile.gadget === 'decor_rock') {
               const natureKind = tile.gadget === 'decor_rock' ? null : seasonNature(mapId as WorldMapId, room.season);
-              const src = natureKind ? getPaintedNatureSprite(natureKind, room.season) : '';
+              const legacyTree = natureKind === 'maple' ? 'maple' : natureKind === 'pine' ? 'pine' : natureKind === 'birch' ? 'oak' : 'oak';
+              const src = tile.gadget === 'decor_rock'
+                ? '/assets/sprites/prop_rock.png'
+                : natureKind ? getPaintedNatureSprite(natureKind, room.season) : `/assets/sprites/tree_${legacyTree}.png`;
               const img = src ? images.current?.(src) : null;
               if (img) ctx.drawImage(img, pt.x - 43 * zoomNow, pt.y - 104 * zoomNow, 86 * zoomNow, 112 * zoomNow);
-              else {
-                ctx.fillStyle = tile.gadget === 'decor_rock' ? '#8b9294' : '#4e8050';
-                ctx.beginPath(); ctx.ellipse(pt.x, pt.y - 34 * zoomNow, 28 * zoomNow, 35 * zoomNow, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#76543b'; ctx.fillRect(pt.x - 5 * zoomNow, pt.y - 12 * zoomNow, 10 * zoomNow, 20 * zoomNow);
-              }
             }
             if (tile.kind === 'building' && tile.buildingId) {
               const building = BUILDING_BY_ID[tile.buildingId] || 'cottage';
-              const img = images.current?.(getPaintedBuildingSprite(building));
-              if (img) ctx.drawImage(img, pt.x - 62 * zoomNow, pt.y - 112 * zoomNow, 124 * zoomNow, 120 * zoomNow);
-              else { ctx.fillStyle = '#a77d58'; ctx.fillRect(pt.x - 30 * zoomNow, pt.y - 55 * zoomNow, 60 * zoomNow, 55 * zoomNow); }
+              const painted = images.current?.(getPaintedBuildingSprite(building));
+              const legacyBuilding = tile.buildingId === 'farmhouse' ? 'farmhouse'
+                : tile.buildingId === 'storage_shed' || tile.buildingId === 'barn' ? 'barn'
+                  : tile.buildingId === 'shop' || tile.buildingId === 'guild_market' ? 'shop' : '';
+              const legacy = legacyBuilding ? images.current?.(`/assets/sprites/building_${legacyBuilding}.png`) : null;
+              const buildingImage = painted || legacy;
+              if (buildingImage) ctx.drawImage(buildingImage, pt.x - 62 * zoomNow, pt.y - 112 * zoomNow, 124 * zoomNow, 120 * zoomNow);
             }
             if (tile.ore || tile.rock || tile.forage) {
-              ctx.fillStyle = tile.ore ? '#a6a9bd' : tile.forage?.kind === 'flower' ? '#e5a9c1' : '#9a8668';
-              ctx.beginPath(); ctx.arc(pt.x, pt.y - 9 * zoomNow, 7 * zoomNow, 0, Math.PI * 2); ctx.fill();
+              const nodeSprite = tile.rock || tile.ore
+                ? '/assets/sprites/prop_rock.png'
+                : tile.forage?.kind === 'flower'
+                  ? '/assets/sprites/prop_flowers.png'
+                  : '/assets/sprites/prop_bush.png';
+              const nodeImage = images.current?.(nodeSprite);
+              if (nodeImage) ctx.drawImage(nodeImage, pt.x - 18 * zoomNow, pt.y - 34 * zoomNow, 36 * zoomNow, 38 * zoomNow);
             }
           }
 
@@ -331,7 +338,6 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
               const image = images.current?.(sheet.src);
               const row = npc.dirAngle < -1.1 ? 1 : npc.dirAngle > 1.1 ? 2 : npc.dirAngle < 0 ? 0 : 3;
               if (image) ctx.drawImage(image, 0, Math.min(row, sheet.rows - 1) * sheet.frameHeight, sheet.frameWidth, sheet.frameHeight, q.x - 21 * zoomNow, q.y - 51 * zoomNow, 42 * zoomNow, 51 * zoomNow);
-              else { ctx.fillStyle = '#d98e74'; ctx.beginPath(); ctx.arc(q.x, q.y - 17 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill(); }
               ctx.fillStyle = '#fff7e8'; ctx.font = `${10 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(villager.nameTh, q.x, q.y - 54 * zoomNow);
             }});
           });
@@ -363,11 +369,6 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
                 48 * zoomNow,
                 58 * zoomNow
               );
-            } else {
-              ctx.fillStyle = current.player.avatarColor || '#d78a56'; ctx.beginPath(); ctx.arc(q.x, q.y - 18 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = '#f3d5b4'; ctx.fillRect(q.x - 7 * zoomNow, q.y - 13 * zoomNow, 14 * zoomNow, 13 * zoomNow);
-              ctx.fillStyle = '#6b4b36'; ctx.fillRect(q.x - 8 * zoomNow, q.y - 25 * zoomNow, 16 * zoomNow, 6 * zoomNow);
-              ctx.fillStyle = '#4d433b'; ctx.fillRect(q.x - 7 * zoomNow, q.y - 1 * zoomNow, 5 * zoomNow, 5 * zoomNow); ctx.fillRect(q.x + 2 * zoomNow, q.y - 1 * zoomNow, 5 * zoomNow, 5 * zoomNow);
             }
             ctx.fillStyle = '#fff'; ctx.font = `${11 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(current.player.playerName, q.x, q.y - 34 * zoomNow);
           }});
