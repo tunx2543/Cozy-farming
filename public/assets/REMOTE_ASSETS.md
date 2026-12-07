@@ -60,3 +60,6 @@ The asset set now also covers every remaining world-map theme:
 - Crystaldeep Mine floors and Frostpeak Ice Cavern: mine entrance, support beams, lamps, rails, loaded cart and floor-specific ore, processing and camp props
 
 Sources: Grab3D Cozy Mining & Resources Kit and Cozy Plants Kit, CC0 1.0. Assets are map-scoped and loaded only for the active scene.
+
+
+All remaining allow-listed models are now placed in-world as well: the farm uses an egg basket, gate, grain bin and rain barrel; Lavender Vale receives a garden arbor, trellis and hedge. The Farm Stand remains loaded by its existing dedicated scene loader.
