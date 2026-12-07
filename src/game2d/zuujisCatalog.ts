@@ -203,11 +203,11 @@ export function getPaintedVehicleSprite(
 }
 
 export function getPaintedMenuArt(time: PaintedTownTime = 'day'): string {
-  if (time === 'day') return `${ROOT}/menu/menu-hero.webp`;
-  if (time === 'night') return `${ROOT}/menu/menu-hero-night.webp`;
-  return `${ROOT}/menu/menu-hero-winter.webp`;
+  if (time === 'day') return `${ROOT}/menu/menu/menu-hero.webp`;
+  if (time === 'night') return `${ROOT}/menu/menu/menu-hero-night.webp`;
+  return `${ROOT}/menu/menu/menu-hero-winter.webp`;
 }
 
 export function getPaintedMenuLogo(): string {
-  return `${ROOT}/menu/logo.webp`;
+  return `${ROOT}/menu/menu/logo.webp`;
 }
