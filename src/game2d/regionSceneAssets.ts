@@ -7,7 +7,7 @@ import {
 } from './zuujisCatalog';
 
 export type RegionSceneArt =
-  | { kind: 'parallax'; sceneId: string; layers: ReturnType<typeof getParallaxLayers> }
+  | { kind: 'parallax'; sceneId: string; layers: ReturnType<typeof getParallaxLayers>; overlay: string }
   | { kind: 'panorama'; src: string; time: PaintedTownTime };
 
 /**
