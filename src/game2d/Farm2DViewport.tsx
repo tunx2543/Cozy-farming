@@ -193,11 +193,14 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
             const scale = Math.max(w / img.width, h / img.height);
             const bh = img.height * scale;
             const bw = img.width * scale;
-            const offset = ((p.x - p.y) * layer.speed * 3) % Math.max(1, bw - w);
+            const travel = Math.max(1, bw - w);
+            const offset = ((p.x - p.y) * layer.speed * 3 % travel + travel) % travel;
             ctx.globalAlpha = i === 0 ? 0.45 : 0.8;
             ctx.drawImage(img, -offset, h - bh, bw, bh);
             ctx.globalAlpha = 1;
           });
+          ctx.fillStyle = art.overlay;
+          ctx.fillRect(0, 0, w, h);
         }
 
         if (room) {
