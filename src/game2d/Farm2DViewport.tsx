@@ -5,7 +5,7 @@ import { isTileWalkable } from '../game/rules';
 import { getPortalsForMap } from '../game/worldMaps';
 import type { Farm3DViewportProps, Farm3DViewportHandle } from '../game3d/Farm3DViewport';
 import { getRegionSceneArt } from './regionSceneAssets';
-import { getPaintedBuildingSprite, getPaintedNatureSprite, type PaintedBuildingKind, type PaintedNatureKind } from './zuujisCatalog';
+import { getPaintedBuildingSprite, getPaintedNatureSprite, getPaintedPeopleSheet, type PaintedBuildingKind, type PaintedNatureKind } from './zuujisCatalog';
 
 const TILE_W = 112;
 const TILE_H = 56;
@@ -290,10 +290,28 @@ export const Farm2DViewport = React.forwardRef<Farm3DViewportHandle, Farm3DViewp
           actors.push({ x: p.x, y: p.y, kind: 'player', name: current.player.playerName, color: current.player.avatarColor, draw: () => {
             const q = project(p.x, p.y);
             ctx.fillStyle = 'rgba(30,40,30,.25)'; ctx.beginPath(); ctx.ellipse(q.x, q.y, 11 * zoomNow, 5 * zoomNow, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = current.player.avatarColor || '#d78a56'; ctx.beginPath(); ctx.arc(q.x, q.y - 18 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#f3d5b4'; ctx.fillRect(q.x - 7 * zoomNow, q.y - 13 * zoomNow, 14 * zoomNow, 13 * zoomNow);
-            ctx.fillStyle = '#6b4b36'; ctx.fillRect(q.x - 8 * zoomNow, q.y - 25 * zoomNow, 16 * zoomNow, 6 * zoomNow);
-            ctx.fillStyle = '#4d433b'; ctx.fillRect(q.x - 7 * zoomNow, q.y - 1 * zoomNow, 5 * zoomNow, 5 * zoomNow); ctx.fillRect(q.x + 2 * zoomNow, q.y - 1 * zoomNow, 5 * zoomNow, 5 * zoomNow);
+            const peopleSheet = getPaintedPeopleSheet('walk');
+            const peopleImage = images.current?.(peopleSheet.src);
+            if (peopleImage) {
+              const directionRow = p.dir === 'up' ? 0 : p.dir === 'left' ? 1 : p.dir === 'right' ? 2 : 3;
+              const animationFrame = Math.floor(frame.current) % peopleSheet.columns;
+              ctx.drawImage(
+                peopleImage,
+                animationFrame * peopleSheet.frameWidth,
+                directionRow * peopleSheet.frameHeight,
+                peopleSheet.frameWidth,
+                peopleSheet.frameHeight,
+                q.x - 24 * zoomNow,
+                q.y - 57 * zoomNow,
+                48 * zoomNow,
+                58 * zoomNow
+              );
+            } else {
+              ctx.fillStyle = current.player.avatarColor || '#d78a56'; ctx.beginPath(); ctx.arc(q.x, q.y - 18 * zoomNow, 8 * zoomNow, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#f3d5b4'; ctx.fillRect(q.x - 7 * zoomNow, q.y - 13 * zoomNow, 14 * zoomNow, 13 * zoomNow);
+              ctx.fillStyle = '#6b4b36'; ctx.fillRect(q.x - 8 * zoomNow, q.y - 25 * zoomNow, 16 * zoomNow, 6 * zoomNow);
+              ctx.fillStyle = '#4d433b'; ctx.fillRect(q.x - 7 * zoomNow, q.y - 1 * zoomNow, 5 * zoomNow, 5 * zoomNow); ctx.fillRect(q.x + 2 * zoomNow, q.y - 1 * zoomNow, 5 * zoomNow, 5 * zoomNow);
+            }
             ctx.fillStyle = '#fff'; ctx.font = `${11 * zoomNow}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(current.player.playerName, q.x, q.y - 34 * zoomNow);
           }});
           actors.sort((a, b) => a.x + a.y - (b.x + b.y));
