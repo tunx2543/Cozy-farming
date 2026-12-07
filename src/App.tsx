@@ -137,6 +137,23 @@ type ActiveModal =
 const STORAGE_KEY = 'sunvale_harvest_player_v1';
 const CLOUD_TOKEN_KEY = 'cozy_farming_supabase_access_token_v1';
 const CLOUD_REFRESH_TOKEN_KEY = 'cozy_farming_supabase_refresh_token_v1';
+const GUEST_ID_KEY = 'cozy_farming_guest_id_v1';
+const ensureLocalGuestSession = () => {
+  try {
+    let guestId = localStorage.getItem(GUEST_ID_KEY);
+    if (!guestId) {
+      guestId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+      localStorage.setItem(GUEST_ID_KEY, guestId);
+    }
+    localStorage.setItem('cozy_farming_account_type_v1', 'guest');
+    window.dispatchEvent(new Event('cozy-auth-changed'));
+    return guestId;
+  } catch {
+    return '';
+  }
+};
 const AVATAR_COLORS = ['#e05646', '#3b82f6', '#10b981', '#d97706', '#8b5cf6'];
 
 function createDefaultPlayer(name = 'ต้นกล้า'): PlayerProgress {
@@ -889,25 +906,22 @@ export default function App() {
   }, [screenState, activeModal, consumeInventoryItem, showToast]);
 
   const handleContinueGame = useCallback(() => {
-    if (!authToken) {
-      setActiveModal({ type: 'settings' });
-      showToast('เข้าสู่ระบบก่อนเพื่อเชื่อมต่อโลกออนไลน์และบันทึกความคืบหน้า');
-      return;
-    }
+    if (!authToken) ensureLocalGuestSession();
     (document.activeElement as HTMLElement | null)?.blur?.();
     setPlayer((prev) => ({
       ...prev,
       playerName: prev.playerName.trim() || 'ต้นกล้า',
     }));
     setScreenState('playing');
-  }, [authToken, showToast]);
+  }, [authToken]);
+
+  const handleGuestLogin = useCallback(() => {
+    ensureLocalGuestSession();
+    handleContinueGame();
+  }, [handleContinueGame]);
 
   const handleNewGame = useCallback(() => {
-    if (!authToken) {
-      setActiveModal({ type: 'settings' });
-      showToast('เข้าสู่ระบบก่อนเพื่อเชื่อมต่อโลกออนไลน์และบันทึกความคืบหน้า');
-      return;
-    }
+    if (!authToken) ensureLocalGuestSession();
     (document.activeElement as HTMLElement | null)?.blur?.();
     const fresh = createDefaultPlayer(playerRef.current.playerName.trim() || 'ต้นกล้า');
     const cur = playerRef.current;
@@ -2207,6 +2221,7 @@ export default function App() {
           ownedFashionIds={player.ownedFashionIds}
           hasSavedGame={hasSavedGame}
           onOpenAccount={() => setActiveModal({ type: 'settings' })}
+          onGuestLogin={handleGuestLogin}
           onChangeName={(name) => setPlayer((p) => ({ ...p, playerName: name }))}
           onChangeRoom={(r) => setRoomId(r)}
           onChangeCharacter={(characterId) => {
