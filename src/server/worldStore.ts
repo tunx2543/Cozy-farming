@@ -28,7 +28,7 @@ import type {
   RoomState,
 } from '../game/types';
 
-interface PersistedWorld {
+export interface PersistedWorld {
   rooms: Record<string, RoomState>;
   guilds: GuildData[];
   market: MarketListing[];
@@ -120,9 +120,31 @@ function createFreshRoom(roomId: string): RoomState {
 export class WorldStore {
   private data: PersistedWorld;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private persistenceHandler: ((snapshot: PersistedWorld) => void) | null = null;
 
   constructor() {
     this.data = this.loadFromDisk();
+  }
+
+  setPersistenceHandler(handler: ((snapshot: PersistedWorld) => void) | null): void {
+    this.persistenceHandler = handler;
+  }
+
+  getPersistenceSnapshot(): PersistedWorld {
+    return structuredClone(this.data);
+  }
+
+  hydrateFromPersistence(snapshot: Partial<PersistedWorld>): void {
+    if (snapshot.rooms && typeof snapshot.rooms === 'object') {
+      const validRooms = Object.fromEntries(
+        Object.entries(snapshot.rooms).filter(([roomId, room]) =>
+          typeof roomId === 'string' && room && room.roomId === roomId && Array.isArray(room.tiles)
+        )
+      ) as Record<string, RoomState>;
+      this.data.rooms = { ...this.data.rooms, ...validRooms };
+    }
+    if (Array.isArray(snapshot.guilds)) this.data.guilds = snapshot.guilds;
+    if (Array.isArray(snapshot.market)) this.data.market = snapshot.market;
   }
 
   private upgradeRoomDefaults(room: RoomState): boolean {
@@ -191,6 +213,11 @@ export class WorldStore {
         fs.writeFileSync(DATA_FILE, JSON.stringify(this.data), 'utf-8');
       } catch (err) {
         console.error('Failed saving world state:', err);
+      }
+      try {
+        this.persistenceHandler?.(this.getPersistenceSnapshot());
+      } catch (err) {
+        console.error('Failed scheduling Supabase world persistence:', err);
       }
     }, 300);
   }
